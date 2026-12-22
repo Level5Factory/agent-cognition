@@ -30,7 +30,7 @@ The engine has a small loop of its own: a model picks one action, sees what came
    agent-cognition run "The test in tests/test_dates.py passes." --model here --role builder
    ```
 
-3. **Let it prove the work.** Models often say that something is done when it is not. If `cognition.toml` names [checks](../README.md#check-an-agents-work), they run when the model says so. If one fails, the model is shown why and goes on. They run what the agent wrote, with your rights. So the role must allow what is `permanent`, or you are asked before.
+3. **Let it prove the work.** Models often say that something is done when it is not. If `cognition.toml` names [checks](../README.md#check-an-agents-work), they run when the model says so. If one fails, the model is shown why and goes on. They run what the agent wrote, with your rights. So the role must allow what is `permanent`, or you are asked before. No [limit](LIMITS.md) keeps them from running.
 
 | Ending | Exit code | Meaning |
 | --- | --- | --- |
@@ -119,4 +119,4 @@ class NoFriday(Part):
         return Say(refuse="nothing is published on a Friday") if action.tool == "publish" else Say()
 ```
 
-Give it to `Points`, or to the engine's loop as `loop.start(..., parts=[NoFriday()])`. Keep what a part knows in `see(event)` alone. A run that goes on after a crash shows it the same events again.
+Give it to `Points`, or to the engine's loop as `loop.start(..., parts=[NoFriday()])`. It is also asked before the checks run, which is the `permanent` action `points.CHECKS`. The name `log` is taken: `Points` puts the log of the run there, for a part that has something to add to it. Keep what a part knows in `see(event)` alone. A run that goes on after a crash shows it the same events again.

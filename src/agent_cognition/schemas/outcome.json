@@ -19,6 +19,7 @@
       "type": "string"
     },
     "seconds": { "type": "number", "minimum": 0 },
+    "begun": { "description": "False if the action failed before it could change anything. Else it is left out.", "const": false },
     "before": {
       "description": "The copy of the project's files from before an action that could change them. The part of its name before the hyphen is the same for the same files.",
       "type": "string"

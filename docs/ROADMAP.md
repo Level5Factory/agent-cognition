@@ -2,7 +2,7 @@
 
 Each package is one issue, opened when its milestone starts. Each milestone is a new minor version. The design is in [ARCHITECTURE.md](ARCHITECTURE.md), and the reasons are in [PLAN.md](PLAN.md).
 
-**Done:** C1 to C4 in v0.1.0, C5 in v0.1.1, and C6 in v0.1.2, which completes milestone 0. The 40 tasks of C6 came just after that version, so take them from the repository. C7 is in v0.1.3, C8 in v0.1.4, C9 in v0.1.5, and C10 in v0.1.6 and v0.1.7. C11 is in v0.1.8 and v0.1.9, and C12 in v0.1.10, but for its baseline: nobody has measured yet how many tasks the plain loop solves. C15 is in v0.1.11, ahead of its milestone.
+**Done:** C1 to C4 in v0.1.0, C5 in v0.1.1, and C6 in v0.1.2, which completes milestone 0. The 40 tasks of C6 came just after that version, so take them from the repository. C7 is in v0.1.3, C8 in v0.1.4, C9 in v0.1.5, and C10 in v0.1.6 and v0.1.7. C11 is in v0.1.8 and v0.1.9, and C12 in v0.1.10, but for its baseline: nobody has measured yet how many tasks the plain loop solves. C15 is in v0.1.11, ahead of its milestone, and C13 in v0.1.12.
 
 | Milestone | What a project can do afterwards |
 | --- | --- |
@@ -33,7 +33,7 @@ S is one pull request, M is two to four, and L is five or more.
 | C10 | Sandbox with snapshots, and scripts for exact work | 1 | M | C9 |
 | C11 | Governor: limits, loop detection, approval, and permissions by role | 1 | M | C3 |
 | C12 | The five call points, the plain loop on them, its command line, and the baseline | 1 | M | C6 to C11 |
-| C13 | The MCP server | 1 | M | C12 |
+| C13 | The MCP server, which offers the checks | 1 | S | C4 |
 | C14 | Hook adapters for existing coding agents | 1 | M | C4, C12 |
 | C15 | Checks inside the loop, and changed tests flagged | 2 | M | C4, C12 |
 | C32 | The `usage` command: tokens, what came from a cache, and cost, for each run, model and day, from the log | 2 | S | C12 |

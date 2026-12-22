@@ -51,7 +51,7 @@ A project installs a tagged version, adds one settings file, and can start. Noth
 | Python library | Projects on Python 3.11 or later | In the project's environment |
 | Call points in the library | An existing agent loop or router, which calls only the points it wants | Inside that loop |
 | Command line, with JSON in and out | Scripts, CI, and projects in any language | In its own environment |
-| MCP server, an optional extra | Any agent that speaks MCP | In its own environment |
+| MCP server, which offers the checks | Any agent that speaks MCP | In its own environment |
 
 - **Settings:** `cognition.toml` names the commands that prove the work, the tools and paths allowed, the limits, the models, and what needs approval. Each module has its own switch. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data, and agent-memory reads it too.
 - **Versions:** semantic versions, tagged by the shared release action. Before 1.0 a minor version may change the interface, so projects pin the minor version.
@@ -124,7 +124,7 @@ The first four rows are design constraints of the specification. The fifth, abou
 | --- | --- | --- |
 | Plain text only | One chat call, text in and text out. No vendor's tool calling, memory or hidden reasoning. Two small adapters: the chat completions format, which [Gemini](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/migrate/openai/overview) and [Ollama](https://docs.ollama.com/api/openai-compatibility) also accept, and Claude's own API, because Anthropic calls its chat completions layer [a tool for testing](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk.md) | The whole loop passes with a stand-in model that returns only text |
 | Prompts that fit the model | Three tiers: small, standard and frontier. A small model gets short prompts, an example, flat fields and one action at a time. The settings name the tier, or a short `probe` measures it; the model's name alone never does | The same tasks, run on a deep and a small model |
-| Small footprint | Python's standard library, one process and plain files. Adapters and MCP are optional | A test that the core imports nothing else and leaves no process running |
+| Small footprint | Python's standard library, one process and plain files. Adapters are optional | A test that the core imports nothing else and leaves no process running |
 | Works inside any agent loop | Five call points: before and after a model call, before and after an action, and before "done". Small adapters connect the hooks of Claude Code, Codex, Gemini CLI and Cursor | Recorded hook messages from each agent, replayed in the tests |
 | Hooks can fail | In [Claude Code, Codex and Cursor](https://www.developersdigest.tech/blog/coding-agent-hooks-fail-open-vs-fail-closed-2026) a crashed hook lets the action through by default. So a hook is an early warning, and the check before a merge decides | A broken hook never turns into a pass |
 | One set of instructions | Written in `AGENTS.md`. Claude Code [reads it too](https://infoworld.com/article/4224410/claude-code-now-also-accepts-instructions-in-openais-agents-md-format.html) where there is no `CLAUDE.md` | No instruction names one vendor's tool |

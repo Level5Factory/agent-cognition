@@ -18,6 +18,7 @@ from agent_cognition.settings import SettingsError, tables
 
 Answer = Literal["pass", "fail", "not checked"]
 KIND = "check"  # of an event that holds a report
+BEGIN = "checking"  # of one from before that, in a run
 TIMEOUT = 600.0  # seconds, unless a check sets its own
 COMPARE = "import sys; sys.path.insert(0, sys.argv.pop(1)); from agent_cognition import files; files.main(sys.argv[1:])"
 

@@ -15,6 +15,7 @@ from agent_cognition.events import Event, Writer
 from agent_cognition.models import Model, Reply
 
 DONE = "done"  # the tool with which an agent ends its run in the engine's own loop
+CHECKS = "the checks"  # what running them is called, as an action of the engine
 
 
 @dataclass(frozen=True)
@@ -88,9 +89,12 @@ class Points:
         return _together(part.before_action(action) for part in self.parts)
 
     def guard(self, action: Action) -> str:
-        """The same for the tools of a `Toolbox`, as one of its guards.  No limit keeps an agent from ending its run."""
+        """The same for the tools of a `Toolbox`, as one of its guards.
+
+        No limit keeps an agent from ending its run, or its work from being checked then.
+        """
         said = self.about(action)
-        return said.refuse if action.tool == DONE else said.stop or said.refuse
+        return said.refuse if action.tool in (DONE, CHECKS) else said.stop or said.refuse
 
 
 def _together(said: Iterable[Say]) -> Say:

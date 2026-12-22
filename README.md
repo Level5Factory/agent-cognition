@@ -2,7 +2,7 @@
 
 A light engine that helps AI agents do better work, with any vendor's model. It is built in small parts, and a project uses only those that help it.
 
-**What works today:** `agent-cognition check`, which proves an agent's work, `agent-cognition measure`, which counts whether anything helps in your project, `agent-cognition bench`, which compares agents on tasks with a known answer, and `agent-cognition answer`, which reads what any model says in plain text. None of these needs a model of its own. Two more call a model that you name: `agent-cognition probe` measures how much can be asked of it at once, and `agent-cognition run` hands it a task. The rest is on the [roadmap](docs/ROADMAP.md).
+**What works today:** `agent-cognition check`, which proves an agent's work, also as a tool over MCP, `agent-cognition measure`, which counts whether anything helps in your project, `agent-cognition bench`, which compares agents on tasks with a known answer, and `agent-cognition answer`, which reads what any model says in plain text. None of these needs a model of its own. Two more call a model that you name: `agent-cognition probe` measures how much can be asked of it at once, and `agent-cognition run` hands it a task. The rest is on the [roadmap](docs/ROADMAP.md).
 
 ## Check an agent's work
 
@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.11
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.12
    ```
 
    `pipx install` takes the same address.
@@ -55,10 +55,20 @@ Good to know:
 - **JSON files are checked against a part of JSON Schema.** A schema that uses anything else, such as `format` or `if`, is reported as not checked rather than half checked. The keywords it knows are in [`schema.py`](src/agent_cognition/schema.py).
 - **The formats are published** as JSON Schema: the [report](src/agent_cognition/schemas/check-report.json) and an [event of the log](src/agent_cognition/schemas/event.json).
 
+**As a tool.** An agent that speaks the [Model Context Protocol](https://modelcontextprotocol.io) can call the checks itself, without a shell. Most of their programs take this in their settings; start it in the project's folder, or name the file with `--settings`:
+
+```json
+{"mcpServers": {"agent-cognition": {"command": "agent-cognition", "args": ["mcp"]}}}
+```
+
+It offers one tool, `check`, so that it takes little of the model's attention. It runs one call after the other, tells the agent's program every ten seconds that it still works, and stops the checks when nobody waits for them any more. If `cognition.toml` changes, it refuses to run until it is started again, because what proves the work is for a person to decide. An agent that can write files can still change the tests themselves, so look at its changes to them.
+
+The checks run what the agent wrote, with your rights, and it is shown what a failing one prints. So offer the tool to an agent that may run commands anyway, or let its program ask you before each call.
+
 **In CI**, one line does the same, here in a step of GitHub Actions. Only exit code 0 is a pass. Use it instead of the steps that run the same commands, not beside them:
 
 ```yaml
-- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.11 agent-cognition check
+- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.12 agent-cognition check
 ```
 
 **To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md` and to CI. It leaves nothing else behind.
