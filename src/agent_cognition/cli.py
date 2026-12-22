@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import getpass
 import json
 import os
 import re
@@ -11,9 +12,24 @@ import traceback
 from collections.abc import Sequence
 from pathlib import Path
 
-from agent_cognition import __version__, bench, checks, contract, measure, models, policy, probe, schema, settings
-from agent_cognition.events import LogError, Writer, read
+from agent_cognition import (
+    __version__,
+    actions,
+    bench,
+    checks,
+    contract,
+    loop,
+    measure,
+    models,
+    policy,
+    probe,
+    schema,
+    settings,
+)
+from agent_cognition.actions import Action, Approval
+from agent_cognition.events import Event, LogError, Writer, read
 from agent_cognition.history import HistoryError
+from agent_cognition.points import Part
 from agent_cognition.settings import SettingsError
 
 PASS, FAIL, NOT_CHECKED = 0, 1, 2
@@ -38,6 +54,14 @@ Exit code {PASS} prints the model's tier, {FAIL} means that even the easiest que
 {NOT_CHECKED} that it could not be asked.  A model of a vendor that {policy.FILE} does not list is not asked."""
 MODELS = f"the settings that name the model, {settings.FILE} unless given; {policy.FILE} is looked for beside them"
 REVIEW = "a comment that fits this regular expression is a review; its first group, if any, is the reviewed commit"
+RUN = f"""\
+Give a goal to a model, which works on it one action at a time until it is done or a limit ends the run.
+{settings.FILE} names the models, the tools, the limits and what each role may do.
+Exit code {PASS} means that the model says the goal is reached, {FAIL} that it is not, or that a limit ended the run,
+and {NOT_CHECKED} that there was no run or the model gave no answer.  `agent-cognition check` can prove the work."""
+RUNS = f"the settings, {settings.FILE} unless given; {policy.FILE} is looked for beside them"
+CONTEXT = "where the run stands in your work, such as stage=build; kept in the log; may be repeated"
+WIDEST = 200  # characters of an action that a person is shown
 
 
 def _pattern(text: str) -> re.Pattern[str]:
@@ -45,6 +69,13 @@ def _pattern(text: str) -> re.Pattern[str]:
         return re.compile(text)
     except re.error as error:
         raise argparse.ArgumentTypeError(f"{text!r} is no regular expression: {error}") from None
+
+
+def _pair(text: str) -> tuple[str, str]:
+    name, _, value = text.partition("=")
+    if not (name and value):
+        raise argparse.ArgumentTypeError("must be a name and a value, such as stage=build")
+    return name, value
 
 
 def _above_zero(text: str) -> int:
@@ -100,6 +131,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     prober.add_argument("--json", action="store_true", help="print the questions and how each was answered as JSON")
     prober.add_argument("--log", type=Path, metavar="FILE", help="also add all that is said to this event log")
     prober.set_defaults(command=_probe)
+    worker = commands.add_parser("run", help="give a goal to a model", description=RUN, formatter_class=raw)
+    worker.add_argument("goal", nargs="?", metavar="GOAL", help="what to do; without it, the input says so")
+    worker.add_argument("--model", required=True, metavar="NAME", help="the model, as the settings call it")
+    worker.add_argument("--role", default="", metavar="NAME", help="what it may do; without a role it may only look")
+    worker.add_argument("--settings", type=Path, default=Path(settings.FILE), metavar="FILE", help=RUNS)
+    worker.add_argument("--folder", type=Path, metavar="DIR", help="the project; the folder of the settings")
+    worker.add_argument("--context", action="append", default=[], type=_pair, metavar="NAME=VALUE", help=CONTEXT)
+    worker.add_argument("--log", type=Path, metavar="FILE", help="the event log; .agent-cognition/log.jsonl")
+    worker.add_argument("--run", metavar="ID", help="its name in the log; one that was broken off goes on")
+    worker.add_argument("--json", action="store_true", help="print the result as JSON")
+    worker.set_defaults(command=_run)
     arguments = parser.parse_args(argv)
     for name in ("SIGTERM", "SIGHUP"):  # when one stops this program, the check that runs is stopped too
         number = getattr(signal, name, None)
@@ -196,6 +238,72 @@ def _probe(arguments: argparse.Namespace) -> int:
     return PASS if found.tier else FAIL
 
 
+def _run(arguments: argparse.Namespace) -> int:
+    asked: dict[str, list[str]] = {}
+    for name, value in arguments.context:
+        asked.setdefault(name, []).append(value)
+    try:
+        goal = arguments.goal or sys.stdin.read()
+        if not goal.strip():
+            raise SettingsError("there is no goal")
+        found = loop.start(
+            goal,
+            arguments.settings,
+            arguments.model,
+            arguments.role,
+            arguments.folder,
+            arguments.log,
+            arguments.run,
+            _approve if sys.stdin.isatty() else None,
+            asked,
+            [_Shown()],
+        )
+    except (ValueError, OSError) as error:
+        print(f"there was no run: {error}", file=sys.stderr)
+        return NOT_CHECKED
+    _print(json.dumps(found.record(), indent=2) if arguments.json else _plain(f"{found.ending}: {found.text}"))
+    endings: dict[loop.Ending, int] = {"reached": PASS, "not reached": FAIL, "stopped": FAIL, "broken off": NOT_CHECKED}
+    return endings[found.ending]
+
+
+class _Shown(Part):
+    """Shows a person what an agent does while it does it."""
+
+    def see(self, event: Event) -> None:
+        if event.kind == loop.RUN:
+            print(f"run {event.run}", file=sys.stderr)
+        elif event.kind == actions.ACTION:
+            print(f"{event.data['tool']} {_line(json.dumps(event.data['arguments']))}", file=sys.stderr)
+        elif event.kind == actions.OUTCOME:
+            print(f"    {event.data['answer']}: {_line(event.data['text'])}", file=sys.stderr)
+            if "detail" in event.data:
+                print(f"    {_line(event.data['detail'])}", file=sys.stderr)
+
+
+def _line(text: str) -> str:
+    text = " ".join(text.split())
+    return _plain(text if len(text) <= WIDEST else f"{text[:WIDEST]}...")
+
+
+def _plain(text: str) -> str:
+    """A text that can't do anything to the screen, such as hide what a person is asked."""
+    return "".join(one if one.isprintable() or one in "\n\t" else ascii(one)[1:-1] for one in text)
+
+
+def _approve(action: Action) -> Approval:
+    print(f"May it do this? {action.tool} {json.dumps(dict(action.arguments), indent=2)}", file=sys.stderr)
+    print("Type yes, or say why not: ", end="", file=sys.stderr, flush=True)
+    try:
+        said = input().strip()
+    except EOFError:
+        said = "nobody answered"
+    try:
+        who = getpass.getuser()
+    except (OSError, KeyError, ImportError):  # the account has no name, as in some containers
+        who = "the person at the screen"
+    return Approval(said == "yes", who, "" if said == "yes" else said)
+
+
 def _measure(arguments: argparse.Namespace) -> int:
     try:
         found = measure.measure(
@@ -270,11 +378,13 @@ def _scored(found: bench.Report) -> str:
     def cell(value: float | None, form: str) -> str:
         return "unknown" if value is None else format(value, form)
 
-    rows = [["agent", "solved", "with a fault", "not checked", "cost", "tokens in", "tokens out", "seconds"]]
+    rows = [["agent", "solved", "with a fault", "not checked", "cost", "tokens in", "cached", "tokens out", "seconds"]]
+    rows[0] += ["cost per solved", "tokens per solved"]
     for one in found.scores:
         solved = (f"{one.solved} of {one.tries}", f"{one.faults_solved} of {one.faults_tried}", str(one.not_checked))
-        tokens = (cell(one.input_tokens, ",.0f"), cell(one.output_tokens, ",.0f"))
-        rows.append([one.agent, *solved, cell(one.cost, ".3f"), *tokens, cell(one.seconds, ".0f")])
+        tokens = [cell(count, ",.0f") for count in (one.input_tokens, one.cached_tokens, one.output_tokens)]
+        per_solved = (cell(one.cost_per_solved, ".3f"), cell(one.tokens_per_solved, ",.0f"))
+        rows.append([one.agent, *solved, cell(one.cost, ".3f"), *tokens, cell(one.seconds, ".0f"), *per_solved])
     widths = [max(len(row[n]) for row in rows) for n in range(len(rows[0]))]
     lines = ["  ".join(text.rjust(width) for text, width in zip(row, widths, strict=True)) for row in rows]
     for two in found.differences:

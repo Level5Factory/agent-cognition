@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:note:1",
+  "title": "Note",
+  "description": "What the engine told an agent beside the outcome of its last action: the data of an event of the kind note.",
+  "type": "object",
+  "required": ["v", "text"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "text": { "description": "What the agent was told, such as how little is left of its limits.", "type": "string" }
+  }
+}

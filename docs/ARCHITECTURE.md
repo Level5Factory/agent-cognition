@@ -31,7 +31,7 @@ flowchart LR
 1. **Everything is an event.** Each step is added to a log, and the state of a run is computed from that log alone. So a run can be replayed, diagnosed and compared.
 2. **"Not checked" is never a pass.** A check that could not run says so. No model's opinion replaces a check, overrules a failed one, or stands in for an approval.
 3. **Every action says what it can change:** nothing, something that can be undone, or something permanent. A permanent one waits for approval unless the project's settings allow it.
-4. **Every model call stands alone.** Plain text goes in and plain text comes out. The engine does not rely on a vendor's tool calling, memory or hidden reasoning.
+4. **Every model call holds all that the model needs.** Plain text goes in and plain text comes out. The engine does not rely on a vendor's tool calling, memory or hidden reasoning. What is sent begins like the last call, letter for letter, so that a server can read it from its cache.
 5. **Text from outside is data.** Permission comes only from the settings or from a person, never from a file, a web page, a tool's output or a memory.
 6. **The core installs nothing.** It is Python's standard library, in one process, with plain files. It starts no service. Adapters and other extras are optional.
 7. **A module earns its place.** Each is compared with the plain loop on the same tasks, for each model. One that does not help is switched off or removed.
@@ -57,14 +57,16 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 13 | `agent_cognition.snapshots` | Copies of the files from before a change, and bringing them back |
 | 14 | `agent_cognition.actions` | The tools of an agent, each labelled by what it can change |
 | 15 | `agent_cognition.sandbox` | Running an agent's script in a container without a network |
-| 16 | `agent_cognition.governor` | The limits of a run, and stopping an agent that goes round in circles |
-| 17 | `agent_cognition.roles` | What an agent in some role may use, see and change, and when a person is asked |
-| 18 | `agent_cognition.checks` | The checks that the settings name, and running them |
-| 19 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 20 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 21 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 22 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 23 | `agent_cognition.cli` | The command line |
+| 16 | `agent_cognition.points` | The five points at which the engine has a say in any agent's loop |
+| 17 | `agent_cognition.governor` | The limits of a run, and stopping an agent that goes round in circles |
+| 18 | `agent_cognition.roles` | What an agent in some role may use, see and change, and when a person is asked |
+| 19 | `agent_cognition.loop` | The plain loop, in which a model picks one action after another |
+| 20 | `agent_cognition.checks` | The checks that the settings name, and running them |
+| 21 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 22 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 23 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 24 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 25 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 
@@ -83,6 +85,8 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Approval | What a person said to an action | C11 |
 | Outcome | How an action ended, what the agent is shown, and which files changed | C9, C10 |
 | Undo | Which copy of the files was brought back | C10 |
+| Run and its end | The goal, the model, the limits and where the run stands in the work; how it ended, and what it used | C12 |
+| Note | What the engine told an agent beside the outcome of an action | C12 |
 | Diagnosis | The cause, the evidence, the repair that was tried and whether it worked | C16 |
 | Observation | One input, with its source, time and type, and a link to the original | C18 |
 | State item | A file, process or resource, with its version and when it was last read | C18 |
@@ -100,7 +104,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Five call points: before and after a model call, before and after an action, and before "done" | An agent loop that already exists |
 | MCP server, an optional extra | Any agent that speaks MCP |
 
-A project names its checks, limits, models and permissions in `cognition.toml`. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data. Without that list, no hosted model is called. [MODELS.md](MODELS.md) describes both, [LIMITS.md](LIMITS.md) the limits of a run, and [ACTIONS.md](ACTIONS.md) says how to give an agent tools.
+A project names its checks, limits, models and permissions in `cognition.toml`. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data. Without that list, no hosted model is called. [MODELS.md](MODELS.md) describes both, [LIMITS.md](LIMITS.md) the limits of a run, [ACTIONS.md](ACTIONS.md) says how to give an agent tools, and [LOOP.md](LOOP.md) how to start a run or to use the five points in a loop of your own.
 
 ## The border with other projects
 

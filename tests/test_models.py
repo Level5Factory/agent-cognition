@@ -613,3 +613,11 @@ def test_the_guide(tmp_path: Path) -> None:
         "quick": True,
         "here": False,
     }
+
+
+def test_half_of_a_sign_is_not_sent() -> None:
+    sent = Model("a", "http://localhost/v1/messages", "m").request(
+        [{"role": "user", "content": "ab\ud83d\U0001f600"}], ""
+    )
+    assert isinstance(sent.data, bytes)
+    assert json.loads(sent.data)["messages"] == [{"role": "user", "content": "ab?\U0001f600"}]

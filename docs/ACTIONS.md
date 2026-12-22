@@ -109,17 +109,17 @@ change = ["src/**", "docs/**"]
 | `change` | The files that it may change, among those that it sees | All that it sees |
 
 - **A command keeps to `change` too.** If one that is `undoable` changes another file, the rules of the project, or a file that may hold a secret, all its changes are taken back, and the agent is told why. The same happens if the engine can't tell what it changed. This covers what [an undo](#take-a-change-back) covers.
-- **What you change while such a command runs goes back with its changes**, because nobody can tell whose change it was. It is not lost: the `detail` of the outcome names the files, and the copy that holds them as they were. `box.undo` with this copy brings them back.
+- **A `permanent` command does not keep to it.** What it did for good can't be taken back, so its files stay as they are. The outcome lists them.
+- **What you change while an `undoable` command runs goes back with its changes**, because nobody can tell whose change it was. It is not lost: the `detail` of the outcome names the files, and the copy that holds them as they were. `box.undo` with this copy brings them back.
 - **If the changes can't be taken back**, for example because a file can't be read any more, they stay. The action counts as failed, and the outcome says so. Look at the files yourself then.
 - **For scripts and the engine's own tools nothing is taken back.** They look at `change` before they write a file, so a change elsewhere is somebody else's. If you write a tool in Python that changes files only through the `Workspace` that it is given, say so with `obeys=True`.
-- **A `permanent` command does not.** What it did for good can't be taken back, so its files stay as they are. The outcome lists them.
-- **`paths` holds for the engine's own tools and for scripts.** A command can open every file, and shows what it prints.
+- **`paths` holds for the engine's own tools and for scripts.** A command can open every file, and shows what it prints. It can also change a file that only the vendor may not see, if the role doesn't forbid it.
 - **A role never widens anything.** What a vendor may not see, and what no agent can reach, stays out of reach.
 
 ## What an agent can't reach
 
 - **Anything outside the folder**, also through a link. `list` names such a link, but nothing behind it. The engine does not even look at a path outside, or follow a link to another machine, because on Windows that alone would call the machine.
-- **What decides over it:** `cognition.toml`, `agent-policy.toml`, `.git` and `.agent-cognition`.
+- **What decides over it:** `cognition.toml`, `agent-policy.toml`, `.git`, `.agent-cognition`, and the files that `agent-cognition run` is given as `--settings` and `--log`.
 - **Files that often hold secrets**, such as `.env`, private keys and what Terraform knows, and copies of them such as `.env~`. This goes by the name alone, so a secret in another file is seen.
 - **What a link with such a name leads to**, if the link is at the top of the folder.
 - **A file below more than 100 folders.** `list` and `search` leave it out.

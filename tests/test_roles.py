@@ -225,8 +225,13 @@ def test_nobody_to_ask(folder: Path) -> None:
 
 def test_only_a_clear_yes_counts(folder: Path) -> None:
     said: Any = ["no", 1, None]
+    told: list[events.Event] = []
+    log = events.Writer(folder / "log.jsonl", watch=[told.append])
     box = Role("x", asks="undoable").toolbox(Workspace(folder), ALL, lambda _: Approval(said.pop(), "Ana"))
-    assert [used(box, "delete", path="src/a.py").answer for _ in range(3)] == ["refused"] * 3
+    assert [used(box, "delete", log, path="src/a.py").answer for _ in range(3)] == ["refused"] * 3
+    answers = [event.data for event in told if event.kind == actions.APPROVAL]
+    assert [answer["approved"] for answer in answers] == [False] * 3
+    assert not any(schema.problems(answer, schema.published("approval")) for answer in answers)
 
 
 def test_a_guard_comes_before_a_person(folder: Path) -> None:

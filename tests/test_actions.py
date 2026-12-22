@@ -45,9 +45,13 @@ def test_an_agent_may_only_look_at_first(tmp_path: Path) -> None:
     box = toolbox(tmp_path)
     assert used(box, "read", path="a.txt").text == "one\ntwo\n"
     assert used(box, "list").text == "a.txt"
-    assert used(box, "list", files="*.py").text == "no file has such a name"
+    assert used(box, "list", files="*.py").text == "no file has such a name; there are these:\na.txt"
+    for number in range(40):
+        (tmp_path / f"{number:02}.md").write_text("")
+    told = used(box, "list", files="*.py").text
+    assert told.endswith("28.md\n29.md\n(and 11 more)")
     assert used(box, "search", text="two").text == "a.txt:2: two"
-    assert used(box, "search", text="2").text == "no line holds it, in 1 file"
+    assert used(box, "search", text="2", files="a.*").text == "no line holds it, in 1 file"
     assert used(box, "search", text="two", files="src").text == "no line holds it, in 0 files"
     for outcome in (
         used(box, "write", path="a.txt", text=""),

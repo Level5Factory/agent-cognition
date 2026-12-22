@@ -251,7 +251,7 @@ def test_a_schema_with_few_words_makes_a_short_prompt() -> None:
     assert ANY.asks().endswith("ends with ```.")
     told = Contract("note", {"type": "object", "description": "A note.", "properties": {"a": {}}}).asks()
     assert told.endswith('\n\nWhat it is: A note.\n\nWhat it holds:\n\n- "a", may be left out: anything')
-    assert Contract("none", {"type": "object", "additionalProperties": False}).asks().endswith("- nothing else")
+    assert Contract("none", {"type": "object", "additionalProperties": False}).asks().endswith("It holds nothing.")
 
 
 def test_no_beginning_of_an_answer_is_used() -> None:
@@ -404,7 +404,7 @@ def test_an_empty_answer_is_not_shown_to_the_model_again() -> None:
 
     assert contract.ask(model, "Go.", ANY).value == json.loads(READ)
     assert [one["role"] for one in heard[1]] == ["user"]
-    assert heard[1][0]["content"].startswith("Go.\n\nYour answer can't be used")
+    assert heard[1][0]["content"].startswith(f"Go.\n\n{ANY.asks()}\n\nYour answer can't be used")
 
 
 def test_the_answer_must_fit() -> None:
@@ -440,12 +440,11 @@ For example:
 }
 ```
 
-What it holds:
+What it holds, and nothing else:
 
 - "tool": "read" or "delete". What to do.
 - "path": a text
-- "lines", may be left out: a whole number
-- nothing else"""
+- "lines", may be left out: a whole number"""
     )
     parts = [
         {
@@ -457,22 +456,17 @@ What it holds:
         {"required": ["tool"], "additionalProperties": False, "properties": {"tool": {"const": "test"}}},
     ]
     several = {"type": "object", "oneOf": parts}
-    assert (
-        Contract("several", several)
-        .asks()
-        .endswith(
-            """
-
-What it holds depends on "tool", which must be one of these:
+    told = Contract("several", several).asks()
+    listed = """
 
 - "read": Shows a file.
   - "path": a text
   - "from", may be left out: a whole number
-  - nothing else
-- "test"
-  - nothing else"""
-        )
-    )
+- "test\""""
+    begins = 'What it holds depends on "tool", which must be one of these.'
+    assert told.endswith(f"\n\n{begins} It may hold nothing else than what is listed there.{listed}")
+    del parts[0]["additionalProperties"]
+    assert Contract("several", several).asks().endswith(f"\n\n{begins}{listed}\n  - nothing else")
     parts[1]["required"] = ["tool", "path"]  # there is more to it than a list can say
     assert Contract("several", several).asks().endswith(f"It must fit this JSON Schema: {json.dumps(several)}")
     deep = {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "string"}}}}
@@ -506,11 +500,26 @@ def test_a_model_is_asked_again_until_its_answer_can_be_used(tmp_path: Path) -> 
     assert heard[0] == [{"role": "user", "content": f"Read a.txt.\n\n{step.asks()}"}]
     assert [one["role"] for one in heard[2]] == ["user", "assistant", "user"]
     assert heard[2][:2] == [heard[0][0], {"role": "assistant", "content": replies[1]}]
-    assert "'path' is missing" in heard[2][2]["content"] and step.asks() in heard[2][2]["content"]
+    assert "'path' is missing" in heard[2][2]["content"] and step.asks() not in heard[2][2]["content"]
     logged = events.read(tmp_path / "log.jsonl").events
     assert [one.kind for one in logged] == [contract.KIND] * 3
     assert [(one.data["attempt"], one.data["value"] is None) for one in logged] == [(1, True), (2, True), (3, False)]
     assert logged[2].data["repairs"] == [{"what": "a comma at the end", "times": 1, "line": 2}]
+
+
+def test_a_conversation_goes_on() -> None:
+    asked: list[list[contract.Message]] = []
+
+    def model(messages: Any) -> str:
+        asked.append(list(messages))
+        return ("", READ)[len(asked) - 1]
+
+    said = ("user", f"Pick one.\n\n{ANY.asks()}"), ("assistant", READ), ("user", "Now a.txt is new.")
+    talk = [{"role": role, "content": text} for role, text in said]
+    before = json.dumps(talk)
+    contract.ask(model, talk, ANY)
+    assert (asked[0], asked[1][:2], json.dumps(talk)) == (talk, talk[:2], before)
+    assert len(asked[1]) == 3 and "Now a.txt is new.\n\nYour answer can't be used" in asked[1][2]["content"]
 
 
 def test_a_model_that_never_answers_well_is_given_up() -> None:

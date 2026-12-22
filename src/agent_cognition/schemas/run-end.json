@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:run-end:1",
+  "title": "End of a run",
+  "description": "How a run ended: the data of an event of the kind end. A run without one was cut off.",
+  "type": "object",
+  "required": ["v", "ending", "text", "used"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "ending": {
+      "description": "Whether the agent says that the goal is reached, or that it is not; or a limit stopped the run, or it broke off because the model gave no answer. The last two can go on.",
+      "enum": ["reached", "not reached", "stopped", "broken off"]
+    },
+    "text": { "description": "What the agent says of its work, or why the run was stopped or broken off.", "type": "string" },
+    "used": {
+      "description": "What all calls of a model used in this run. Null means that nobody can tell. The cached_tokens and the written_tokens are a part of the input_tokens: what came from a cache of the server, and what was put there.",
+      "type": "object",
+      "additionalProperties": { "type": ["number", "null"] }
+    }
+  }
+}

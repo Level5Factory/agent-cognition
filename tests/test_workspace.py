@@ -468,6 +468,17 @@ def test_rules_and_secrets_that_are_links(files: Workspace) -> None:
     assert (files.folder / "config/rules.toml").read_text() == "sum" and not (files.folder / "config/new.toml").exists()
 
 
+def test_rules_with_a_name_of_their_own(files: Workspace) -> None:
+    (files.folder / "conf").mkdir()
+    for name in ("agents.toml", "other.toml"):
+        (files.folder / "conf" / name).write_text("")
+    some = Workspace(files.folder, rules=[files.folder / "conf/agents.toml", files.folder.parent / "outside.txt"])
+    for its in (some, some.only(["conf/**"])):
+        assert its.names("conf/**") == ["conf/other.toml"]
+        with pytest.raises(Refused, match="belongs to the rules"):
+            its.write("conf/agents.toml", "x")
+
+
 def test_writing(files: Workspace) -> None:
     assert files.write("a/b/c.txt", "wörld\n") == "a/b/c.txt is new"
     assert (files.folder / "a/b/c.txt").read_bytes() == "wörld\n".encode()

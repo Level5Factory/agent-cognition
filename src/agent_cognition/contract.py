@@ -120,25 +120,30 @@ class Contract:
         if (_flat(self.schema) or named) and (about := self.schema.get("description")):
             lines += ["", f"What it is: {about}"]
         if _flat(self.schema):
+            closed = self.schema.get("additionalProperties") is False
             if listed := _listed(self.schema):
-                lines += ["", "What it holds:", "", *listed]
+                lines += ["", f"What it holds{', and nothing else' if closed else ''}:", "", *listed]
+            elif closed:
+                lines += ["", "It holds nothing."]
         elif named:
             name, those = named
-            lines += ["", f"What it holds depends on {json.dumps(name)}, which must be one of these:", ""]
+            closed = all(held.get("additionalProperties") is False for held in those.values())
+            only = " It may hold nothing else than what is listed there." if closed else ""
+            lines += ["", f"What it holds depends on {json.dumps(name)}, which must be one of these.{only}", ""]
             for text, held in those.items():
                 note = f": {held['description']}" if "description" in held else ""
                 lines.append(f"- {json.dumps(text, ensure_ascii=False)}{note}")
                 lines += [f"  {line}" for line in _listed(held, name)]
+                if held.get("additionalProperties") is False and not closed:
+                    lines.append("  - nothing else")
         else:
             whole = {name: held for name, held in self.schema.items() if name not in ("$schema", "$id", "examples")}
             lines += ["", f"It must fit this JSON Schema: {json.dumps(whole, ensure_ascii=False)}"]
         return "\n".join(lines)
 
     def asks_again(self, answer: Answer) -> str:
-        """What to say to a model whose answer can't be used."""
-        faults = "\n".join(f"- {problem}" for problem in answer.problems)
-        said = "Your answer can't be used, and nothing was done with it:"
-        return f"{said}\n\n{faults}\n\nGive it again, whole. {self.asks()}"
+        """What to say to a model whose answer can't be used, if it can't see any more how to answer."""
+        return f"{_faults(answer.problems)}\n\nGive it again, whole. {self.asks()}"
 
 
 def _listed(whole: Mapping[str, Any], known: str = "") -> list[str]:
@@ -148,7 +153,7 @@ def _listed(whole: Mapping[str, Any], known: str = "") -> list[str]:
         if name != known:
             needed = "" if name in whole.get("required", []) else ", may be left out"
             lines.append(f"- {json.dumps(name, ensure_ascii=False)}{needed}: {_described(held)}")
-    return [*lines, "- nothing else"] if whole.get("additionalProperties") is False else lines
+    return lines
 
 
 def _kinds(whole: Mapping[str, Any]) -> tuple[str, dict[str, Any]] | None:
@@ -198,27 +203,46 @@ def read(said: str, contract: Contract) -> Answer:
     return Answer(said, value, repairs)
 
 
-def ask(call: Call, prompt: str, contract: Contract, times: int = TIMES, log: Writer | None = None) -> Answer:
+def ask(
+    call: Call, prompt: str | Sequence[Message], contract: Contract, times: int = TIMES, log: Writer | None = None
+) -> Answer:
     """Ask a model until its answer can be used, or as often as allowed.  Every answer is added to the log.
 
-    A new try shows the model its last answer and what was wrong with it, and no older one.
+    A new try shows the model its last answer and what was wrong with it, and no older one.  A prompt may also be a
+    conversation, for a model that is asked again and again.  Its first message must hold `contract.asks()` then.
     """
     if times < 1:
         raise ValueError("a model must be asked at least once")
-    first = {"role": "user", "content": f"{prompt}\n\n{contract.asks()}"}
-    messages = [first]
+    if isinstance(prompt, str):
+        prompt = [{"role": "user", "content": f"{prompt}\n\n{contract.asks()}"}]
+    messages = list(prompt)
     for attempt in range(1, times + 1):
         answer = read(call(messages), contract)
         if log:
             log.add(KIND, answer.record(contract.name, attempt))
         if answer.value is not None:
             break
-        again = contract.asks_again(answer)
-        if answer.said.strip():
-            messages = [first, {"role": "assistant", "content": answer.said}, {"role": "user", "content": again}]
-        else:  # some models refuse a message without a text
-            messages = [{"role": "user", "content": f"{prompt}\n\n{again}"}]
+        messages = refused(prompt, answer.said, answer.problems, attempt)
     return answer
+
+
+def refused(asked: Sequence[Message], said: str, problems: Sequence[str], count: int = 1) -> list[Message]:
+    """A conversation that goes on after an answer that can't be used, the last of `count` in a row.
+
+    The count also keeps two prompts from being the same, to which many models would give the same answer.
+    """
+    many = f"This is number {count} in a row, so don't give the same one. " if count > 1 else ""
+    how = "Give the whole object again, without these mistakes, in one block from ```json to ```."
+    again = f"{_faults(problems)}\n\n{many}{how}"
+    if said.strip():
+        return [*asked, {"role": "assistant", "content": said}, {"role": "user", "content": again}]
+    # Some models refuse a message without a text.
+    return [*asked[:-1], {"role": "user", "content": f"{asked[-1]['content']}\n\n{again}"}]
+
+
+def _faults(problems: Sequence[str]) -> str:
+    said = "Your answer can't be used, and nothing was done with it:"
+    return "\n".join([said, "", *(f"- {problem}" for problem in problems)])
 
 
 Notes = list[tuple[str, int]]  # what was repaired, and where

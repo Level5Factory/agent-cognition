@@ -2,6 +2,17 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.10
+
+- `agent-cognition run` gives a goal to any model, which works on it one action at a time until it is reached or a limit ends the run. A run that was stopped or cut off can go on.
+- `points.Points` gives any other agent loop the same: it is asked before and after a call of the model, before and after an action, and before the agent is done.
+- The conversation of a run only grows at its end, so a server can read the rest from its cache. The result tells how many tokens came from there.
+- `agent-cognition bench` tells how many of the tokens that an agent's model read came from a cache, if the agent says so, and what each solved task took in money and tokens.
+- A model whose answer can't be used is told what is wrong, and no longer the whole format again, which it can still see.
+- A model's settings can name its `window`, the most tokens that it can read and write at once.
+- `list` shows an agent what files there are if it asked for a name that no file has.
+- `agent-cognition bench` takes `gave_up` for an agent: the exit codes with which it says that it could not do the task. Such a try counts as not solved, also if nothing was changed.
+
 ## 0.1.9
 
 - `cognition.toml` can give each agent a role under `[roles.NAME]`: its tools, the files that it may see and change, how much it may do at once, and what needs a person's approval.

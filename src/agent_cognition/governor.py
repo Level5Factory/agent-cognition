@@ -13,6 +13,7 @@ from typing import Any
 from agent_cognition import actions, contract, models, schema, snapshots
 from agent_cognition.actions import Action
 from agent_cognition.events import Event
+from agent_cognition.points import Part, Say
 from agent_cognition.settings import SettingsError, table
 
 NEAR = 0.8  # of a limit: from here on the agent is told
@@ -51,8 +52,8 @@ def load(path: Path) -> Limits:
     return Limits(**held)
 
 
-class Governor:
-    """Watches the events of one run, as `Writer(path, watch=[governor.see])` shows them."""
+class Governor(Part):
+    """Watches the events of one run, as `Points` or `Writer(path, watch=[governor.see])` show them."""
 
     def __init__(self, limits: Limits) -> None:
         self.limits = limits
@@ -89,18 +90,26 @@ class Governor:
         elif event.kind == actions.UNDO:
             self._now(data["to"])
 
-    def stop(self) -> str:
-        """Why the run may not go on without a person, or nothing."""
+    def before_model(self) -> Say:
+        return Say(stop=self.stop(), note=self.near())
+
+    def before_action(self, action: Action) -> Say:
+        return Say(stop=self.stop(begun=1), refuse=self.repeated(action))
+
+    def stop(self, begun: int = 0) -> str:
+        """Why the run may not go on without a person, or nothing.  An action that has begun is counted already."""
         if self.limits.cost is not None and self.unpriced:
             return f"the cost is limited, but nobody can tell what {self.unpriced!r} costs: its settings lack a price"
         for name, most in self._limits().items():
-            if self.used[name] >= most:
-                return f"the limit is reached: {self._said(name, most)}"
+            used = self.used[name] - (begun if name == "steps" else 0)
+            if used >= most:
+                return f"the limit is reached: {_said(name, used, most)}"
         return ""
 
     def near(self) -> str:
         """What an agent should know of its limits before it goes on, or nothing."""
-        told = [self._said(name, most) for name, most in self._limits().items() if self.used[name] >= NEAR * most]
+        used = {name: (self.used[name], most) for name, most in self._limits().items()}
+        told = [_said(name, *both) for name, both in used.items() if both[0] >= NEAR * both[1]]
         return f"Little is left: {', and '.join(told)}." if told else ""
 
     def repeated(self, action: Action) -> str:
@@ -128,9 +137,10 @@ class Governor:
         named = {one.name: getattr(self.limits, one.name) for one in fields(self.limits) if one.name in self.used}
         return {name: most for name, most in named.items() if most is not None}
 
-    def _said(self, name: str, most: float) -> str:
-        what = {"cost": "of the cost", "time": "seconds", "failures": "failures in a row"}.get(name, name)
-        return f"{_number(self.used[name])} of {_number(most)} {what}"
+
+def _said(name: str, used: float, most: float) -> str:
+    what = {"cost": "of the cost", "time": "seconds", "failures": "failures in a row"}.get(name, name)
+    return f"{_number(used)} of {_number(most)} {what}"
 
 
 def _number(value: float) -> str:

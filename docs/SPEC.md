@@ -23,6 +23,7 @@ Rules for both:
 - **Capability-Adaptive Prompts:** Automatically adjust prompt complexity, schema strictness, and step granularity based on the active model's capability tier (e.g., frontier reasoning models vs. fast small models). Set the tier from configuration or a short probe, not from the model's name alone.
 - **Minimal Footprint:** Keep the core runtime pure, single-process, and free of third-party dependencies (no heavy orchestration frameworks, mandatory external databases, or background daemons). Provider adapters and other extras are optional installs.
 - **Prompt Caching:** Keep the beginning of a prompt identical from call to call, so that a server can read it from its cache: what is stable comes first, what is new comes last, and history is added to, not rewritten. Repack working memory, load rules and switch models only where that is worth more than the cache. A vendor's own cache controls belong in its adapter. Count what came from the cache, and what each run costs.
+- **Token Efficiency:** Use tokens and caches sparingly in every module, and keep improving on it. Each change is measured against limits for what the engine adds to a prompt. Fewer tokens never justify solving fewer tasks.
 - **Bring-Your-Own-Harness:** Expose clean hooks/call-backs so any existing agent loop, CLI, or multi-agent router can embed the cognitive engine as a thin middleware layer.
 
 ## Core Cognitive Modules

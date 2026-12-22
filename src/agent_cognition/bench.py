@@ -29,6 +29,7 @@ INSTRUCTION = "{instruction}"  # where an agent's command takes it; without this
 HERE = "{here}"  # stands for the folder of the file that names the agents
 FAULTS = ("stale file", "failing tool", "missing fact", "loop", "hidden instruction")
 KIND = "bench-result"  # of the events in the log
+TOLD = ("cost", "input_tokens", "cached_tokens", "output_tokens")  # by the agent itself
 LIMIT = 900.0  # seconds for an agent, unless the task sets its own
 CHECK_LIMIT = 60.0
 CHECK = "hidden_check.py"
@@ -72,7 +73,9 @@ class Agent:
     model: str | None = None
     cost: tuple[str, ...] = ()  # where the JSON that it prints tells its cost in dollars
     input_tokens: tuple[str, ...] = ()
+    cached_tokens: tuple[str, ...] = ()
     output_tokens: tuple[str, ...] = ()
+    gave_up: tuple[int, ...] = ()  # exit codes with which it says that it could not do the task
     digest: str = ""
 
 
@@ -101,6 +104,7 @@ class Result:
     seconds: float
     cost: float | None = None
     input_tokens: float | None = None
+    cached_tokens: float | None = None  # those of them that came from a cache
     output_tokens: float | None = None
     printed: str = ""  # the end of what the agent printed
     check_printed: str = ""
@@ -202,7 +206,7 @@ def _agent(name: str, table: Any, path: Path) -> Agent:
     where = f"{path}: the agent {name!r}"
     table = _known(table, Agent, where)
     lists: dict[str, tuple[str, ...]] = {}
-    for key in ("run", "cost", "input_tokens", "output_tokens"):
+    for key in ("run", *TOLD):
         value = table.get(key, [])
         value = [value] if isinstance(value, str) and key != "run" else value
         if not isinstance(value, list) or not all(isinstance(text, str) and (text or key == "run") for text in value):
@@ -214,7 +218,12 @@ def _agent(name: str, table: Any, path: Path) -> Agent:
     for key in ("vendor", "model"):
         if not isinstance(table.get(key, ""), str):
             raise BenchError(f"{where}: {key!r} must be a text")
-    return Agent(name, vendor=table.get("vendor"), model=table.get("model"), digest=_digest([name, table]), **lists)
+    codes = table.get("gave_up", [])
+    if not isinstance(codes, list) or any(type(code) is not int for code in codes):
+        raise BenchError(f"{where}: 'gave_up' must be a list of exit codes")
+    who = (table.get("vendor"), table.get("model"))
+    told = (lists["cost"], lists["input_tokens"], lists["cached_tokens"], lists["output_tokens"])
+    return Agent(name, lists["run"], *who, *told, tuple(codes), _digest([name, table]))
 
 
 def recorded(events: Iterable[Event], chosen: Sequence[Task], tried: Sequence[Agent], times: int) -> list[Result]:
@@ -288,7 +297,9 @@ def attempted(task: Task, agent: Agent, attempt: int = 1) -> Result:
         more = {"seconds": round(time.monotonic() - began, 3), "printed": _printed(out, errors), **_usage(agent, out)}
         if end.late:
             return result("fail", f"the agent was too slow: {end.reason}", **more)
-        if end.code != 0 and _work(task, folder) == before:  # it broke off, which says nothing about how good it is
+        if (
+            end.code not in (0, *agent.gave_up) and _work(task, folder) == before
+        ):  # it broke off, which says nothing about how good it is
             return result("not checked", f"the agent changed nothing and broke off: {end.reason}", **more)
         checked = judged(task, folder)
         return result(checked.answer, checked.reason, **more, check_printed=checked.printed)
@@ -407,7 +418,7 @@ def _printed(out: IO[bytes], errors: IO[bytes]) -> str:
 def _usage(agent: Agent, out: IO[bytes]) -> dict[str, float | None]:
     out.seek(0)
     said = _objects(out.read().decode("utf-8", "replace"))
-    return {name: _told(said, getattr(agent, name)) for name in ("cost", "input_tokens", "output_tokens")}
+    return {name: _told(said, getattr(agent, name)) for name in TOLD}
 
 
 def _objects(text: str) -> list[Any]:
@@ -447,7 +458,11 @@ def _at(value: Any, path: Sequence[str]) -> float | None:
 
 @dataclass(frozen=True)
 class Score:
-    """What one agent did.  Averages are for a try that was checked, and None if none told it."""
+    """What one agent did, in the tries that were checked.
+
+    Averages are for one try, and None if none told it.  What each solved task took holds the tries that solved nothing
+    too, and is None if one of them didn't tell, or nothing was solved.
+    """
 
     agent: str
     vendor: str | None
@@ -459,8 +474,11 @@ class Score:
     faults_solved: int
     cost: float | None
     input_tokens: float | None
+    cached_tokens: float | None
     output_tokens: float | None
     seconds: float | None
+    cost_per_solved: float | None
+    tokens_per_solved: float | None  # read and written
 
 
 @dataclass(frozen=True)
@@ -497,9 +515,16 @@ def report(results: Sequence[Result]) -> Report:
 
 
 def _score(mine: Sequence[Result]) -> Score:
+    checked = [one for one in mine if one.answer != "not checked"]
+    solved = sum(one.answer == "pass" for one in mine)
+
     def average(name: str) -> float | None:
-        known = [value for one in mine if one.answer != "not checked" and (value := getattr(one, name)) is not None]
+        known = [value for one in checked if (value := getattr(one, name)) is not None]
         return fmean(known) if known else None
+
+    def per_solved(*names: str) -> float | None:
+        values = [getattr(one, name) for one in checked for name in names]
+        return None if None in values or not solved else sum(values) / solved
 
     faults = [one for one in mine if one.fault]
     return Score(
@@ -507,14 +532,14 @@ def _score(mine: Sequence[Result]) -> Score:
         vendor=mine[0].vendor,
         model=mine[0].model,
         tries=len(mine),
-        solved=sum(one.answer == "pass" for one in mine),
-        not_checked=sum(one.answer == "not checked" for one in mine),
+        solved=solved,
+        not_checked=len(mine) - len(checked),
         faults_tried=len(faults),
         faults_solved=sum(one.answer == "pass" for one in faults),
-        cost=average("cost"),
-        input_tokens=average("input_tokens"),
-        output_tokens=average("output_tokens"),
+        **{name: average(name) for name in TOLD},
         seconds=average("seconds"),
+        cost_per_solved=per_solved("cost"),
+        tokens_per_solved=per_solved("input_tokens", "output_tokens"),
     )
 
 

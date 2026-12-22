@@ -1,0 +1,27 @@
+# What the engine itself adds to the prompts of a model.  It is read, and paid for, at every step.
+#
+# tests/test_prompts.py measures these numbers without a model, and fails if one of them is not as it is here.  If it got
+# worse, say in `why` what that buys.  If it got better, write it down, so that nobody loses it again.  A shorter prompt
+# is no gain if fewer tasks are solved.
+#
+# fixed_chars   characters added once, at the beginning: the rules, how to answer, and the list of tools
+# step_chars    characters added at each step, around what the model said and what came of it
+# stable_share  how much of a prompt is the same as in the call before, from its first letter on; 1 is all of it
+
+[start]
+fixed_chars = 1848
+why = """The first call with all tools for looking and changing. Half of it is the list of tools, with one line for each. \
+It says that hidden folders are left out, or an agent would take a search that found nothing for a proof."""
+
+[work]
+step_chars = 13.4
+stable_share = 0.942
+why = "Thirty steps that read a file. What came of an action stands in a fence, so that it can't pass as an instruction."
+
+[long]
+stable_share = 0.848
+why = "A hundred steps with room for about ten. The older half is cut at once whenever the room is used up."
+
+[slip]
+step_chars = 171
+why = "An answer that can't be used. The model is told what is wrong, and in one sentence how to answer."

@@ -97,6 +97,11 @@ def test_a_run_that_says_nothing_about_the_agent_is_not_checked(tmp_path: Path) 
     assert tried(tmp_path, "import sys; open('out.txt', 'w'); sys.exit(3)").answer == "fail"
     assert tried(tmp_path, "import sys; open('.history', 'w'); sys.exit(3)").answer == "not checked"
     (task,) = bench.tasks(folder_of(tmp_path))
+    agents = tmp_path / "other.toml"
+    run = json.dumps([sys.executable, "-c", "import sys; sys.exit(3)"])
+    for code, answer in ((3, "fail"), (1, "not checked")):  # 3 is how this one says that it gave up
+        agents.write_text(f"[agents.a]\nrun = {run}\ngave_up = [{code}]\n")
+        assert bench.attempted(task, bench.agents(agents)[0]).answer == answer
     found = bench.attempted(task, bench.Agent("none", ("no-such-agent",)))
     assert (found.answer, found.reason) == ("not checked", "the command 'no-such-agent' was not found")
 
@@ -219,8 +224,9 @@ def test_the_cost_is_what_the_agent_printed_last(tmp_path: Path, printed: str, c
 def test_tokens_are_added_up(tmp_path: Path) -> None:
     said = json.dumps({"models": {"big": {"in": 5, "out": 1}, "small": {"in": 7, "out": 2}}, "saved": 100})
     usage = 'input_tokens = ["models.*.in", "saved"]\noutput_tokens = ["models.*.out", "missing"]'
+    usage += '\ncached_tokens = "saved"'
     found = tried(tmp_path, f"print({said!r})", usage)
-    assert (found.input_tokens, found.output_tokens) == (112, None)
+    assert (found.input_tokens, found.cached_tokens, found.output_tokens) == (112, 100, None)
 
 
 def test_the_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -265,9 +271,19 @@ def test_averages_leave_out_what_was_not_checked() -> None:
     assert score.cost == pytest.approx(0.3)
 
 
+def test_what_a_solved_task_took_holds_the_tries_that_failed() -> None:
+    def of(*tries: tuple[str, float | None]) -> tuple[float | None, float | None]:
+        (score,) = bench.report([result(n, "a", *one) for n, one in enumerate(tries)]).scores
+        return score.cost_per_solved, score.tokens_per_solved
+
+    assert of(("pass", 0.5), ("fail", 0.25), ("fail", 0.25), ("pass", 0.5), ("not checked", None)) == (0.75, 220)
+    assert of(("pass", 0.5), ("fail", None)) == (None, 220), "a sum without one of its parts is no sum"
+    assert of(("fail", 0.5)) == (None, None)
+
+
 def result(task: int, agent: str, answer: str, cost: float | None) -> bench.Result:
     who = (agent, agent, None, None)
-    return bench.Result(f"t{task}", f"t{task}", "fix", None, *who, 1, answer, "", 1.0, cost)  # type: ignore[arg-type]
+    return bench.Result(f"t{task}", f"t{task}", "fix", None, *who, 1, answer, "", 1.0, cost, 100, None, 10)  # type: ignore[arg-type]
 
 
 def test_two_agents_are_compared_on_what_both_did() -> None:
@@ -313,6 +329,8 @@ def test_a_wrong_task_is_refused(tmp_path: Path, old: str, new: str, says: str) 
         ("[agents.a]", "needs 'run'"),
         ("[agents.a]\nrun = 'agent'", "'run' must be a list"),
         ("[agents.a]\nrun = ['', 'x']", "needs 'run'"),
+        ("[agents.a]\nrun = ['x']\ngave_up = 1", "'gave_up' must be a list of exit codes"),
+        ("[agents.a]\nrun = ['x']\ngave_up = [true]", "'gave_up' must be a list of exit codes"),
         ("[agents.a]\nrun = ['agent']\ncost = ['']", "'cost' must be a list"),
         ("[agents.a]\nrun = ['agent']\nmodel = 5", "'model' must be a text"),
         ("[agents.a]\nrun = ['agent']\ndigest = 'x'", "has 'digest', which is not known"),
