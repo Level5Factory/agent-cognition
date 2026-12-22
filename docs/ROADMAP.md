@@ -2,7 +2,7 @@
 
 Each package is one issue, opened when its milestone starts. Each milestone is a new minor version. The design is in [ARCHITECTURE.md](ARCHITECTURE.md), and the reasons are in [PLAN.md](PLAN.md).
 
-**Done:** C1 to C4 in v0.1.0, C5 in v0.1.1, and C6 in v0.1.2, which completes milestone 0. The 40 tasks of C6 came just after that version, so take them from the repository. C7 is in v0.1.3.
+**Done:** C1 to C4 in v0.1.0, C5 in v0.1.1, and C6 in v0.1.2, which completes milestone 0. The 40 tasks of C6 came just after that version, so take them from the repository. C7 is in v0.1.3, and C8 in v0.1.4.
 
 | Milestone | What a project can do afterwards |
 | --- | --- |
@@ -37,10 +37,10 @@ S is one pull request, M is two to four, and L is five or more.
 | C14 | Hook adapters for existing coding agents | 1 | M | C4, C12 |
 | C15 | Checks inside the loop, and changed tests flagged | 2 | M | C4, C12 |
 | C16 | Diagnosis and targeted retries | 2 | M | C15 |
-| C17 | Model routing: cheap first, deeper when a check fails | 2 | S | C8, C16 |
+| C17 | Model routing: cheap first, deeper when a check fails, and only where a switch is worth more than the cache | 2 | S | C8, C16 |
 | C18 | Readers, state and the list of possible actions | 3 | M | C12 |
 | C19 | Ranking, in the loop and as the `rank` command | 3 | S | C3 |
-| C20 | Token budget, and rules and knowledge loaded for each step, also from folders in the Open Knowledge Format | 3 | M | C18, C19 |
+| C20 | Token budget, and rules and knowledge loaded for each step without changing what a server has kept, also from folders in the Open Knowledge Format | 3 | M | C18, C19 |
 | C21 | Separate contexts for long tool loops | 3 | M | C20 |
 | C22 | Open questions, and reading before acting | 3 | M | C18 |
 | C23 | Task graph with a check on every step | 4 | M | C15, C20 |

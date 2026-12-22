@@ -44,7 +44,7 @@ TOKEN = re.compile(
 # as long to read as the whole answer then.
 SPACE = re.compile(r"(?:\s|\ufeff|\u200b|//(?:(?!`{3}|~{3})[^\n])*+|/\*(?:(?!\*/|`{3}|~{3}).)*+\*/)*+", re.DOTALL)
 SKIPPED = {"odd": "an unusual space", "comment": "a comment"}  # what TOKEN calls them, and how the repair is named
-NAME = re.compile(r"""["'“]([^"'“”\n]*+)["'”]\s*+:""")
+NAME = re.compile(r"""(?:["'“]([^"'“”\n]*+)["'”]|(?<=[{,])\s*+([\w$-]++))\s*+:""")
 IN_TEXT = re.compile(r'\\(u[0-9a-fA-F]{4}|.)|[\x00-\x1f"]', re.DOTALL)
 # All that can begin, end or hide an answer.  "json" is a bracket that JSON could follow.  "part" ends a name, unless
 # it only leads to a block, as in: This is for "a.txt":
@@ -105,9 +105,15 @@ class Contract:
                 raise schema.SchemaError(f"an example of {self.name!r} does not fit its own schema: {wrong[0]}")
 
     def asks(self) -> str:
-        """The part of a prompt that says how to answer."""
+        """The part of a prompt that says how to answer.
+
+        A model without hidden thinking gets hard questions wrong if the object is the first thing that it may write.
+        """
         examples = self.schema.get("examples", [])
-        lines = ["Answer with one object in one block of JSON, which begins with ```json and ends with ```."]
+        lines = [
+            "You may think first, in a few lines. "
+            "Then answer with one object in one block of JSON, which begins with ```json and ends with ```."
+        ]
         if examples:
             lines += ["For example:", "", f"```json\n{json.dumps(examples[0], ensure_ascii=False, indent=2)}\n```"]
         if _flat(self.schema):
@@ -298,8 +304,12 @@ def _objects(said: str) -> tuple[list[_Found], list[_Found], Notes]:
             raise doubt
     if len(doubts) >= DOUBTS:
         raise Unclear("it holds too much that can't be read")
+    last = max((one.end for one in blocks + bare), default=0)
+    if any(doubts[:settled]) and re.compile(r"""\s*+["'”]""").match(said, last):  # the rest of a damaged object
+        raise Unclear("a text ends after the JSON, so it can be a part of other JSON that can't be read")
     names = {name for one in blocks for name in _names(one.value)}  # without a block, any name can be a part of more
-    if any(names.intersection(found) if blocks else bare and found for found in map(NAME.findall, unlabelled)):
+    others = ({name for both in NAME.findall(text) for name in both if name} for text in unlabelled)
+    if any(names & found if blocks else bare and found for found in others):
         raise Unclear("a block without a label holds other JSON, or a part of it")
     return blocks, bare, notes
 

@@ -11,16 +11,17 @@ import traceback
 from collections.abc import Sequence
 from pathlib import Path
 
-from agent_cognition import __version__, bench, checks, contract, measure, schema
+from agent_cognition import __version__, bench, checks, contract, measure, models, policy, probe, schema, settings
 from agent_cognition.events import LogError, Writer, read
 from agent_cognition.history import HistoryError
+from agent_cognition.settings import SettingsError
 
 PASS, FAIL, NOT_CHECKED = 0, 1, 2
 CODES: dict[checks.Answer, int] = {"pass": PASS, "fail": FAIL, "not checked": NOT_CHECKED}
 CHECK = f"""\
-Run the checks that {checks.SETTINGS} names, and say whether the work is proven.
+Run the checks that {settings.FILE} names, and say whether the work is proven.
 Exit code {PASS} is pass, {FAIL} is fail, and {NOT_CHECKED} is not checked, which is never a pass."""
-SETTINGS = f"the settings, {checks.SETTINGS} unless given; the checks run in the folder that holds them"
+SETTINGS = f"the settings, {settings.FILE} unless given; the checks run in the folder that holds them"
 
 MEASURE = "Count review rounds, repeated failures, people's comments, reverts and later fixes. Less is better."
 BENCH = f"""Let agents try tasks with a known answer, and count what each one solves, costs and takes.
@@ -31,6 +32,11 @@ UNFIT = "try no agent; see that each check refuses the untouched project and tak
 ANSWER = f"""\
 Read a model's plain-text answer, repair its format, and see that it fits a JSON Schema.
 Exit code {PASS} prints the object that the model gave, and {FAIL} what to say to the model so that it answers again."""
+PROBE = f"""\
+Measure how much can be asked of a model at once, with up to nine short questions.
+Exit code {PASS} prints the model's tier, {FAIL} means that even the easiest questions are too hard for it, and
+{NOT_CHECKED} that it could not be asked.  A model of a vendor that {policy.FILE} does not list is not asked."""
+MODELS = f"the settings that name the model, {settings.FILE} unless given; {policy.FILE} is looked for beside them"
 REVIEW = "a comment that fits this regular expression is a review; its first group, if any, is the reviewed commit"
 
 
@@ -55,7 +61,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     raw = argparse.RawTextHelpFormatter
     check = commands.add_parser("check", help="prove the work, without a model", description=CHECK, formatter_class=raw)
     check.add_argument("names", nargs="*", metavar="NAME", help="a check to run; all of them unless one is named")
-    check.add_argument("--settings", type=Path, default=Path(checks.SETTINGS), metavar="FILE", help=SETTINGS)
+    check.add_argument("--settings", type=Path, default=Path(settings.FILE), metavar="FILE", help=SETTINGS)
     check.add_argument("--json", action="store_true", help="print the report as JSON")
     check.add_argument("--log", type=Path, metavar="FILE", help="also add the report to this event log")
     check.set_defaults(command=_check)
@@ -88,6 +94,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     trial.add_argument("--log", type=Path, default=Path("bench.jsonl"), metavar="FILE", help="the log; bench.jsonl")
     trial.add_argument("--json", action="store_true", help="print the counts as JSON")
     trial.set_defaults(command=_bench)
+    prober = commands.add_parser("probe", help="measure a model's tier", description=PROBE, formatter_class=raw)
+    prober.add_argument("name", metavar="NAME", help="the model, as the settings call it")
+    prober.add_argument("--settings", type=Path, default=Path(settings.FILE), metavar="FILE", help=MODELS)
+    prober.add_argument("--json", action="store_true", help="print the questions and how each was answered as JSON")
+    prober.add_argument("--log", type=Path, metavar="FILE", help="also add all that is said to this event log")
+    prober.set_defaults(command=_probe)
     arguments = parser.parse_args(argv)
     for name in ("SIGTERM", "SIGHUP"):  # when one stops this program, the check that runs is stopped too
         number = getattr(signal, name, None)
@@ -108,10 +120,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _check(arguments: argparse.Namespace) -> int:
-    settings: Path = arguments.settings
+    file: Path = arguments.settings
     try:
-        report = checks.run(checks.load(settings), settings.parent, arguments.names)
-    except checks.SettingsError as error:
+        report = checks.run(checks.load(file), file.parent, arguments.names)
+    except SettingsError as error:
         report = checks.Report("not checked", str(error))
     if arguments.log:
         try:
@@ -158,6 +170,30 @@ def _answer(arguments: argparse.Namespace) -> int:
             print(f"repaired: {one.what}, line {one.line}", file=sys.stderr)
         _print(wanted.asks_again(found) if found.value is None else json.dumps(found.value, indent=2))
     return FAIL if found.value is None else PASS
+
+
+def _probe(arguments: argparse.Namespace) -> int:
+    file: Path = arguments.settings
+    try:
+        known = models.load(file)
+        if arguments.name not in known:
+            raise SettingsError(f"{file} has no model {arguments.name!r}, only {', '.join(known) or 'none at all'}")
+        log = Writer(arguments.log) if arguments.log else None
+        call = models.connect(known[arguments.name], policy.load(file.with_name(policy.FILE)), log)
+        found = probe.probe(call, log)
+    except (SettingsError, models.CallError, LogError, OSError) as error:
+        print(f"the model was not measured: {error}", file=sys.stderr)
+        return NOT_CHECKED
+    if arguments.json:
+        _print(json.dumps(found.record(), indent=2))
+    else:
+        lines = [
+            f"{'right' if one.right else 'wrong'}  {one.tier:<8}  {one.question}: {one.reason}" for one in found.tried
+        ]
+        advice = f'put tier = "{found.tier}" under [models.{arguments.name}] in {file}'
+        last = advice if found.tier else "even the easiest questions are too hard for this model"
+        _print("\n".join([*lines, last]))
+    return PASS if found.tier else FAIL
 
 
 def _measure(arguments: argparse.Namespace) -> int:

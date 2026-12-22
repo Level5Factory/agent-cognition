@@ -2,7 +2,7 @@
 
 A light engine that helps AI agents do better work, with any vendor's model. It is built in small parts, and a project uses only those that help it.
 
-**What works today:** `agent-cognition check`, which proves an agent's work, `agent-cognition measure`, which counts whether anything helps in your project, `agent-cognition bench`, which compares agents on tasks with a known answer, and `agent-cognition answer`, which reads what any model says in plain text. None of them needs a model of its own. The rest is on the [roadmap](docs/ROADMAP.md).
+**What works today:** `agent-cognition check`, which proves an agent's work, `agent-cognition measure`, which counts whether anything helps in your project, `agent-cognition bench`, which compares agents on tasks with a known answer, and `agent-cognition answer`, which reads what any model says in plain text. None of these needs a model of its own. New is `agent-cognition probe`, which calls a model you name and measures how much can be asked of it at once. The rest is on the [roadmap](docs/ROADMAP.md).
 
 ## Check an agent's work
 
@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.3
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.4
    ```
 
    `pipx install` takes the same address.
@@ -58,7 +58,7 @@ Good to know:
 **In CI**, one line does the same, here in a step of GitHub Actions. Only exit code 0 is a pass. Use it instead of the steps that run the same commands, not beside them:
 
 ```yaml
-- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.3 agent-cognition check
+- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.4 agent-cognition check
 ```
 
 **To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md` and to CI. It leaves nothing else behind.
@@ -105,11 +105,22 @@ agent-cognition answer step.json reply.md    # the object that the model gave
 
 It repairs the format only and never guesses. An object in the text around a block is ignored if it shares no name with the one in the block, and so is a block with another label, such as `python`. An answer with two different objects, a missing end, a part of other JSON beside it or a backslash that can be read in two ways is refused with exit code 1, and what is printed then is the text to send back to the model. The answer must be one object, and the first of your schema's `examples`, if it has any, is shown to the model. In Python, `contract.ask` does the whole exchange with any function that calls a model.
 
+## Call a model of any vendor
+
+Name your models in `cognition.toml`, and the vendors that may receive the project's data in `agent-policy.toml`. Without that second file, no hosted model is called. Then measure how much a model can take at once:
+
+```sh
+agent-cognition probe NAME
+```
+
+[docs/MODELS.md](docs/MODELS.md) shows both files, what the answer means, and how to call a model from Python. No vendor's package is needed.
+
 ## More
 
 - What it must do: [docs/SPEC.md](docs/SPEC.md)
 - How and why it is built this way: [docs/PLAN.md](docs/PLAN.md)
 - The design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Models and vendors: [docs/MODELS.md](docs/MODELS.md)
 - The work ahead: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Rules for contributors, human or not: [AGENTS.md](AGENTS.md)
 

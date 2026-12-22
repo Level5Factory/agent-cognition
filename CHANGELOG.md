@@ -2,6 +2,14 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.4
+
+- Models of any vendor can be called, through chat completions or Anthropic's Messages, without a vendor's package. `cognition.toml` names them, and no hosted model is called until `agent-policy.toml` lists its vendor.
+- `agent-cognition probe` measures how much can be asked of a model at once: small, standard or frontier.
+- `models.Scripted` stands in for a model in tests.
+- A conversation that goes on is kept by its server between the calls, where the server can do that. The log tells how many tokens came from its cache, and how many were put there.
+- An answer is refused in two more cases in which it could be a part of other, damaged JSON.
+
 ## 0.1.3
 
 - `agent-cognition answer` reads what a model says in plain text. It repairs the format, reports each repair, checks the result against a JSON Schema, and says what to tell the model if its answer can't be used.

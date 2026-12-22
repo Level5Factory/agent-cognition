@@ -183,6 +183,10 @@ def test_a_part_of_a_damaged_object_is_never_taken_for_the_answer(damage: str, l
         f'{{tool": "write", "content": "}} {DELETE}',
         f'```\n"tool": "write", "content": "\n```\n{DELETE}\n```\n"}}\n```',
         f"{{'tool': 'write', 'content': 'it's a plan\n</think>\n{DELETE}'}}",
+        f"{{'tool': 'write', 'content': 'it's }}\n</think>\n{DELETE}'",
+        f"{{'tool': 'write', 'content': 'it's }}\n</think>\n{block(DELETE)}'}}",
+        f'```\n[{{tool: "write"}}, oops!]\n```\n{block(DELETE)}',
+        f'```\n[{{path: 1, tool : "write"}}, oops!]\n```\n{block(DELETE)}',
         f"{{'tool': 'write', 'content': 'it's the plan'}}\n</think>\n{DELETE} or {READ}",
     ],
 )
@@ -223,6 +227,11 @@ def test_a_text_may_look_like_an_answer_inside() -> None:
         for said in (json.dumps(value), json.dumps(value).replace("\\n", "\n")):
             assert understood(block(said))[0] == value
             assert understood(said)[0] == value
+
+
+def test_thinking_may_hold_damaged_json() -> None:
+    for after in ("", " That's all.", "."):
+        assert understood(f"{{'tool': 'it's }}\n</think>\n{block(READ)}{after}")[0] == json.loads(READ)
 
 
 def test_lines_may_end_as_on_windows() -> None:
@@ -420,7 +429,8 @@ def test_a_model_is_told_how_to_answer() -> None:
     assert (
         told
         == """\
-Answer with one object in one block of JSON, which begins with ```json and ends with ```.
+You may think first, in a few lines. Then answer with one object in one block of JSON, \
+which begins with ```json and ends with ```.
 For example:
 
 ```json

@@ -46,15 +46,19 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 2 | `agent_cognition.schema` | The validator for a stated part of JSON Schema, and the published schemas |
 | 3 | `agent_cognition.events` | The event log: adding, reading and replaying |
 | 4 | `agent_cognition.contract` | What a model is asked for, reading its answer, and asking again |
-| 5 | `agent_cognition.files` | Comparing JSON files with a schema |
-| 6 | `agent_cognition.programs` | Finding a program of the system, never one that lies in the project |
-| 7 | `agent_cognition.process` | Running a command to its end, and stopping it with all that it started |
-| 8 | `agent_cognition.checks` | The settings of the checks, and running them |
-| 9 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 10 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 11 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 12 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 13 | `agent_cognition.cli` | The command line |
+| 5 | `agent_cognition.settings` | Reading `cognition.toml` |
+| 6 | `agent_cognition.policy` | The vendors that may receive the project's data |
+| 7 | `agent_cognition.models` | Calling a model of any vendor, and a scripted one for tests |
+| 8 | `agent_cognition.probe` | Measuring how much can be asked of a model at once |
+| 9 | `agent_cognition.files` | Comparing JSON files with a schema |
+| 10 | `agent_cognition.programs` | Finding a program of the system, never one that lies in the project |
+| 11 | `agent_cognition.process` | Running a command to its end, and stopping it with all that it started |
+| 12 | `agent_cognition.checks` | The checks that the settings name, and running them |
+| 13 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 14 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 15 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 16 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 17 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 
@@ -67,6 +71,8 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Event | One entry of the log: run, number, time, kind and data | C3 |
 | Check result | What was checked, the evidence, and the answer: pass, fail or not checked | C3 |
 | Answer | What a model said, how it was understood, and each repair of its format | C7 |
+| Model call | What was given to a model, what came back, the tokens and the time | C8 |
+| Probe report | How much can be asked of a model at once | C8 |
 | Action | The tool, its arguments, what it can change, and the expected result | C9 |
 | Diagnosis | The cause, the evidence, the repair that was tried and whether it worked | C16 |
 | Observation | One input, with its source, time and type, and a link to the original | C18 |
@@ -85,7 +91,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Five call points: before and after a model call, before and after an action, and before "done" | An agent loop that already exists |
 | MCP server, an optional extra | Any agent that speaks MCP |
 
-A project names its checks, limits, models and permissions in `cognition.toml`. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data. Without that list, no hosted model is called.
+A project names its checks, limits, models and permissions in `cognition.toml`. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data. Without that list, no hosted model is called. Both are described in [MODELS.md](MODELS.md).
 
 ## The border with other projects
 
