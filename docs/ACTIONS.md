@@ -85,7 +85,7 @@ run = ["python", "-"]
 
 ## What an agent can't reach
 
-- **Anything outside the folder**, also through a link. The engine does not even look at a path outside, or follow a link to another machine, because on Windows that alone would call the machine.
+- **Anything outside the folder**, also through a link. `list` names such a link, but nothing behind it. The engine does not even look at a path outside, or follow a link to another machine, because on Windows that alone would call the machine.
 - **What decides over it:** `cognition.toml`, `agent-policy.toml`, `.git` and `.agent-cognition`.
 - **Files that often hold secrets**, such as `.env`, private keys and what Terraform knows, and copies of them such as `.env~`. This goes by the name alone, so a secret in another file is seen.
 - **What a link with such a name leads to**, if the link is at the top of the folder.

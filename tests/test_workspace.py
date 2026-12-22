@@ -211,7 +211,7 @@ def test_a_project_with_two_names(tmp_path: Path) -> None:
 def test_a_junction_leads_nowhere(files: Workspace) -> None:
     for name, goal in {"up": files.folder.parent, "same": files.folder / "src"}.items():
         subprocess.run(["cmd", "/c", "mklink", "/J", str(files.folder / name), str(goal)], check=True)
-    assert not [name for name in files.names() if name.startswith(("up", "same"))]
+    assert [name for name in files.names() if name.startswith(("up", "same"))] == ["up"]  # as any link to outside
     with pytest.raises(Refused):
         files.read("up/outside.txt")
     assert files.read("same/cart.py") == files.read("src/cart.py")
