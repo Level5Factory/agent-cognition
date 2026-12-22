@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -133,13 +135,13 @@ def test_the_settings(tmp_path: Path) -> None:
         governor.load(path)
 
 
-def test_the_guide(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_guide(tmp_path: Path) -> None:
     text = (Path(__file__).parent.parent / "docs" / "LIMITS.md").read_text(encoding="utf-8")
     (tmp_path / "cognition.toml").write_text(text.split("```toml\n")[1].split("```")[0], encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    assert governor.load(Path("cognition.toml")) == Limits(cost=2.5)
+    assert governor.load(tmp_path / "cognition.toml") == Limits(cost=2.5)
     assert all(f"| {most:,.0f} |" in text for most in (Limits.steps, Limits.tokens, Limits.failures, Limits.repeats))
     assert "| 3600 |" in text
     assert Limits.time == 3600
-    exec(text.split("```python\n")[1].split("```")[0], {})
-    assert capsys.readouterr().out == "\n\n"
+    code = text.split("```python\n")[1].split("```")[0]
+    done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, check=True)
+    assert done.stdout == "\n\n"
