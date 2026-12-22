@@ -40,8 +40,8 @@ TOKEN = re.compile(
     """,
     re.VERBOSE | re.DOTALL,
 )
-# What may stand before the JSON in a block, or after it.  No comment goes past a fence, because each block could take as
-# long to read as the whole answer then.
+# What may stand before the JSON in a block, or after it.  No comment goes past a fence, because each block could take
+# as long to read as the whole answer then.
 SPACE = re.compile(r"(?:\s|\ufeff|\u200b|//(?:(?!`{3}|~{3})[^\n])*+|/\*(?:(?!\*/|`{3}|~{3}).)*+\*/)*+", re.DOTALL)
 IN_TEXT = re.compile(r'\\(u[0-9a-fA-F]{4}|.)|[\x00-\x1f"]', re.DOTALL)
 # All that can begin, end or hide an answer.  "json" is a bracket that JSON could follow.  "part" ends a name, unless
