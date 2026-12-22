@@ -88,8 +88,7 @@ class Project:
             found = found if asked.get("filter") == ["all"] else list({run["name"]: run for run in found}.values())
         size, page = (int(re.findall(rf"\b{name}=(\d+)", query)[0]) for name in ("per_page", "page"))
         part = found[(page - 1) * size : page * size]
-        inside = {"check-runs": "check_runs", "status": "statuses"}.get(rest.rpartition("/")[2])
-        return {inside: part} if inside else part
+        return {"check_runs": part} if rest.endswith("/check-runs") else part
 
     def measured(self, **more: Any) -> dict[int, measure.Task]:
         found = measure.measure("some/thing", **{"folder": self.folder, "ask": self.ask, **more})
@@ -321,7 +320,8 @@ def test_repeated_failures(project: Project) -> None:
     project.lists["commits/1-1/check-runs"] = [bad, good]
     project.lists["commits/1-2/check-runs"] = [good]
     for commit in ("3-0", "3-1"):
-        project.lists[f"commits/{commit}/status"] = [{"context": "tests", "state": "error"}]
+        states = [{"context": "tests", "state": state} for state in ("success", "error", "pending")]
+        project.lists[f"commits/{commit}/statuses"] = states  # the newest first
     assert {n: task.repeated_failures for n, task in project.measured().items() if n < 4} == {1: 1, 2: None, 3: 1}
 
 

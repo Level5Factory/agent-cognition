@@ -2,7 +2,7 @@
 
 Each package is one issue, opened when its milestone starts. Each milestone is a new minor version. The design is in [ARCHITECTURE.md](ARCHITECTURE.md), and the reasons are in [PLAN.md](PLAN.md).
 
-**Done:** C1 to C4 in v0.1.0, C5 in v0.1.1, and C6 in v0.1.2. This completes milestone 0.
+**Done:** C1 to C4 in v0.1.0, C5 in v0.1.1, and C6 in v0.1.2, which completes milestone 0. The 40 tasks of C6 came just after that version, so take them from the repository. C7 is in v0.1.3.
 
 | Milestone | What a project can do afterwards |
 | --- | --- |

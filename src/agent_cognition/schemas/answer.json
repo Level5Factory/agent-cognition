@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:answer:1",
+  "title": "Answer",
+  "description": "What a model said and how it was understood: the data of an event of the kind answer.",
+  "type": "object",
+  "required": ["v", "contract", "attempt", "value", "repairs", "problems", "said"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "contract": { "description": "The name of what the model was asked for.", "type": "string" },
+    "attempt": { "description": "1 for the first time that the model was asked.", "type": "integer", "minimum": 1 },
+    "value": { "description": "The object that it gave, or null if the answer can't be used.", "type": ["object", "null"] },
+    "repairs": {
+      "description": "What was wrong with the format only, and could be put right without a guess.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["what", "times", "line"],
+        "additionalProperties": false,
+        "properties": {
+          "what": { "type": "string" },
+          "times": { "type": "integer", "minimum": 1 },
+          "line": { "description": "The line of the answer where it comes first.", "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "problems": {
+      "description": "Why the answer can't be used, as the model is told. Empty if it can.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "said": { "description": "The whole answer, unchanged.", "type": "string" }
+  }
+}

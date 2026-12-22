@@ -2,11 +2,18 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.3
+
+- `agent-cognition answer` reads what a model says in plain text. It repairs the format, reports each repair, checks the result against a JSON Schema, and says what to tell the model if its answer can't be used.
+- A check of the benchmark still gives an answer if the agent closed a folder or removed a file that the check needs to lay down.
+- `agent-cognition measure` counts a commit status that failed also if it passed later on the same commit.
+- The repository holds 40 development tasks in `bench/tasks`, ten of them with a planted fault.
+
 ## 0.1.2
 
 - `agent-cognition bench` lets agents try tasks with a known answer, and counts what each one solves, costs and takes. Any agent that starts from a command line can be tried.
 - `agent-cognition measure` counts a check that failed also if it passed when it was run again on the same commit. It sees reverts among the commits of a merge, leaves out those of other repositories, and no longer depends on two more settings of Git. If GitHub lists more than it can read, it says so.
-- On Windows with Python 3.11, a check finds a program that is named by its path without its ending.
+- On Windows with Python 3.11, a check finds a program that is named by its path without its ending. A program that is only named by its name is no longer looked for in the current folder; write `./tool` for one that lies there.
 
 ## 0.1.1
 

@@ -14,6 +14,7 @@ LAYERS = [
     "pattern",
     "schema",
     "events",
+    "contract",
     "files",
     "programs",
     "process",

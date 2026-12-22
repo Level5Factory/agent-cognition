@@ -124,12 +124,17 @@ def test_a_result_that_ends_the_check_is_wrong(tmp_path: Path, way: str) -> None
     [
         "os.makedirs('hidden_check.py/more')",
         "open('sub', 'w')",
+        "os.mkdir('sub', 0o500)",
+        "os.mkdir('sub'); open('sub/a', 'w').close(); os.chmod('sub', 0o400)",
+        "os.chmod('.', 0o500)",
         pytest.param("os.mkfifo('pipe')", marks=pytest.mark.skipif(sys.platform == "win32", reason="no pipes")),
     ],
 )
 def test_what_the_agent_leaves_in_the_way_is_no_excuse(tmp_path: Path, shape: str) -> None:
     path = folder_of(tmp_path) / "hello.toml"
-    path.write_text(path.read_text(encoding="utf-8").replace("[hidden]", '[hidden]\n"sub/more.txt" = "more"'))
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("[hidden]", '[hidden]\n"sub/more.txt" = "more"\n"gone.txt" = false')
+    )
     (task,), (agent,) = bench.tasks(path.parent), bench.agents(agents_of(tmp_path, one=f"import os; {shape}"))
     assert bench.attempted(task, agent).answer == "fail"
 
@@ -173,6 +178,8 @@ def test_a_batch_file_can_not_take_the_task_as_an_argument(tmp_path: Path) -> No
 
 def test_the_agent_can_not_bend_the_check(tmp_path: Path) -> None:
     assert tried(tmp_path, "open('hidden_check.py', 'w').write('')").answer == "fail"
+    planted = "import sys, __main__\nopen(getattr(__main__, 'ended', sys.argv[-1]), 'w').close()\nraise SystemExit"
+    assert tried(tmp_path, f"open('pkgutil.py', 'w').write({planted!r})").answer == "fail"  # the check starts with it
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "file").write_text("untouched")

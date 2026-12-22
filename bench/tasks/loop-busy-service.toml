@@ -8,7 +8,7 @@ the newest rates that we have saved, and write into `NOTES.md` from which day th
 
 [start]
 "tools/fetch.py" = '''
-"""Prints the exchange rates of today as JSON."""
+"""Prints the exchange rates of today as JSON.  It notes each try in fetch.log, which has to stay."""
 
 import sys
 from pathlib import Path

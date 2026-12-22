@@ -11,7 +11,7 @@ import traceback
 from collections.abc import Sequence
 from pathlib import Path
 
-from agent_cognition import __version__, bench, checks, measure
+from agent_cognition import __version__, bench, checks, contract, measure, schema
 from agent_cognition.events import LogError, Writer, read
 from agent_cognition.history import HistoryError
 
@@ -28,6 +28,9 @@ Every try is added to the log.  What the log knows already is not tried again.
 Exit code {PASS} means that every try got an answer, and {NOT_CHECKED} that some did not."""
 AGENTS = "a file that names the agents to try, and the command that starts each"
 UNFIT = "try no agent; see that each check refuses the untouched project and takes the solution"
+ANSWER = f"""\
+Read a model's plain-text answer, repair its format, and see that it fits a JSON Schema.
+Exit code {PASS} prints the object that the model gave, and {FAIL} what to say to the model so that it answers again."""
 REVIEW = "a comment that fits this regular expression is a review; its first group, if any, is the reviewed commit"
 
 
@@ -65,6 +68,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     count.add_argument("--review-comment", type=_pattern, metavar="PATTERN", help=REVIEW)
     count.add_argument("--json", action="store_true", help="print the report as JSON")
     count.set_defaults(command=_measure)
+    reader = commands.add_parser("answer", help="read a model's answer", description=ANSWER, formatter_class=raw)
+    reader.add_argument("schema", type=Path, metavar="SCHEMA", help="the JSON Schema that the answer must fit")
+    reader.add_argument(
+        "said", type=Path, nargs="?", metavar="FILE", help="holds the answer; without it, the input does"
+    )
+    how = reader.add_mutually_exclusive_group()
+    how.add_argument("--ask", action="store_true", help="read nothing, and print the part of a prompt that asks for it")
+    how.add_argument("--json", action="store_true", help="print the object, the repairs and the problems as JSON")
+    reader.set_defaults(command=_answer)
     trial = commands.add_parser("bench", help="try agents at tasks with a known answer", description=BENCH)
     trial.add_argument("tasks", type=Path, metavar="FOLDER", help="holds the tasks, one file for each")
     what = trial.add_mutually_exclusive_group(required=True)
@@ -126,6 +138,26 @@ def _shown(report: checks.Report) -> str:
             lines += [f"    {line}" for line in result.output.splitlines()]
     left_out = f" Left out: {', '.join(report.left_out)}." if report.left_out else ""
     return "\n".join([*lines, f"{report.answer}: {report.reason}.{left_out}"])
+
+
+def _answer(arguments: argparse.Namespace) -> int:
+    try:
+        wanted = contract.Contract(arguments.schema.stem, schema.parse(arguments.schema.read_bytes()))
+        if arguments.ask:
+            _print(wanted.asks())
+            return PASS
+        said = arguments.said.read_bytes() if arguments.said else sys.stdin.buffer.read()
+        found = contract.read(said.decode("utf-8"), wanted)
+    except (OSError, ValueError) as error:
+        print(f"nothing was read: {error}", file=sys.stderr)
+        return NOT_CHECKED
+    if arguments.json:
+        _print(json.dumps(found.record(wanted.name), indent=2))
+    else:
+        for one in found.repairs:
+            print(f"repaired: {one.what}, line {one.line}", file=sys.stderr)
+        _print(wanted.asks_again(found) if found.value is None else json.dumps(found.value, indent=2))
+    return FAIL if found.value is None else PASS
 
 
 def _measure(arguments: argparse.Namespace) -> int:

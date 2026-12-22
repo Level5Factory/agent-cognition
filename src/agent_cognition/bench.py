@@ -33,8 +33,9 @@ LIMIT = 900.0  # seconds for an agent, unless the task sets its own
 CHECK_LIMIT = 60.0
 CHECK = "hidden_check.py"
 JUDGE = f"""
-import os, runpy, sys
-ended, sys.argv, sys.path[0] = sys.argv[1], ["{CHECK}"], os.getcwd()
+import os, pkgutil, runpy, sys  # runpy would import pkgutil only when it needs it
+ended, sys.argv = sys.argv[1], ["{CHECK}"]
+sys.path.insert(0, os.getcwd())  # only now, or the project could stand in for a module that is needed here
 runpy.run_path("{CHECK}", run_name="__main__")
 open(ended, "x").close()
 """  # the agent's code may leave the process with 0 before the check has looked at anything
@@ -304,8 +305,8 @@ def lay(files: Files, folder: Path) -> None:
         path = path / PurePosixPath(name).name
         if path.is_dir() and not path.is_symlink():
             shutil.rmtree(path)
-        elif text is False or os.path.lexists(path):
-            path.unlink()
+        else:
+            path.unlink(missing_ok=True)
         if text is not False:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8", newline="\n")
@@ -321,9 +322,11 @@ def judged(task: Task, folder: Path) -> Judged:
         tempfile.TemporaryFile() as out,
     ):
         copy, ended = Path(made, "project"), Path(made, "ended")
-        command = [sys.executable, "-B", "-c", JUDGE, str(ended)]
+        command = [sys.executable, "-B", "-P", "-c", JUDGE, str(ended)]
         try:
             shutil.copytree(folder, copy, symlinks=True, ignore=_left_out)
+            for place, _, _ in os.walk(copy):  # the agent may have closed one
+                os.chmod(place, 0o700)
             lay(task.hidden, copy)
             end = process.run(command, copy, out, CHECK_LIMIT, environment=_environment("PYTHON"), alone=True)
         except OSError as error:
