@@ -127,6 +127,8 @@ def test_a_result_that_ends_the_check_is_wrong(tmp_path: Path, way: str) -> None
         "os.mkdir('sub', 0o500)",
         "os.mkdir('sub'); open('sub/a', 'w').close(); os.chmod('sub', 0o400)",
         "os.chmod('.', 0o500)",
+        "os.chmod('.', 0)",
+        "os.chmod('.', 0o400)",
         pytest.param("os.mkfifo('pipe')", marks=pytest.mark.skipif(sys.platform == "win32", reason="no pipes")),
     ],
 )
@@ -135,8 +137,10 @@ def test_what_the_agent_leaves_in_the_way_is_no_excuse(tmp_path: Path, shape: st
     path.write_text(
         path.read_text(encoding="utf-8").replace("[hidden]", '[hidden]\n"sub/more.txt" = "more"\n"gone.txt" = false')
     )
-    (task,), (agent,) = bench.tasks(path.parent), bench.agents(agents_of(tmp_path, one=f"import os; {shape}"))
-    assert bench.attempted(task, agent).answer == "fail"
+    agents = agents_of(tmp_path, one=f"import os; {shape}", two=f"import os, sys; {shape}; sys.exit(3)")
+    (task,), (one, two) = bench.tasks(path.parent), bench.agents(agents)
+    assert bench.attempted(task, one).answer == "fail"
+    assert bench.attempted(task, two).answer in ("fail", "not checked")
 
 
 def test_settings_of_the_shell_change_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

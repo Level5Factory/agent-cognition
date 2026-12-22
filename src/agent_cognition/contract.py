@@ -41,7 +41,8 @@ TOKEN = re.compile(
     re.VERBOSE | re.DOTALL,
 )
 IN_TEXT = re.compile(r'\\(u[0-9a-fA-F]{4}|.)|[\x00-\x1f"]', re.DOTALL)
-# All that can begin, end or hide an answer.  "json" is a bracket that JSON could follow, and "part" ends a name.
+# All that can begin, end or hide an answer.  "json" is a bracket that JSON could follow.  "part" ends a name, unless
+# it only leads to a block, as in: This is for "a.txt":
 MARK = re.compile(
     r"""
     (?P<fence>`{3,}|^[ \t]*~{3,})[ \t]*(?P<label>[\w+\#.-]*)
@@ -50,7 +51,7 @@ MARK = re.compile(
     | (?P<json>\{(?=\s*(?:["'“}]|//|/\*|[\w$-]+\s*:))|\[(?=\s*[\[{"'“]))
     | (?P<open>[{\[])
     | (?P<close>[}\]])
-    | (?P<part>["'”]\s*:)
+    | (?P<part>["'”]\s*:(?![ \t\r]*+\n\s*+(?:`{3}|~{3})))
     """,
     re.VERBOSE | re.MULTILINE,
 )
@@ -168,6 +169,8 @@ def ask(call: Call, prompt: str, contract: Contract, times: int = TIMES, log: Wr
 
     A new try shows the model its last answer and what was wrong with it, and no older one.
     """
+    if times < 1:
+        raise ValueError("a model must be asked at least once")
     first = {"role": "user", "content": f"{prompt}\n\n{contract.asks()}"}
     messages = [first]
     for attempt in range(1, times + 1):
@@ -206,8 +209,8 @@ def _only(said: str) -> tuple[dict[str, Any], Notes]:
     """The one object that an answer holds, however often, and what was repaired to read it."""
     blocks, bare, notes = _objects(said)
     if blocks:  # an object in the text is another answer only if it looks like one
-        names = {name for one in blocks if isinstance(one.value, dict) for name in one.value}
-        found = blocks + [one for one in bare if isinstance(one.value, dict) and names & one.value.keys()]
+        names = {name for one in blocks for name in _names(one.value)}
+        found = blocks + [one for one in bare if names & _names(one.value)]
     else:
         found = [one for one in bare if one.value] or bare
     if not found:
@@ -220,6 +223,13 @@ def _only(said: str) -> tuple[dict[str, Any], Notes]:
     return first.value, notes + first.notes + [("the same object given again", one.start) for one in more]
 
 
+def _names(value: Any) -> set[str]:
+    """The names in an object, or in all objects of a list."""
+    if isinstance(value, list):
+        return {name for one in value for name in _names(one)}
+    return set(value) if isinstance(value, dict) else set()
+
+
 def _objects(said: str) -> tuple[list[_Found], list[_Found], Notes]:
     """What stands in blocks of JSON, what stands in the text, and what was left out.
 
@@ -229,6 +239,7 @@ def _objects(said: str) -> tuple[list[_Found], list[_Found], Notes]:
     blocks: list[_Found] = []
     bare: list[_Found] = []
     doubts: list[Unclear] = []
+    settled = 0  # the doubts about what turned out to be thinking
     notes: Notes = []
     unlabelled: list[str] = []  # blocks that hold something else
     closers: list[str] = []  # of the brackets that are open
@@ -242,7 +253,7 @@ def _objects(said: str) -> tuple[list[_Found], list[_Found], Notes]:
             at = end.end()
             notes.append(("thinking left out", start))
         elif mark["thought"]:  # all before it was thinking, although nothing said so; an open bracket stays open
-            blocks, bare, doubts, unlabelled, notes = [], [], [], [], [("thinking left out", 0)]
+            blocks, bare, unlabelled, notes, settled = [], [], [], [("thinking left out", 0)], len(doubts)
         elif mark["fence"]:
             if closers:
                 doubts.append(Unclear("a block stands inside a bracket that is not closed before it"))
@@ -271,8 +282,8 @@ def _objects(said: str) -> tuple[list[_Found], list[_Found], Notes]:
             closers.pop()
         elif not closers and (blocks or bare):
             doubts.append(Unclear(f"a bracket is closed that was never opened{_near(said, start)}"))
-    if doubts:
-        raise doubts[0]
+    if len(doubts) > settled or len(doubts) >= DOUBTS:
+        raise doubts[min(settled, DOUBTS - 1)]
     if bare and not blocks and any(mark["part"] for text in unlabelled for mark in MARK.finditer(text)):
         raise Unclear("a block without a label holds other JSON, or a part of it")
     return blocks, bare, notes

@@ -145,6 +145,9 @@ def test_a_part_of_a_damaged_object_is_never_taken_for_the_answer(damage: str, l
         f"```python\nprint(1)\n{block(DELETE)}\nThen:\n{block(READ)}",
         f"[{DELETE}]",
         f"[1, {{a: 1}}] or {READ}",
+        f"Do this: [{DELETE}]\n{block(READ)}",
+        f"Do this: [[1, {DELETE}]]\n{block(READ)}",
+        f'"tool": "write", "args":\n{block(DELETE)}',
         f"[{DELETE}, {DELETE}]",
         f"[{DELETE}, ",
         f"[1, {DELETE}",
@@ -272,6 +275,20 @@ def test_whatever_is_repaired_keeps_its_meaning() -> None:
     assert repaired > 2000
 
 
+def test_a_word_in_quotes_may_lead_to_the_answer() -> None:
+    assert understood(f'This is the step for "a.txt":\n\n{block(READ)}') == (json.loads(READ), [])
+    why_not(f'"a.txt": {block(READ)}')
+
+
+def test_no_more_is_read_after_many_doubts() -> None:
+    assert why_not("</think>{/*}" * 100 + READ) == why_not("</think>{/*}" * 200)
+
+
+def test_a_model_is_asked_at_least_once() -> None:
+    with pytest.raises(ValueError, match="at least once"):
+        contract.ask(lambda messages: READ, "Go.", ANY, times=0)
+
+
 def test_a_long_answer_is_read_in_good_time() -> None:
     began = time.monotonic()
     for text in [
@@ -281,6 +298,9 @@ def test_a_long_answer_is_read_in_good_time() -> None:
         "```\n{x\n" * 20_000,
         "/*" * 50_000,
         '{"": "}' * 120_000 + "}",
+        "</think>{/*}" * 40_000,
+        '":\n' + "\n" * 200_000,
+        '":\n\n' * 60_000,
     ]:
         why_not(text)
     long = {"a": ["some text\n"] * 50_000}

@@ -324,8 +324,9 @@ def judged(task: Task, folder: Path) -> Judged:
         copy, ended = Path(made, "project"), Path(made, "ended")
         command = [sys.executable, "-B", "-P", "-c", JUDGE, str(ended)]
         try:
+            os.chmod(folder, 0o700)  # the agent may have closed it, or one inside it
             shutil.copytree(folder, copy, symlinks=True, ignore=_left_out)
-            for place, _, _ in os.walk(copy):  # the agent may have closed one
+            for place, _, _ in os.walk(copy):
                 os.chmod(place, 0o700)
             lay(task.hidden, copy)
             end = process.run(command, copy, out, CHECK_LIMIT, environment=_environment("PYTHON"), alone=True)
@@ -392,9 +393,10 @@ def _work(task: Task, folder: Path) -> dict[str, bytes]:
     found = {}
     for path in folder.rglob("*"):
         name = path.relative_to(folder).as_posix()
-        if (name in task.start or not name.startswith(".")) and path.is_file():
-            with contextlib.suppress(OSError):
-                found[name] = hashlib.sha256(path.read_bytes()).digest()
+        if name in task.start or not name.startswith("."):
+            with contextlib.suppress(OSError):  # the agent may have closed it, or the folder that holds it
+                if path.is_file():
+                    found[name] = hashlib.sha256(path.read_bytes()).digest()
     return found
 
 
