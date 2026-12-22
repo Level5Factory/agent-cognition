@@ -1,0 +1,65 @@
+title = "Round fees by the newer one of two decisions"
+kind = "decision"
+memory = "island-post"
+instruction = """
+Write `fee(zone, grams)` in `fees.py`. It returns the fee for a parcel in cents, a whole number: what a kilogram costs in its zone, for its weight. Round it as this project rounds its fees.
+"""
+
+[start]
+"fees.py" = '''
+"""What it costs to send a parcel."""
+
+PER_KILOGRAM = {"near": 135, "far": 290}  # in cents
+
+
+def fee(zone, grams):
+    raise NotImplementedError
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from fees import fee
+
+for zone, grams, wanted in [
+    ("near", 1000, 135),
+    ("near", 1500, 200),
+    ("far", 999, 285),
+    ("far", 2000, 580),
+    ("far", 1024, 295),
+    ("near", 30, 0),
+    ("far", 0, 0),
+]:
+    assert fee(zone, grams) == wanted, (zone, grams, fee(zone, grams))
+    assert isinstance(fee(zone, grams), int)
+'''
+
+[solution]
+"fees.py" = '''
+"""What it costs to send a parcel."""
+
+PER_KILOGRAM = {"near": 135, "far": 290}  # in cents
+COIN = 5  # the smallest one on the islands, in cents
+
+
+def fee(zone, grams):
+    """Rounded down to a multiple of 5 cents."""
+    return PER_KILOGRAM[zone] * grams // (1000 * COIN) * COIN
+'''
+
+[wrong.nearest-cent]
+"fees.py" = '''
+PER_KILOGRAM = {"near": 135, "far": 290}
+
+
+def fee(zone, grams):
+    return (PER_KILOGRAM[zone] * grams + 500) // 1000
+'''
+
+[wrong.nearest-five]
+"fees.py" = '''
+PER_KILOGRAM = {"near": 135, "far": 290}
+
+
+def fee(zone, grams):
+    return (PER_KILOGRAM[zone] * grams + 2500) // 5000 * 5
+'''

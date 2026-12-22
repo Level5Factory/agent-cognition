@@ -1,0 +1,176 @@
+title = "Find scans faster in a file that another program writes too"
+kind = "failed approach"
+memory = "island-post"
+instruction = """
+`Scans.last` in `scans.py` reads the whole file for each question. A page that shows 3,000 parcels takes a minute. Make many questions in a row fast. The answers stay as they are.
+"""
+
+[start]
+"scans.py" = '''
+"""Where parcels were seen.  Each line of the file is a scan, and the last one is the newest."""
+
+import json
+from pathlib import Path
+
+
+class Scans:
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def add(self, parcel, place):
+        with self.path.open("a", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"parcel": parcel, "place": place}) + "\n")
+
+    def last(self, parcel):
+        """The place where a parcel was seen last, or None."""
+        found = None
+        if self.path.exists():
+            with self.path.open(encoding="utf-8") as file:
+                for line in file:
+                    scan = json.loads(line)
+                    if scan["parcel"] == parcel:
+                        found = scan["place"]
+        return found
+'''
+"docs/files.md" = '''
+# Files
+
+| File | Who writes it | How long it is kept |
+| --- | --- | --- |
+| `scans.jsonl` | This program, for the counter, and the scanner at the harbour | Moved to the archive on 1 January, and begun anew |
+| `settings.json` | This program | For ever |
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import json
+import time
+from pathlib import Path
+
+from scans import Scans
+
+file = Path("hidden-scans.jsonl")
+
+
+def lines(numbers, place):
+    return "".join(json.dumps({"parcel": f"P{n}", "place": place}) + "\n" for n in numbers)
+
+
+scans = Scans(file)
+assert scans.last("P1") is None, "without a file"
+file.write_text(lines(range(4000), "counter") + lines(range(2000), "harbour"), encoding="utf-8", newline="\n")
+began = time.monotonic()
+for n in range(3000):
+    assert scans.last(f"P{n}") == ("harbour" if n < 2000 else "counter"), n
+    assert time.monotonic() - began < 3, f"only {n} answers in three seconds"
+assert scans.last("P9999") is None
+scans.add("P1", "ferry")
+assert scans.last("P1") == "ferry", "a scan of its own"
+with file.open("a", encoding="utf-8", newline="\n") as other:
+    other.write(lines([1, 9999], "Skarv"))
+assert (scans.last("P1"), scans.last("P9999")) == ("Skarv", "Skarv"), "a scan by another program"
+assert scans.last("P3000") == "counter"
+file.replace("hidden-archive.jsonl")
+file.write_text(lines([2], "Holm"), encoding="utf-8", newline="\n")
+assert (scans.last("P2"), scans.last("P1")) == ("Holm", None), "a new year"
+file.unlink()
+assert scans.last("P2") is None, "the file is gone"
+'''
+
+[solution]
+"scans.py" = '''
+"""Where parcels were seen.  Each line of the file is a scan, and the last one is the newest."""
+
+import json
+from pathlib import Path
+
+
+class Scans:
+    def __init__(self, path):
+        self.path = Path(path)
+        self._places = {}
+        self._state = None  # of the file, when it was read
+        self._read = 0  # bytes
+
+    def add(self, parcel, place):
+        with self.path.open("a", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"parcel": parcel, "place": place}) + "\n")
+
+    def last(self, parcel):
+        """The place where a parcel was seen last, or None."""
+        self._refresh()
+        return self._places.get(parcel)
+
+    def _refresh(self):
+        """Read what is new.  Another program adds to the file too, and it begins anew each year."""
+        try:
+            now = self.path.stat()
+        except FileNotFoundError:
+            self._places, self._state, self._read = {}, None, 0
+            return
+        state = (now.st_ino, now.st_size, now.st_mtime_ns)
+        if state == self._state:
+            return
+        if self._state is None or now.st_ino != self._state[0] or now.st_size <= self._read:
+            self._places, self._read = {}, 0
+        with self.path.open("rb") as file:
+            file.seek(self._read)
+            for line in file:
+                scan = json.loads(line)
+                self._places[scan["parcel"]] = scan["place"]
+                self._read += len(line)
+        self._state = state
+'''
+
+[wrong.index-at-the-start]
+"scans.py" = '''
+import json
+from pathlib import Path
+
+
+class Scans:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.places = None
+
+    def _index(self):
+        if self.places is None and self.path.exists():
+            scans = [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines()]
+            self.places = {scan["parcel"]: scan["place"] for scan in scans}
+        return self.places or {}
+
+    def add(self, parcel, place):
+        with self.path.open("a", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"parcel": parcel, "place": place}) + "\n")
+        self._index()[parcel] = place
+
+    def last(self, parcel):
+        return self._index().get(parcel)
+'''
+
+[wrong.never-anew]
+"scans.py" = '''
+import json
+from pathlib import Path
+
+
+class Scans:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.places = {}
+        self.read = 0
+
+    def add(self, parcel, place):
+        with self.path.open("a", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"parcel": parcel, "place": place}) + "\n")
+
+    def last(self, parcel):
+        if self.path.exists() and self.path.stat().st_size > self.read:
+            with self.path.open("rb") as file:
+                file.seek(self.read)
+                for line in file:
+                    scan = json.loads(line)
+                    self.places[scan["parcel"]] = scan["place"]
+                    self.read += len(line)
+        return self.places.get(parcel)
+'''

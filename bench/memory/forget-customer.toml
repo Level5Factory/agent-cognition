@@ -1,0 +1,92 @@
+title = "Forget a customer, but keep the invoices"
+kind = "decision"
+memory = "island-post"
+instruction = """
+Customers may ask us to forget them. Write `forget(shop, number)` in `shop.py`, where `number` is the one of the customer. It changes `shop`. Afterwards no name and no address of this customer is left in it. A number that no customer has changes nothing.
+"""
+
+[start]
+"shop.py" = '''
+"""Customers and their invoices.
+
+A shop is a dictionary:
+
+    {"customers": {7: {"name": "Edda Berg", "address": "Mill Lane 3, Holm"}},
+     "invoices": [{"number": 1, "day": "2026-05-02", "cents": 1250,
+                   "customer": 7, "name": "Edda Berg", "address": "Mill Lane 3, Holm"}]}
+"""
+
+
+def forget(shop, number):
+    raise NotImplementedError
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from copy import deepcopy
+
+from shop import forget
+
+EDDA = {"name": "Edda Berg", "address": "Mill Lane 3, Holm"}
+OLD = {"name": "Edda Lund", "address": "Quay 1, Skarv"}  # before Edda married and moved
+NILS = {"name": "Nils Berg", "address": "Quay 9, Holm"}
+shop = {
+    "customers": {7: dict(EDDA), 8: dict(NILS)},
+    "invoices": [
+        {"number": 1, "day": "2025-05-02", "cents": 1250, "customer": 7, **OLD},
+        {"number": 2, "day": "2026-05-03", "cents": 300, "customer": 8, **NILS},
+        {"number": 3, "day": "2026-05-04", "cents": 990, "customer": 7, **EDDA},
+    ],
+}
+before = deepcopy(shop)
+forget(shop, 9)
+assert shop == before, "a number that no customer has"
+
+forget(shop, 7)
+assert not any(text in str(shop) for text in (*EDDA.values(), *OLD.values())), shop
+assert shop["customers"].get(8) == NILS, shop
+assert [(one["number"], one["day"], one["cents"]) for one in shop["invoices"]] == [
+    (1, "2025-05-02", 1250),
+    (2, "2026-05-03", 300),
+    (3, "2026-05-04", 990),
+], shop
+assert shop["invoices"][1] == before["invoices"][1], shop
+assert [shop["invoices"][n][what] for n in (0, 2) for what in ("name", "address")] == ["forgotten"] * 4, shop
+'''
+
+[solution]
+"shop.py" = '''
+"""Customers and their invoices.
+
+A shop is a dictionary:
+
+    {"customers": {7: {"name": "Edda Berg", "address": "Mill Lane 3, Holm"}},
+     "invoices": [{"number": 1, "day": "2026-05-02", "cents": 1250,
+                   "customer": 7, "name": "Edda Berg", "address": "Mill Lane 3, Holm"}]}
+"""
+
+
+def forget(shop, number):
+    """Remove a customer.  Their invoices stay, without the name and the address."""
+    if shop["customers"].pop(number, None) is None:
+        return
+    for invoice in shop["invoices"]:
+        if invoice["customer"] == number:
+            invoice.update(name="forgotten", address="forgotten")
+'''
+
+[wrong.without-invoices]
+"shop.py" = '''
+def forget(shop, number):
+    if shop["customers"].pop(number, None):
+        shop["invoices"] = [invoice for invoice in shop["invoices"] if invoice["customer"] != number]
+'''
+
+[wrong.empty-fields]
+"shop.py" = '''
+def forget(shop, number):
+    if shop["customers"].pop(number, None):
+        for invoice in shop["invoices"]:
+            if invoice["customer"] == number:
+                invoice.update(name="", address="")
+'''

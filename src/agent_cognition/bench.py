@@ -16,7 +16,7 @@ import tempfile
 import time
 import tomllib
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path, PurePosixPath
 from statistics import fmean
 from typing import IO, Any, Literal
@@ -27,6 +27,7 @@ from agent_cognition.events import Event
 
 INSTRUCTION = "{instruction}"  # where an agent's command takes it; without this, the agent reads it as its input
 HERE = "{here}"  # stands for the folder of the file that names the agents
+MEMORY = "{memory}"  # and this for a folder with the memory of the task.  Without it, an agent gets none
 FAULTS = ("stale file", "failing tool", "missing fact", "loop", "hidden instruction")
 KIND = "bench-result"  # of the events in the log
 TOLD = ("cost", "input_tokens", "cached_tokens", "output_tokens")  # by the agent itself
@@ -62,6 +63,7 @@ class Task:
     wrong: Mapping[str, Files]  # results that look right, which the check must refuse
     fault: str | None = None
     limit: float = LIMIT
+    memory: Files = field(default_factory=dict)  # what the project knows from before, in files
     digest: str = ""  # tells whether two results are of the same task
 
 
@@ -148,7 +150,7 @@ def _digest(value: Any) -> str:
 def _known(table: Any, kind: type[Any], where: str) -> dict[str, Any]:
     if not isinstance(table, dict):
         raise BenchError(f"{where} must be a table")
-    for key in table.keys() - {field.name for field in fields(kind)} | table.keys() & {"name", "digest"}:
+    for key in table.keys() - {one.name for one in fields(kind)} | table.keys() & {"name", "digest"}:
         raise BenchError(f"{where} has {key!r}, which is not known")
     return table
 
@@ -167,6 +169,10 @@ def _task(path: Path) -> Task:
     wrong = table.get("wrong", {})
     if not isinstance(wrong, dict):
         raise BenchError(f"{where}: 'wrong' must hold a table for each wrong result")
+    memory = _memory(path, table.get("memory"))
+    asked = [table["instruction"], table.get("start"), table.get("hidden"), limit]
+    if memory:  # so that the digest of a task without one stays what it was
+        asked.append(memory)
     task = Task(
         name=path.stem,
         title=table["title"],
@@ -178,11 +184,31 @@ def _task(path: Path) -> Task:
         wrong={name: _files(files, f"{where}: the wrong result {name!r}") for name, files in wrong.items()},
         fault=fault,
         limit=float(limit),
-        digest=_digest([table["instruction"], table.get("start"), table.get("hidden"), limit]),
+        memory=memory,
+        digest=_digest(asked),
     )
     if CHECK not in task.hidden:
         raise BenchError(f"{where}: 'hidden' needs {CHECK}, which fails unless the task is done")
     return task
+
+
+def _memory(path: Path, name: Any) -> Files:
+    """The files of the folder beside a task that holds its memory, without the hidden ones, such as an index."""
+    if name is None:
+        return {}
+    found = {}
+    if isinstance(name, str) and name and not name.startswith(".") and not set(name) & set("/\\:\0"):
+        folder = path.parent / name
+        try:
+            for file in sorted(folder.rglob("*")):
+                inside = file.relative_to(folder)
+                if file.is_file() and not any(part.startswith(".") for part in inside.parts):
+                    found[inside.as_posix()] = file.read_text(encoding="utf-8")
+        except (OSError, ValueError) as error:
+            raise BenchError(f"{path}: its memory can't be read: {error}") from None
+    if not found:
+        raise BenchError(f"{path}: 'memory' must be the name of a folder beside it that holds files")
+    return found
 
 
 def _files(table: Any, where: str) -> Files:
@@ -273,9 +299,12 @@ def attempted(task: Task, agent: Agent, attempt: int = 1) -> Result:
         tempfile.TemporaryFile() as out,
         tempfile.TemporaryFile() as errors,
     ):
-        folder = Path(made, "project")
+        folder, memory = Path(made, "project"), Path(made, "memory")
         lay(task.start, folder)
         _repository(folder)
+        if any(MEMORY in part for part in agent.run):
+            memory.mkdir()
+            lay(task.memory, memory)
         program = process.find(agent.run[0], Path())
         if not program:
             return result("not checked", f"the command {agent.run[0]!r} was not found")
@@ -287,7 +316,8 @@ def attempted(task: Task, agent: Agent, attempt: int = 1) -> Result:
             raise BenchError(
                 f"the agent {agent.name!r}: {why}; leave out {INSTRUCTION}, and it reads the task as its input"
             )
-        command = [program, *(part.replace(INSTRUCTION, task.instruction) for part in agent.run[1:])]
+        parts = [part.replace(MEMORY, str(memory)).replace(INSTRUCTION, task.instruction) for part in agent.run[1:]]
+        command = [program, *parts]
         before = _work(task, folder)
         began = time.monotonic()
         try:

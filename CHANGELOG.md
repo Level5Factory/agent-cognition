@@ -2,6 +2,12 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.16
+
+- `agent-cognition bench` shows whether a memory helps. A task can name a folder with what its project knows from before, and only an agent with `{memory}` in its command gets it.
+- The repository holds ten such tasks in `bench/memory`: what a person decided, what was tried and failed, and what no longer holds.
+- If `agent-cognition measure` refuses a name for `--leave-out`, it also says on how many pull requests it is not known which checks ran.
+
 ## 0.1.15
 
 - `agent-cognition measure` takes `--branch` to count for another branch than the default one, and `--leave-out` for a check whose failures don't count, such as a review that is a check too.
