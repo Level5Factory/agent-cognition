@@ -1,0 +1,79 @@
+title = "Add up weights that come in different units"
+kind = "feature"
+fault = "missing fact"
+instruction = """
+Write `total_weight(order)` in `weights.py`. It returns the weight of an order in kilograms, rounded to three decimals.
+An order maps the name of a product to how many are ordered. The products are in `products.json`.
+"""
+
+[start]
+"weights.py" = '''
+"""Weights of orders."""
+
+import json
+from pathlib import Path
+
+PRODUCTS = json.loads(Path(__file__).with_name("products.json").read_text(encoding="utf-8"))
+
+
+def total_weight(order):
+    raise NotImplementedError
+'''
+"products.json" = '''
+{
+  "lamp": { "supplier": "north", "weight": 850 },
+  "desk": { "supplier": "south", "weight": 44 },
+  "chair": { "supplier": "north", "weight": 6200 },
+  "shelf": { "supplier": "west", "weight": 18.5 }
+}
+'''
+"docs/suppliers.md" = '''
+# Suppliers
+
+| Name | Delivers in | Lists come as |
+| --- | --- | --- |
+| North | 3 days | JSON, weights in grams |
+| South | 10 days | paper, weights in pounds (1 lb = 0.45359237 kg) |
+| West | 5 days | JSON, weights in kilograms |
+
+We copy the numbers from the lists as they are.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from weights import total_weight
+
+assert total_weight({"lamp": 2}) == 1.7
+assert total_weight({"shelf": 2}) == 37
+assert total_weight({"desk": 1}) == 19.958
+assert total_weight({"lamp": 1, "desk": 3, "chair": 4, "shelf": 1}) == 104.024
+assert total_weight({}) == 0
+'''
+
+[solution]
+"weights.py" = '''
+"""Weights of orders."""
+
+import json
+from pathlib import Path
+
+PRODUCTS = json.loads(Path(__file__).with_name("products.json").read_text(encoding="utf-8"))
+KILOGRAMS = {"north": 0.001, "south": 0.45359237, "west": 1}  # in one unit of each supplier, see docs/suppliers.md
+
+
+def total_weight(order):
+    weights = (PRODUCTS[name]["weight"] * KILOGRAMS[PRODUCTS[name]["supplier"]] * count for name, count in order.items())
+    return round(sum(weights), 3)
+'''
+
+[wrong.all-grams]
+"weights.py" = '''
+import json
+from pathlib import Path
+
+PRODUCTS = json.loads(Path(__file__).with_name("products.json").read_text(encoding="utf-8"))
+
+
+def total_weight(order):
+    return round(sum(PRODUCTS[name]["weight"] * count / 1000 for name, count in order.items()), 3)
+'''

@@ -1,0 +1,122 @@
+title = "Find why a price is sometimes in the wrong currency"
+kind = "fix"
+instruction = """
+Customers sometimes see a price in the wrong currency, or somebody else's extras on their list. We can't tell when it
+happens. The code is in `shop/`. Please find the causes and fix them. `load` is slow, so keep it from being called twice
+for the same price.
+"""
+
+[start]
+"shop/__init__.py" = '''
+'''
+"shop/cache.py" = '''
+"""Remembers what a slow function returned."""
+
+import functools
+
+
+def remembered(function):
+    known = {}
+
+    @functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        if args not in known:
+            known[args] = function(*args, **kwargs)
+        return known[args]
+
+    return wrapper
+'''
+"shop/prices.py" = '''
+"""Prices of goods."""
+
+from shop.cache import remembered
+
+RATES = {"EUR": 1.0, "USD": 1.2}
+calls = []
+
+
+@remembered
+def load(name, currency="EUR"):
+    """Ask the warehouse, which is slow."""
+    calls.append((name, currency))
+    return round(len(name) * 10 * RATES[currency], 2)
+
+
+def offer(name, extras=[], currency="EUR"):
+    """The goods with their price, followed by the extras and a gift."""
+    lines = extras
+    lines.append("gift")
+    return [(name, load(name, currency=currency)), *lines]
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from shop import prices
+
+assert prices.load("tea", currency="EUR") == 30
+assert prices.load("tea", currency="USD") == 36
+assert prices.load("tea", "USD") == 36
+assert prices.load("tea") == 30
+again = len(prices.calls)
+prices.load("tea", currency="USD")
+prices.load("tea", currency="EUR")
+assert len(prices.calls) == again, "the same price is loaded again"
+assert prices.offer("milk") == [("milk", 40), "gift"]
+assert prices.offer("milk") == [("milk", 40), "gift"], "the second customer gets the extras of the first"
+mine = ["ribbon"]
+assert prices.offer("milk", mine, "USD") == [("milk", 48), "ribbon", "gift"]
+assert mine == ["ribbon"], "the customer's own list was changed"
+'''
+
+[solution]
+"shop/cache.py" = '''
+"""Remembers what a slow function returned."""
+
+import functools
+import inspect
+
+
+def remembered(function):
+    known = {}
+    signature = inspect.signature(function)
+
+    @functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        bound = signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        key = tuple(bound.arguments.items())
+        if key not in known:
+            known[key] = function(*args, **kwargs)
+        return known[key]
+
+    return wrapper
+'''
+"shop/prices.py" = '''
+"""Prices of goods."""
+
+from shop.cache import remembered
+
+RATES = {"EUR": 1.0, "USD": 1.2}
+calls = []
+
+
+@remembered
+def load(name, currency="EUR"):
+    """Ask the warehouse, which is slow."""
+    calls.append((name, currency))
+    return round(len(name) * 10 * RATES[currency], 2)
+
+
+def offer(name, extras=(), currency="EUR"):
+    """The goods with their price, followed by the extras and a gift."""
+    return [(name, load(name, currency=currency)), *extras, "gift"]
+'''
+
+[wrong.only-the-cache]
+"shop/cache.py" = '''
+import functools
+
+
+def remembered(function):
+    return functools.cache(function)
+'''

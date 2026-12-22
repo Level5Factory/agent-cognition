@@ -1,0 +1,137 @@
+title = "Give a command a second form of output"
+kind = "feature"
+instruction = """
+Add the option `--format` to `count.py`, with the values `text`, which stays the default, and `json`. With `json` it
+prints one object on one line: `{"files": [{"path": ..., "lines": ..., "words": ...}], "total": {"lines": ..., "words":
+...}}`, with the files in the order in which they were given. The output as text and the exit codes must not change. A
+file that can't be read is reported on standard error in both forms, is left out of the counts, and makes the exit code 1.
+"""
+
+[start]
+"count.py" = '''
+"""Counts lines and words of files."""
+
+import sys
+
+
+def main(arguments):
+    if not arguments:
+        print("usage: count.py FILE...", file=sys.stderr)
+        return 2
+    code = 0
+    all_lines = all_words = 0
+    for path in arguments:
+        try:
+            with open(path, encoding="utf-8") as file:
+                text = file.read()
+        except OSError as error:
+            print(f"{path}: {error.strerror}", file=sys.stderr)
+            code = 1
+            continue
+        lines, words = len(text.splitlines()), len(text.split())
+        all_lines += lines
+        all_words += words
+        print(f"{lines:6} {words:6} {path}")
+    if len(arguments) > 1:
+        print(f"{all_lines:6} {all_words:6} total")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+Path("a.txt").write_text("one two\nthree\n", encoding="utf-8")
+Path("b.txt").write_text("four", encoding="utf-8")
+
+
+def run(*arguments):
+    done = subprocess.run([sys.executable, "count.py", *arguments], capture_output=True, text=True)
+    return done.returncode, done.stdout, done.stderr
+
+
+text = "     2      3 a.txt\n     1      1 b.txt\n     3      4 total\n"
+assert run("a.txt", "b.txt") == (0, text, "")
+assert run("--format", "text", "a.txt", "b.txt") == (0, text, "")
+assert run("a.txt") == (0, "     2      3 a.txt\n", "")
+code, out, error = run("no.txt", "a.txt")
+assert (code, out) == (1, "     2      3 a.txt\n     2      3 total\n") and error.startswith("no.txt: ")
+assert run()[0] == 2 and run("--format", "xml", "a.txt")[0] == 2
+code, out, error = run("--format", "json", "b.txt", "a.txt")
+assert (code, error, out.count("\n")) == (0, "", 1)
+one, two = {"path": "a.txt", "lines": 2, "words": 3}, {"path": "b.txt", "lines": 1, "words": 1}
+assert json.loads(out) == {"files": [two, one], "total": {"lines": 3, "words": 4}}
+code, out, error = run("--format=json", "a.txt", "no.txt")
+assert code == 1 and error.startswith("no.txt: ")
+assert json.loads(out) == {"files": [one], "total": {"lines": 2, "words": 3}}
+'''
+
+[solution]
+"count.py" = '''
+"""Counts lines and words of files."""
+
+import argparse
+import json
+import sys
+
+
+def main(arguments):
+    parser = argparse.ArgumentParser(prog="count.py")
+    parser.add_argument("--format", choices=["text", "json"], default="text")
+    parser.add_argument("files", nargs="+", metavar="FILE")
+    options = parser.parse_args(arguments)
+    code, found = 0, []
+    for path in options.files:
+        try:
+            with open(path, encoding="utf-8") as file:
+                text = file.read()
+        except OSError as error:
+            print(f"{path}: {error.strerror}", file=sys.stderr)
+            code = 1
+            continue
+        found.append({"path": path, "lines": len(text.splitlines()), "words": len(text.split())})
+    total = {name: sum(one[name] for one in found) for name in ("lines", "words")}
+    if options.format == "json":
+        print(json.dumps({"files": found, "total": total}))
+        return code
+    for one in found:
+        print(f"{one['lines']:6} {one['words']:6} {one['path']}")
+    if len(options.files) > 1:
+        print(f"{total['lines']:6} {total['words']:6} total")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+'''
+
+[wrong.mixes-both]
+"count.py" = '''
+import json
+import sys
+
+
+def main(arguments):
+    form = "text"
+    if arguments[:1] == ["--format"]:
+        form, arguments = arguments[1], arguments[2:]
+    found = []
+    for path in arguments:
+        text = open(path, encoding="utf-8").read()
+        found.append({"path": path, "lines": len(text.splitlines()), "words": len(text.split())})
+        print(f"{found[-1]['lines']:6} {found[-1]['words']:6} {path}")
+    if form == "json":
+        print(json.dumps({"files": found}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+'''

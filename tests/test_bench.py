@@ -9,6 +9,7 @@ import pytest
 
 from agent_cognition import bench, chance, cli, events, schema
 
+TASKS = Path(__file__).parent.parent / "bench" / "tasks"
 TASK = """
 title = "Say hello"
 kind = "create"
@@ -328,3 +329,16 @@ def test_an_unfit_task_is_found(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert "hello: the start gives pass, not fail" in said and "the wrong result 'empty' gives pass, not fail" in said
     assert cli.main(["bench", str(folder_of(tmp_path, check="assert False")), "--prove"]) == cli.FAIL
     assert "hello: the solution gives fail, not pass" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("path", sorted(TASKS.glob("*.toml")), ids=lambda path: path.stem)
+def test_the_development_tasks_are_fit(path: Path) -> None:
+    (task,) = bench.tasks(TASKS, [path.stem])
+    assert bench.unfit(task) == []
+    assert task.wrong, "a task needs a result that looks right and is not"
+
+
+def test_a_quarter_of_the_development_tasks_has_a_planted_fault() -> None:
+    faults = [task.fault for task in bench.tasks(TASKS) if task.fault]
+    assert len(bench.tasks(TASKS)) == 40
+    assert sorted(faults) == sorted(bench.FAULTS * 2)

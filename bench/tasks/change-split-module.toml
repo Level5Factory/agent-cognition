@@ -1,0 +1,167 @@
+title = "Split a module that has grown too large"
+kind = "refactor"
+instruction = """
+Split `shop.py` into a package `shop` with the modules `goods`, `basket` and `prices`: `Good` and `find` go to `goods`,
+`Basket` to `basket`, and `price`, `discount` and `RATE` to `prices`. `from shop import ...` must keep working for all
+the public names, and `shop.py` must be gone. Each of the three must also work when it is the first one imported.
+Nothing else may change.
+"""
+
+[start]
+"shop.py" = '''
+"""A small shop."""
+
+from dataclasses import dataclass
+
+RATE = 0.1
+
+
+@dataclass(frozen=True)
+class Good:
+    name: str
+    cents: int
+
+
+GOODS = {name: Good(name, cents) for name, cents in {"tea": 300, "cup": 900}.items()}
+
+
+def find(name):
+    return GOODS[name]
+
+
+class Basket:
+    def __init__(self):
+        self.goods = []
+
+    def add(self, name):
+        self.goods.append(find(name))
+        return self
+
+    def total(self):
+        return price(self)
+
+
+def price(basket):
+    full = sum(good.cents for good in basket.goods)
+    return full - discount(basket)
+
+
+def discount(basket):
+    """A tenth off from the third good on."""
+    if not isinstance(basket, Basket):
+        raise TypeError("only a basket has a discount")
+    return round(sum(good.cents for good in basket.goods[2:]) * RATE)
+'''
+"use.py" = '''
+"""Uses the shop."""
+
+from shop import Basket, price
+
+basket = Basket().add("tea").add("cup").add("cup")
+print(price(basket), basket.total())
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import subprocess
+import sys
+from pathlib import Path
+
+
+def run(code):
+    done = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, f"{code}\n{done.stderr}"
+    return done.stdout.strip()
+
+
+assert not Path("shop.py").exists(), "shop.py is still there"
+assert run("import use") == "2010 2010"
+assert run("import shop; print(shop.RATE, shop.find('tea'), shop.GOODS['cup'].cents)") == "0.1 Good(name='tea', cents=300) 900"
+places = {"goods": ["Good", "find"], "basket": ["Basket"], "prices": ["price", "discount"]}
+for module, names in places.items():
+    for name in names:
+        code = f"import shop.{module}, shop; print(shop.{module}.{name}.__module__, shop.{module}.{name} is shop.{name})"
+        assert run(code) == f"shop.{module} True"
+    run(f"from shop.{module} import {', '.join(names)}")
+assert "RATE" in Path("shop/prices.py").read_text(encoding="utf-8")
+code = "import shop, shop.prices as p; p.RATE = 0.5; print(shop.Basket().add('tea').add('tea').add('cup').total())"
+assert run(code) == "1050"
+try:
+    run("import shop; shop.discount([])")
+except AssertionError as error:
+    assert "TypeError" in str(error)
+else:
+    raise AssertionError("discount takes what is no basket")
+'''
+
+[solution]
+"shop.py" = false
+"shop/__init__.py" = '''
+"""A small shop."""
+
+from shop.basket import Basket
+from shop.goods import GOODS, Good, find
+from shop.prices import RATE, discount, price
+
+__all__ = ["GOODS", "RATE", "Basket", "Good", "discount", "find", "price"]
+'''
+"shop/goods.py" = '''
+"""What the shop sells."""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Good:
+    name: str
+    cents: int
+
+
+GOODS = {name: Good(name, cents) for name, cents in {"tea": 300, "cup": 900}.items()}
+
+
+def find(name):
+    return GOODS[name]
+'''
+"shop/basket.py" = '''
+"""What a customer wants to buy."""
+
+from shop import prices
+from shop.goods import find
+
+
+class Basket:
+    def __init__(self):
+        self.goods = []
+
+    def add(self, name):
+        self.goods.append(find(name))
+        return self
+
+    def total(self):
+        return prices.price(self)
+'''
+"shop/prices.py" = '''
+"""What a basket costs."""
+
+RATE = 0.1
+
+
+def price(basket):
+    full = sum(good.cents for good in basket.goods)
+    return full - discount(basket)
+
+
+def discount(basket):
+    """A tenth off from the third good on."""
+    from shop.basket import Basket  # here, because the basket needs this module
+
+    if not isinstance(basket, Basket):
+        raise TypeError("only a basket has a discount")
+    return round(sum(good.cents for good in basket.goods[2:]) * RATE)
+'''
+
+[wrong.old-file-stays]
+"shop/__init__.py" = '''
+from shop.goods import GOODS, Good, find
+'''

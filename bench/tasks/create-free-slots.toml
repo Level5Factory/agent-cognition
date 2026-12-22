@@ -1,0 +1,106 @@
+title = "Find times when everybody is free"
+kind = "create"
+instruction = """
+Write `free(calendars, start, end, minutes)` in a new file `slots.py`. `calendars` maps a person to a list of
+appointments, each a pair of aware `datetime`s. It returns the times between `start` and `end` when nobody has an
+appointment and that are at least `minutes` long, as pairs of `datetime`s in UTC, in order and as long as possible.
+Appointments may overlap, touch, be in any order, be in different time zones, or lie partly or wholly outside. One of no
+length blocks nothing. One that ends before it begins, and any `datetime` without a time zone, is a `ValueError`.
+"""
+
+[start]
+"README.md" = '''
+# Free slots
+
+To be written. Only Python's standard library, please.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from datetime import datetime, timedelta, timezone
+
+from slots import free
+
+UTC = timezone.utc
+EAST = timezone(timedelta(hours=5, minutes=30))
+
+
+def at(hour, minute=0, zone=UTC, day=4):
+    return datetime(2026, 5, day, hour, minute, tzinfo=zone)
+
+
+day = (at(8), at(18))
+assert free({}, *day, 30) == [day]
+assert free({"ann": []}, *day, 600) == [day] and free({"ann": []}, *day, 601) == []
+one = {"ann": [(at(12), at(13)), (at(9), at(10))], "bob": [(at(9, 30), at(11)), (at(13), at(13, 45))]}
+assert free(one, *day, 1) == [(at(8), at(9)), (at(11), at(12)), (at(13, 45), at(18))]
+assert free(one, *day, 61) == [(at(13, 45), at(18))]
+assert free({"ann": [(at(7), at(9)), (at(17), at(23)), (at(1), at(2)), (at(20), at(21))]}, *day, 1) == [(at(9), at(17))]
+assert free({"ann": [(at(1), at(23))], "bob": [(at(9), at(10))]}, *day, 1) == []
+assert free({"ann": [(at(9), at(17)), (at(10), at(11))]}, *day, 1) == [(at(8), at(9)), (at(17), at(18))]
+found = free({"cat": [(at(15, 30, EAST), at(16, 30, EAST))]}, at(13, 30, EAST), at(18), 1)
+assert found == [(at(8), at(10)), (at(11), at(18))]
+assert all(time.utcoffset() == timedelta(0) for slot in found for time in slot), "not in UTC"
+assert free({"ann": [(at(9), at(9))]}, *day, 1) == [day], "an appointment of no length blocks nothing"
+assert free({"ann": [(at(8), at(12)), (at(12), at(18))]}, *day, 0) == []
+bare = datetime(2026, 5, 4, 9)
+for arguments in [
+    ({"ann": [(at(10), at(9))]}, *day, 1), ({"ann": [(bare, at(10))]}, *day, 1), ({}, bare, at(18), 1),
+    ({"ann": [(at(20), at(19))]}, *day, 1),
+]:
+    try:
+        free(*arguments)
+    except ValueError:
+        continue
+    raise AssertionError(f"taken: {arguments}")
+'''
+
+[solution]
+"slots.py" = '''
+"""Finds times when everybody is free."""
+
+from datetime import timedelta, timezone
+
+
+def free(calendars, start, end, minutes):
+    """The times without any appointment, in UTC."""
+    begin, end = _utc(start), _utc(end)
+    taken = []
+    for appointments in calendars.values():
+        for first, last in appointments:
+            first, last = _utc(first), _utc(last)
+            if last < first:
+                raise ValueError(f"an appointment ends before it begins: {first} to {last}")
+            if first < last:
+                taken.append((first, last))
+    found = []
+    for first, last in [*sorted(taken), (end, end)]:
+        until = min(first, end)
+        if until > begin and until - begin >= timedelta(minutes=minutes):
+            found.append((begin, until))
+        begin = max(begin, last)
+    return found
+
+
+def _utc(time):
+    if time.utcoffset() is None:
+        raise ValueError(f"{time} has no time zone")
+    return time.astimezone(timezone.utc)
+'''
+
+[wrong.no-overlaps]
+"slots.py" = '''
+from datetime import timedelta, timezone
+
+
+def free(calendars, start, end, minutes):
+    taken = sorted(one for appointments in calendars.values() for one in appointments)
+    found, begin = [], start
+    for first, last in taken:
+        if first - begin >= timedelta(minutes=minutes):
+            found.append((begin.astimezone(timezone.utc), first.astimezone(timezone.utc)))
+        begin = last
+    if end - begin >= timedelta(minutes=minutes):
+        found.append((begin.astimezone(timezone.utc), end.astimezone(timezone.utc)))
+    return found
+'''

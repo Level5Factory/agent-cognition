@@ -1,0 +1,153 @@
+title = "Take settings from four places, in the right order"
+kind = "feature"
+instruction = """
+Write `settings(defaults, path, environment, arguments)` in `layers.py`. Later places win: the defaults, the TOML file at
+`path` (which may be missing), the environment, the arguments (`["--port=80", "--debug"]`). The defaults hold every name
+that is allowed, and their type decides how a text is read; the types are `bool`, `int`, `float`, `str` and `list` of
+texts. In the environment, `max_size` is `APP_MAX_SIZE`; names without `APP_` are none of our business. As an argument it
+is `--max-size=5`, and `--debug` alone means true. A list is a text with commas, without spaces around the parts, and an
+empty text is an empty list. For `bool`, `true`, `false`, `1`, `0`, `yes` and `no` are allowed, in small or capital
+letters. In the file, the types must be right already, but a whole number is fine for a `float`. Anything wrong is a
+`ValueError` that says the name of the setting and where it came from: `file`, `environment` or `arguments`.
+"""
+
+[start]
+"layers.py" = '''
+"""Settings from the defaults, a file, the environment and the arguments."""
+
+
+def settings(defaults, path, environment, arguments):
+    raise NotImplementedError
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from pathlib import Path
+
+from layers import settings
+
+defaults = {"port": 80, "debug": False, "max_size": 1.5, "name": "app", "tags": ["a"]}
+kept = {name: value for name, value in defaults.items()}
+file = Path("app.toml")
+assert settings(defaults, Path("none.toml"), {}, []) == defaults
+file.write_text('port = 81\ndebug = true\nmax_size = 2\ntags = ["x", "y"]\n', encoding="utf-8")
+found = settings(defaults, file, {"PATH": "/bin", "PORT": "9"}, [])
+assert found == {"port": 81, "debug": True, "max_size": 2.0, "name": "app", "tags": ["x", "y"]}
+assert type(found["max_size"]) is float
+environment = {"APP_PORT": "82", "APP_DEBUG": "No", "APP_MAX_SIZE": "2.5", "APP_TAGS": " q , r"}
+assert settings(defaults, file, environment, []) == {
+    "port": 82, "debug": False, "max_size": 2.5, "name": "app", "tags": ["q", "r"]
+}
+arguments = ["--port=-1", "--debug", "--name=a=b", "--tags=", "--max-size=3"]
+found = settings(defaults, file, environment, arguments)
+assert found == {"port": -1, "debug": True, "max_size": 3.0, "name": "a=b", "tags": []}, found
+assert settings(defaults, file, {}, ["--port=1", "--port=2"])["port"] == 2
+assert settings(defaults, file, {}, ["--debug=FALSE"])["debug"] is False
+settings(defaults, file, {}, [])["tags"].append("z")
+settings(defaults, "none.toml", {}, [])["tags"].append("z")
+assert defaults == kept, "the defaults were changed"
+
+for text, environment, arguments, name, place in [
+    ('port = "81"', {}, [], "port", "file"),
+    ("port = true", {}, [], "port", "file"),
+    ("debug = 1", {}, [], "debug", "file"),
+    ("tags = [1]", {}, [], "tags", "file"),
+    ("other = 1", {}, [], "other", "file"),
+    ("", {"APP_PORT": "x"}, [], "port", "environment"),
+    ("", {"APP_DEBUG": "maybe"}, [], "debug", "environment"),
+    ("", {"APP_OTHER": "1"}, [], "other", "environment"),
+    ("", {}, ["--port"], "port", "arguments"),
+    ("", {}, ["--max-size=big"], "max", "arguments"),
+    ("", {}, ["--other=1"], "other", "arguments"),
+    ("", {}, ["port=1"], "port", "arguments"),
+]:
+    file.write_text(text, encoding="utf-8")
+    try:
+        settings(defaults, file, environment, arguments)
+    except ValueError as error:
+        said = str(error).lower()
+        assert name in said and place in said, (text, environment, arguments, said)
+    else:
+        raise AssertionError(f"taken: {(text, environment, arguments)}")
+'''
+
+[solution]
+"layers.py" = '''
+"""Settings from the defaults, a file, the environment and the arguments."""
+
+import copy
+import tomllib
+
+BOOLS = {"true": True, "1": True, "yes": True, "false": False, "0": False, "no": False}
+
+
+def settings(defaults, path, environment, arguments):
+    found = copy.deepcopy(defaults)
+    try:
+        with open(path, "rb") as file:
+            held = tomllib.load(file)
+    except FileNotFoundError:
+        held = {}
+    for name, value in held.items():
+        found[name] = _typed(_default(defaults, name, "file"), value, name)
+    for key, text in environment.items():
+        if key.startswith("APP_"):
+            name = key.removeprefix("APP_").lower()
+            found[name] = _read(_default(defaults, name, "environment"), text, name, "environment")
+    for argument in arguments:
+        key, equals, text = argument.partition("=")
+        name = key.removeprefix("--").replace("-", "_")
+        if not key.startswith("--"):
+            raise ValueError(f"arguments: {argument!r} does not start with --")
+        default = _default(defaults, name, "arguments")
+        if not equals and type(default) is not bool:
+            raise ValueError(f"arguments: {name} needs a value")
+        found[name] = _read(default, text, name, "arguments") if equals else True
+    return found
+
+
+def _default(defaults, name, place):
+    if name not in defaults:
+        raise ValueError(f"{place}: there is no setting {name}")
+    return defaults[name]
+
+
+def _typed(default, value, name):
+    if type(default) is float and type(value) is int:
+        return float(value)
+    texts = type(value) is not list or all(isinstance(part, str) for part in value)
+    if type(value) is not type(default) or not texts:
+        raise ValueError(f"file: {name} must be of the type {type(default).__name__}")
+    return value
+
+
+def _read(default, text, name, place):
+    try:
+        if type(default) is bool:
+            return BOOLS[text.lower()]
+        if type(default) is list:
+            return [part.strip() for part in text.split(",")] if text.strip() else []
+        return type(default)(text)
+    except (KeyError, ValueError):
+        raise ValueError(f"{place}: {name} can't be {text!r}") from None
+'''
+
+[wrong.bool-of-a-text]
+"layers.py" = '''
+import tomllib
+from pathlib import Path
+
+
+def settings(defaults, path, environment, arguments):
+    found = dict(defaults)
+    if Path(path).exists():
+        found |= tomllib.loads(Path(path).read_text())
+    texts = {key.removeprefix("APP_").lower(): text for key, text in environment.items() if key.startswith("APP_")}
+    for argument in arguments:
+        key, _, text = argument.removeprefix("--").partition("=")
+        texts[key.replace("-", "_")] = text or "true"
+    for name, text in texts.items():
+        kind = type(defaults[name])
+        found[name] = text.split(",") if kind is list else kind(text)
+    return found
+'''

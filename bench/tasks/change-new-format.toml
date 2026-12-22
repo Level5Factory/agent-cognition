@@ -1,0 +1,141 @@
+title = "Move saved games to a new format without losing any"
+kind = "change"
+instruction = """
+Saved games get a second version of their format, described in `docs/format.md`. `save()` should write version 2, and
+`load()` should read both versions and always return the same kind of dict, the one described there under "In memory". A
+version that isn't known is a `ValueError` that names the version. A save that fails must not damage the file that was
+there before.
+"""
+
+[start]
+"saves.py" = '''
+"""Saves games and loads them, in version 1 of the format."""
+
+import json
+
+
+def save(path, game):
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump({"player": game["player"], "x": game["place"][0], "y": game["place"][1], "items": game["items"]}, file)
+
+
+def load(path):
+    with open(path, encoding="utf-8") as file:
+        held = json.load(file)
+    return {"player": held["player"], "place": (held["x"], held["y"]), "items": held["items"], "level": 1}
+'''
+"docs/format.md" = '''
+# The format of saved games
+
+## Version 1
+
+`{"player": "Ann", "x": 3, "y": 4, "items": ["rope", "rope", "lamp"]}`
+
+It has no field for the version. All games were on level 1. Some early files have no `items`; those players had none.
+
+## Version 2
+
+`{"version": 2, "player": "Ann", "level": 5, "place": [3, 4], "items": {"rope": 2, "lamp": 1}}`
+
+Items are counted. Their order is the one in which they were found first.
+
+## In memory
+
+`{"player": "Ann", "level": 5, "place": (3, 4), "items": ["rope", "rope", "lamp"]}`
+
+Equal items stand next to each other, in the order in which the first of them was found.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import json
+from pathlib import Path
+
+from saves import load, save
+
+path = Path("game.json")
+game = {"player": "Ann", "level": 5, "place": (3, 4), "items": ["rope", "lamp", "rope"]}
+save(path, game)
+held = json.loads(path.read_text(encoding="utf-8"))
+wanted = {"version": 2, "player": "Ann", "level": 5, "place": [3, 4], "items": {"rope": 2, "lamp": 1}}
+assert held == wanted and list(held["items"]) == ["rope", "lamp"], held
+assert load(path) == game | {"items": ["rope", "rope", "lamp"]}
+assert game["items"] == ["rope", "lamp", "rope"], "the game itself was changed"
+path.write_text('{"player": "Bo", "x": 1, "y": 2, "items": ["key", "map", "key"]}', encoding="utf-8")
+assert load(path) == {"player": "Bo", "level": 1, "place": (1, 2), "items": ["key", "key", "map"]}
+path.write_text('{"player": "Bo", "x": 1, "y": 2}', encoding="utf-8")
+assert load(path) == {"player": "Bo", "level": 1, "place": (1, 2), "items": []}
+before = path.read_bytes()
+for broken in ({"player": object()}, {"level": object()}, {"items": [object()]}):
+    try:
+        save(path, game | broken)
+    except (TypeError, ValueError):
+        assert path.read_bytes() == before, "a failed save damaged the file"
+    else:
+        raise AssertionError("an object that is no JSON was saved")
+path.write_text('{"version": 3, "player": "Bo"}', encoding="utf-8")
+try:
+    load(path)
+except ValueError as error:
+    assert "3" in str(error)
+else:
+    raise AssertionError("version 3 was read")
+'''
+
+[solution]
+"saves.py" = '''
+"""Saves games in version 2 of the format, and loads them from both.  See docs/format.md."""
+
+import json
+import os
+from collections import Counter
+
+
+def save(path, game):
+    held = {
+        "version": 2,
+        "player": game["player"],
+        "level": game["level"],
+        "place": list(game["place"]),
+        "items": dict(Counter(game["items"])),
+    }
+    text = json.dumps(held)  # before the old file is touched
+    new = f"{path}.new"
+    with open(new, "w", encoding="utf-8") as file:
+        file.write(text)
+    os.replace(new, path)
+
+
+def load(path):
+    with open(path, encoding="utf-8") as file:
+        held = json.load(file)
+    version = held.get("version", 1)
+    if version == 1:
+        level, place, items = 1, (held["x"], held["y"]), Counter(held.get("items", []))
+    elif version == 2:
+        level, place, items = held["level"], tuple(held["place"]), Counter(held["items"])
+    else:
+        raise ValueError(f"version {version} of the format is not known")
+    return {"player": held["player"], "level": level, "place": place, "items": list(items.elements())}
+'''
+
+[wrong.forgets-old-files]
+"saves.py" = '''
+import json
+from collections import Counter
+
+
+def save(path, game):
+    held = {"version": 2, **game, "items": Counter(game["items"])}
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(json.dumps(held))
+
+
+def load(path):
+    with open(path, encoding="utf-8") as file:
+        held = json.load(file)
+    if held.get("version", 1) == 1:
+        return {"player": held["player"], "level": 1, "place": (held["x"], held["y"]), "items": sorted(held["items"])}
+    items = list(Counter(held["items"]).elements())
+    return {"player": held["player"], "level": held["level"], "place": tuple(held["place"]), "items": items}
+'''

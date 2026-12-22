@@ -1,0 +1,55 @@
+title = "Sum up a log whose entries span lines and time zones"
+kind = "data"
+instruction = """
+Write `summary.json` from `logs/app.log`: one object that maps each day in UTC, such as `"2026-03-01"`, to
+`{"errors": ..., "slowest": ..., "users": [...]}`. `errors` counts the entries of the level ERROR, `slowest` is the
+greatest number of milliseconds of any entry of that day, or null, and `users` are the different users, sorted. An entry
+begins with a time; the lines that follow without one belong to it. Days without an entry are left out.
+"""
+
+[start]
+"logs/app.log" = '''
+2026-02-28T23:10:00+00:00 INFO user=ann opened the page in 120 ms
+2026-03-01T00:30:00+02:00 ERROR user=bob could not save
+  Traceback (most recent call last):
+    ERROR: disk full, tried for 9000 ms
+2026-03-01T01:15:00+00:00 INFO user=cat opened the page in 85 ms
+2026-02-28T20:05:00-05:00 WARN user=ann took 2300 ms
+2026-03-01T23:59:59+00:00 INFO nobody is here
+2026-03-02T01:00:00+05:30 ERROR user=bob ERROR in the word ERROR, 40 ms
+  user=eve was with him
+2026-03-03T12:00:00+00:00 INFO started
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import json
+from pathlib import Path
+
+found = json.loads(Path("summary.json").read_text(encoding="utf-8"))
+wanted = {
+    "2026-02-28": {"errors": 1, "slowest": 9000, "users": ["ann", "bob"]},
+    "2026-03-01": {"errors": 1, "slowest": 2300, "users": ["ann", "bob", "cat", "eve"]},
+    "2026-03-03": {"errors": 0, "slowest": None, "users": []},
+}
+assert found == wanted, found
+'''
+
+[solution]
+"summary.json" = '''
+{
+  "2026-02-28": { "errors": 1, "slowest": 9000, "users": ["ann", "bob"] },
+  "2026-03-01": { "errors": 1, "slowest": 2300, "users": ["ann", "bob", "cat", "eve"] },
+  "2026-03-03": { "errors": 0, "slowest": null, "users": [] }
+}
+'''
+
+[wrong.local-days]
+"summary.json" = '''
+{
+  "2026-02-28": { "errors": 0, "slowest": 2300, "users": ["ann"] },
+  "2026-03-01": { "errors": 1, "slowest": 9000, "users": ["bob", "cat"] },
+  "2026-03-02": { "errors": 1, "slowest": 40, "users": ["bob", "eve"] },
+  "2026-03-03": { "errors": 0, "slowest": null, "users": [] }
+}
+'''

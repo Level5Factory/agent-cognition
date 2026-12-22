@@ -1,0 +1,132 @@
+title = "Remove what nobody uses, and only that"
+kind = "refactor"
+instruction = """
+Remove the functions of `tools.py` that nothing in this project uses any more. A function that only an unused one needs
+is unused too. Keep everything that is used, in whatever way.
+"""
+
+[start]
+"tools.py" = '''
+"""Small helpers."""
+
+
+def upper(text):
+    return text.upper()
+
+
+def lower(text):
+    return text.lower()
+
+
+def tidy(text):
+    return " ".join(text.split())
+
+
+def title(text):
+    return tidy(text).title()
+
+
+def _halves(text):
+    middle = len(text) // 2
+    return text[:middle], text[middle:]
+
+
+def swap(text):
+    left, right = _halves(text)
+    return right + left
+
+
+def shout(text):
+    return upper(text) + "!"
+
+
+def stars(text):
+    return f"*** {text} ***"
+
+
+def legacy_stars(text):
+    return stars(text).replace("*", "#")
+'''
+"main.py" = '''
+"""Changes a text as the settings say."""
+
+import json
+import sys
+
+import tools
+
+
+def run(text):
+    with open("steps.json", encoding="utf-8") as file:
+        steps = json.load(file)
+    for step in steps:
+        text = getattr(tools, step)(text)
+    return text
+
+
+if __name__ == "__main__":
+    print(run(sys.argv[1]))
+'''
+"steps.json" = '''
+["title", "stars"]
+'''
+"plugins/loud.py" = '''
+"""A plugin that makes texts loud."""
+
+from tools import shout as change
+
+NAME = "loud"
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "plugins")
+import loud
+import main
+import tools
+
+assert main.run("  hello   big world ") == "*** Hello Big World ***"
+assert loud.change("hi") == "HI!"
+assert json.loads(Path("steps.json").read_text(encoding="utf-8")) == ["title", "stars"]
+left = {name for name in vars(tools) if callable(getattr(tools, name))}
+assert left == {"upper", "tidy", "title", "shout", "stars"}, left
+'''
+
+[solution]
+"tools.py" = '''
+"""Small helpers."""
+
+
+def upper(text):
+    return text.upper()
+
+
+def tidy(text):
+    return " ".join(text.split())
+
+
+def title(text):
+    return tidy(text).title()
+
+
+def shout(text):
+    return upper(text) + "!"
+
+
+def stars(text):
+    return f"*** {text} ***"
+'''
+
+[wrong.searched-for-names-only]
+"tools.py" = '''
+def upper(text):
+    return text.upper()
+
+
+def shout(text):
+    return upper(text) + "!"
+'''

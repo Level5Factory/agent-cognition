@@ -4,12 +4,12 @@ It answers one question: does an agent do better with this model, this setting o
 
 ## Compare agents
 
-1. [Install the command](../README.md#check-an-agents-work). Git must be there too, and a folder with [tasks](#write-a-task).
+1. Clone this repository, and [install the command](../README.md#check-an-agents-work). Git must be there too.
 2. Copy [`agents.example.toml`](agents.example.toml) to `agents.toml`, and name the agents. To test a setting, name the same agent twice, with it and without it. The first one is what the others are compared with.
 3. Run it:
 
    ```sh
-   agent-cognition bench FOLDER --agents agents.toml --times 3
+   agent-cognition bench bench/tasks --agents agents.toml --times 3
    ```
 
 - **Each try starts afresh**, in a new folder with a clean Git repository. Afterwards the hidden check runs on a copy of the result.
@@ -20,8 +20,9 @@ It answers one question: does an agent do better with this model, this setting o
 
 Good to know:
 
-- **It costs money.** Try one task first (`--only NAME`), and multiply.
+- **It costs money.** Try one task first (`--only stale-limit`), and multiply.
 - **An agent works with your rights**, and the hidden check runs what the agent wrote. Use a container without secrets for an agent that you don't trust. What an agent leaves running is stopped, but not on Windows.
+- **These tasks are public**, so a model may have seen them, and an agent that looks for the answers can find them. Use them while you build. For a decision, keep other tasks in a private place, and give their folder to `bench` instead.
 - **A small difference needs many tries.** 40 tasks with three tries each can show about 12 percentage points.
 
 ## Write a task

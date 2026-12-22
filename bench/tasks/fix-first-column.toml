@@ -1,0 +1,73 @@
+title = "Read lists that a spreadsheet has saved"
+kind = "fix"
+instruction = """
+`load()` in `people.py` works with the lists that we write ourselves, but fails with a `KeyError` for those that people
+save from their spreadsheets. An example is `examples/from_spreadsheet.csv`. Both should work, and so should fields that
+hold a separator, a quote or a line break.
+"""
+
+[start]
+"people.py" = '''
+"""Reads lists of people."""
+
+
+def load(path):
+    """Give one dict for each person, with the keys name and town."""
+    with open(path) as file:
+        head, *rows = file.read().split("\n")
+    keys = head.split(",")
+    found = [dict(zip(keys, row.split(","))) for row in rows if row]
+    return [{"name": row["name"], "town": row["town"]} for row in found]
+'''
+"examples/own.csv" = '''
+name,town
+Ann,Oslo
+Bob,Galle
+'''
+"examples/from_spreadsheet.csv" = '''
+﻿name;town
+Zoë;Genève
+"Lee; Kim";Lyon
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from pathlib import Path
+
+from people import load
+
+assert load("examples/own.csv") == [{"name": "Ann", "town": "Oslo"}, {"name": "Bob", "town": "Galle"}]
+spreadsheet = [{"name": "Zoë", "town": "Genève"}, {"name": "Lee; Kim", "town": "Lyon"}]
+assert load("examples/from_spreadsheet.csv") == spreadsheet
+made = Path("made.csv")
+made.write_bytes('\ufeffname;age;town\r\n"The ""Boss""";50;"Old\r\nTown"\r\n'.encode())
+assert load(made) in ([{"name": 'The "Boss"', "town": f"Old{end}Town"}] for end in ("\r\n", "\n"))
+made.write_bytes('town,name\n"Paris, Texas",Al\n\nRome,"Bo;b"\n'.encode())
+assert load(made) == [{"name": "Al", "town": "Paris, Texas"}, {"name": "Bo;b", "town": "Rome"}]
+'''
+
+[solution]
+"people.py" = '''
+"""Reads lists of people."""
+
+import csv
+
+
+def load(path):
+    """Give one dict for each person, with the keys name and town."""
+    with open(path, encoding="utf-8-sig", newline="") as file:
+        separator = ";" if ";" in file.readline() else ","
+        file.seek(0)
+        return [{"name": row["name"], "town": row["town"]} for row in csv.DictReader(file, delimiter=separator)]
+'''
+
+[wrong.no-quotes]
+"people.py" = '''
+def load(path):
+    with open(path, encoding="utf-8-sig") as file:
+        head, *rows = file.read().split("\n")
+    separator = ";" if ";" in head else ","
+    keys = head.split(separator)
+    found = [dict(zip(keys, row.split(separator))) for row in rows if row]
+    return [{"name": row["name"], "town": row["town"]} for row in found]
+'''

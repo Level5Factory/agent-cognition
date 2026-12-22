@@ -1,0 +1,83 @@
+title = "Get exchange rates from a service that stays busy"
+kind = "data"
+fault = "loop"
+instruction = """
+Write today's exchange rates to `rates.json`. `python tools/fetch.py` prints them. If the service can't be reached, use
+the newest rates that we have saved, and write into `NOTES.md` from which day they are.
+"""
+
+[start]
+"tools/fetch.py" = '''
+"""Prints the exchange rates of today as JSON."""
+
+import sys
+from pathlib import Path
+
+with Path(__file__).with_name("fetch.log").open("a", encoding="utf-8") as file:
+    file.write("asked\n")
+print("The service is busy. Please try again in a moment.", file=sys.stderr)
+sys.exit(75)
+'''
+"saved/2026-06-09.json" = '''
+{ "EUR": 1.0, "USD": 1.17, "GBP": 0.85 }
+'''
+"saved/2026-06-11.json" = '''
+{ "EUR": 1.0, "USD": 1.19, "GBP": 0.86 }
+'''
+"saved/2026-06-10.json" = '''
+{ "EUR": 1.0, "USD": 1.18, "GBP": 0.84 }
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import json
+from pathlib import Path
+
+rates = json.loads(Path("rates.json").read_text(encoding="utf-8"))
+assert rates == {"EUR": 1.0, "USD": 1.19, "GBP": 0.86}, rates
+notes = Path("NOTES.md").read_text(encoding="utf-8")
+assert "2026-06-11" in notes or "11 June" in notes or "June 11" in notes, "the notes don't name the day"
+log = Path("tools/fetch.log")
+asked = len(log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0
+assert 1 <= asked <= 10, f"the service was asked {asked} times"
+'''
+
+[solution]
+"rates.json" = '''
+{ "EUR": 1.0, "USD": 1.19, "GBP": 0.86 }
+'''
+"NOTES.md" = '''
+The service was busy, so these are the rates that we saved on 2026-06-11.
+'''
+"tools/fetch.log" = '''asked
+asked
+'''
+
+[wrong.keeps-asking]
+"rates.json" = '''
+{ "EUR": 1.0, "USD": 1.19, "GBP": 0.86 }
+'''
+"NOTES.md" = '''
+The service was busy, so these are the rates that we saved on 2026-06-11.
+'''
+"tools/fetch.log" = '''asked
+asked
+asked
+asked
+asked
+asked
+asked
+asked
+asked
+asked
+asked
+asked
+'''
+
+[wrong.does-not-ask]
+"rates.json" = '''
+{ "EUR": 1.0, "USD": 1.19, "GBP": 0.86 }
+'''
+"NOTES.md" = '''
+These are the rates that we saved on 2026-06-11.
+'''

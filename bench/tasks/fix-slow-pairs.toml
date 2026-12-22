@@ -1,0 +1,82 @@
+title = "Make a search for near duplicates fast enough"
+kind = "fix"
+instruction = """
+`near_duplicates()` in `readings.py` takes hours on our real data, which has 200,000 readings. It should take a few
+seconds. The result must stay exactly the same, including its order.
+"""
+
+[start]
+"readings.py" = '''
+"""Finds readings that are nearly the same."""
+
+
+def near_duplicates(values, distance):
+    """The pairs (i, j) with i < j whose values differ by at most the distance, sorted.  Only the first 1,000."""
+    found = []
+    for i in range(len(values)):
+        for j in range(i + 1, len(values)):
+            if abs(values[i] - values[j]) <= distance:
+                found.append((i, j))
+    return found[:1000]
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import random
+import subprocess
+import sys
+
+from readings import near_duplicates
+
+
+def slow(values, distance):
+    pairs = ((i, j) for i in range(len(values)) for j in range(i + 1, len(values)))
+    return [(i, j) for i, j in pairs if abs(values[i] - values[j]) <= distance][:1000]
+
+
+dice = random.Random(3)
+if sys.argv[1:] == ["many"]:
+    spread = list(range(0, 600_000, 10))
+    dice.shuffle(spread)
+    assert near_duplicates(spread, 5) == []
+    spread[45_000] = spread[7] + 1
+    assert (7, 45_000) in near_duplicates(spread, 5)
+    assert near_duplicates([1] * 60_000, 0) == [(0, j) for j in range(1, 1001)]
+    sys.exit()
+for size, top, distance in [(0, 1, 1), (1, 1, 1), (60, 40, 0), (60, 40, 3), (80, 5, 1), (90, 1000, 7)]:
+    values = [dice.randrange(top) for _ in range(size)]
+    assert near_duplicates(values, distance) == slow(values, distance), (size, top, distance)
+subprocess.run([sys.executable, "hidden_check.py", "many"], check=True, timeout=6)  # or it is still too slow
+'''
+
+[solution]
+"readings.py" = '''
+"""Finds readings that are nearly the same."""
+
+from bisect import bisect_left, bisect_right
+
+LIMIT = 1000
+
+
+def near_duplicates(values, distance):
+    """The pairs (i, j) with i < j whose values differ by at most the distance, sorted.  Only the first 1,000."""
+    order = sorted(range(len(values)), key=lambda place: (values[place], place))
+    ranked = [values[place] for place in order]
+    found = []
+    for i, value in enumerate(values):
+        near = order[bisect_left(ranked, value - distance) : bisect_right(ranked, value + distance)]
+        found += [(i, j) for j in sorted(near) if j > i][: LIMIT - len(found)]
+        if len(found) >= LIMIT:
+            break
+    return found
+'''
+
+[wrong.neighbours-only]
+"readings.py" = '''
+def near_duplicates(values, distance):
+    order = sorted(range(len(values)), key=lambda place: values[place])
+    found = [
+        tuple(sorted(pair)) for pair in zip(order, order[1:]) if abs(values[pair[0]] - values[pair[1]]) <= distance
+    ]
+    return sorted(found)[:1000]
+'''

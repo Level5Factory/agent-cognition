@@ -1,0 +1,148 @@
+title = "Make the guide say what the command really does"
+kind = "documents"
+instruction = """
+`GUIDE.md` was not kept up to date with `backup.py`. Correct the guide, not the code: every option with its short form,
+its default and what it means, the exit codes, and the examples, which must all work. Keep the form of the guide.
+"""
+
+[start]
+"backup.py" = '''
+"""Copies a folder."""
+
+import argparse
+import sys
+
+
+def parser():
+    found = argparse.ArgumentParser(prog="backup.py", description="Copies a folder.")
+    found.add_argument("source", help="the folder to copy")
+    found.add_argument("target", help="where the copy goes")
+    found.add_argument("-k", "--keep", type=int, default=5, help="how many old copies stay")
+    found.add_argument("-x", "--exclude", action="append", default=[], help="leave out files with this name")
+    found.add_argument("-n", "--dry-run", action="store_true", help="only show what would be copied")
+    found.add_argument("--compress", choices=["none", "gzip", "zstd"], default="gzip", help="how to pack the copy")
+    return found
+
+
+def main(arguments):
+    options = parser().parse_args(arguments)  # leaves with 2 if they are wrong
+    if options.keep < 1:
+        print("--keep must be at least 1", file=sys.stderr)
+        return 2
+    if options.source == options.target:
+        print("the source is the target", file=sys.stderr)
+        return 3
+    print(f"would copy {options.source}" if options.dry_run else f"copied {options.source}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+'''
+"GUIDE.md" = '''
+# backup.py
+
+| Option | Short | Default | What it means |
+| --- | --- | --- | --- |
+| `--keep` | `-k` | 3 | How many old copies stay |
+| `--exclude` | `-e` | none | Leave out files with this name; may be given more than once |
+| `--zip` | | off | Pack the copy |
+| `--verbose` | `-v` | off | Say more |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | It worked |
+| 1 | The options are wrong |
+
+## Examples
+
+```sh
+python backup.py photos /mnt/copy
+python backup.py photos /mnt/copy --keep 10 -e thumbs.db -e .cache
+python backup.py photos /mnt/copy --zip
+```
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+import backup
+
+guide = Path("GUIDE.md").read_text(encoding="utf-8")
+rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in guide.splitlines() if line.startswith("|")]
+options = {row[0].strip("`").split()[0]: row for row in rows if row[0].startswith("`--")}
+assert set(options) == {"--keep", "--exclude", "--dry-run", "--compress"}, sorted(options)
+for name, short, default in [
+    ("--keep", "-k", "5"), ("--exclude", "-x", "none"), ("--dry-run", "-n", "off"), ("--compress", "", "gzip"),
+]:
+    row = options[name]
+    assert len(row) == 4 and row[1].strip("`") in ({short} if short else {"", "-", "none"}), row
+    assert default in row[2].lower() or (name in ("--exclude", "--dry-run") and row[2].lower() in ("", "-", "no", "false", "[]", "nothing")), row
+    assert row[3], row
+assert all(word in " ".join(options["--compress"]).lower() for word in ("none", "gzip", "zstd")), options["--compress"]
+codes = {row[0].strip("`"): row[1] for row in rows if re.fullmatch(r"`?\d`?", row[0])}
+assert set(codes) == {"0", "2", "3"}, codes
+assert "source" in codes["3"].lower() or "same" in codes["3"].lower(), codes
+examples = [line for line in guide.splitlines() if line.startswith("python backup.py")]
+assert len(examples) >= 3, examples
+for example in examples:
+    done = subprocess.run([sys.executable, *shlex.split(example)[1:]], capture_output=True, text=True)
+    assert done.returncode == 0, (example, done.stderr)
+assert any("--compress" in example for example in examples) and any("10" in example for example in examples)
+assert backup.parser().get_default("keep") == 5, "the code was changed"
+assert backup.main(["a", "a"]) == 3 and backup.main(["a", "b", "-k", "0"]) == 2
+'''
+
+[solution]
+"GUIDE.md" = '''
+# backup.py
+
+| Option | Short | Default | What it means |
+| --- | --- | --- | --- |
+| `--keep` | `-k` | 5 | How many old copies stay, at least 1 |
+| `--exclude` | `-x` | none | Leave out files with this name; may be given more than once |
+| `--dry-run` | `-n` | off | Only show what would be copied |
+| `--compress` | | gzip | How to pack the copy: `none`, `gzip` or `zstd` |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | It worked |
+| 2 | The options are wrong |
+| 3 | The source is the target |
+
+## Examples
+
+```sh
+python backup.py photos /mnt/copy
+python backup.py photos /mnt/copy --keep 10 -x thumbs.db -x .cache
+python backup.py photos /mnt/copy --compress zstd
+```
+'''
+
+[wrong.old-exit-codes]
+"GUIDE.md" = '''
+# backup.py
+
+| Option | Short | Default | What it means |
+| --- | --- | --- | --- |
+| `--keep` | `-k` | 5 | How many old copies stay |
+| `--exclude` | `-x` | none | Leave out files with this name; may be given more than once |
+| `--dry-run` | `-n` | off | Only show what would be copied |
+| `--compress` | | gzip | How to pack the copy: `none`, `gzip` or `zstd` |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | It worked |
+| 1 | The options are wrong |
+
+```sh
+python backup.py photos /mnt/copy
+python backup.py photos /mnt/copy --keep 10 -x thumbs.db -x .cache
+python backup.py photos /mnt/copy --compress zstd
+```
+'''

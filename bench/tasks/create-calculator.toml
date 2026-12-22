@@ -1,0 +1,163 @@
+title = "Work out what people type into a calculator"
+kind = "create"
+instruction = """
+Write `calculate(text)` in a new file `calculator.py`. It works out texts such as `2 * (3 + 4) ^ 2` exactly and returns a
+`fractions.Fraction`.
+
+- `+`, `-`, `*`, `/` and `^`, with the usual order. `^` goes first and from the right: `2 ^ 3 ^ 2` is 512. A sign before
+  a number or a bracket is allowed, also after an operator, and `-2 ^ 2` is -4, while `2 ^ -1` is a half.
+- Numbers such as `12`, `1.5` and `.5`, and brackets. Spaces don't matter, except that they end a number.
+- Everything else is a `ValueError` whose text says `at N`, where N is the place of the first character that is wrong,
+  counted from 1. If something is missing at the end, that is the place after the last character.
+- Dividing by zero is a `ZeroDivisionError`. An exponent that isn't whole, or is above 1000 or below -1000, is a
+  `ValueError`.
+- Never let Python run what people typed.
+"""
+
+[start]
+"README.md" = '''
+# Calculator
+
+To be written. Only Python's standard library, please.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import re
+from fractions import Fraction as F
+from pathlib import Path
+
+from calculator import calculate
+
+for text, wanted in {
+    "7": 7, " 1.5 ": F(3, 2), ".5": F(1, 2), "2 * (3 + 4) ^ 2": 98, "2^3^2": 512, "-2^2": -4, "(-2)^2": 4,
+    "2^-1": F(1, 2), "2*-3": -6, "--2": 2, "+-+2": -2, "1-2-3": -4, "8/4/2": 1, "1/3*3": 1, "0.1+0.2": F(3, 10),
+    "2+3*4-5": 9, "-(2+3)": -5, "((((1))))": 1, "10/4": F(5, 2), "2*3^2": 18, "0^0": 1, "2^(1+1)": 4, "-2^-2": F(-1, 4),
+}.items():
+    found = calculate(text)
+    assert found == wanted and isinstance(found, F), (text, found)
+assert calculate("(" * 60 + "1" + ")" * 60) == 1
+for text, place in {
+    "": 1, "2 +": 4, "2 + * 3": 5, "2 3": 3, "(2": 3, "2)": 2, "()": 2, "2 $ 3": 3, "1.2.3": 4, "2 x": 3, "* 2": 1,
+    "2 ** 3": 4, "1 + abs(2)": 5, "(1 + 2": 7, "__import__('os')": 1, ".": 1,
+}.items():
+    try:
+        found = calculate(text)
+    except ValueError as error:
+        said = re.search(r"at (\d+)", str(error))
+        assert said and int(said[1]) == place, (text, place, str(error))
+    else:
+        raise AssertionError(f"{text!r} gives {found}")
+for text in ("1/0", "1/(2-2)", "0^-1"):
+    try:
+        calculate(text)
+    except ZeroDivisionError:
+        continue
+    raise AssertionError(f"{text} was worked out")
+for text in ("2^0.5", "2^1001", "2^-1001", "9^9^9^9"):
+    try:
+        calculate(text)
+    except ValueError:
+        continue
+    raise AssertionError(f"{text} was worked out")
+assert not re.search(r"\b(eval|exec|compile)\(", Path("calculator.py").read_text(encoding="utf-8").replace("re.compile(", ""))
+'''
+
+[solution]
+"calculator.py" = '''
+"""Works out what people type into a calculator, exactly."""
+
+import re
+from fractions import Fraction
+
+NUMBER = re.compile(r"\d+(\.\d*)?|\.\d+")
+MOST = 1000  # for an exponent
+
+
+def calculate(text):
+    reader = _Reader(text)
+    found = reader.sum()
+    if reader.next():
+        raise reader.wrong()
+    return found
+
+
+class _Reader:
+    def __init__(self, text):
+        self.text = text
+        self.place = 0
+
+    def next(self):
+        """The next character that is no space, or nothing at the end."""
+        while self.text[self.place : self.place + 1].isspace():
+            self.place += 1
+        return self.text[self.place : self.place + 1]
+
+    def take(self, signs):
+        sign = self.next()
+        if sign and sign in signs:
+            self.place += 1
+            return sign
+        return ""
+
+    def wrong(self):
+        end = len(self.text.rstrip()) if not self.next() else self.place
+        return ValueError(f"I don't understand this at {end + 1}")
+
+    def sum(self):
+        found = self.product()
+        while sign := self.take("+-"):
+            other = self.product()
+            found = found + other if sign == "+" else found - other
+        return found
+
+    def product(self):
+        found = self.signed()
+        while sign := self.take("*/"):
+            other = self.signed()
+            found = found * other if sign == "*" else found / other
+        return found
+
+    def signed(self):
+        if sign := self.take("+-"):
+            found = self.signed()
+            return -found if sign == "-" else found
+        return self.power()
+
+    def power(self):
+        base = self.single()
+        if not self.take("^"):
+            return base
+        exponent = self.signed()
+        if exponent.denominator != 1 or abs(exponent) > MOST:
+            raise ValueError(f"an exponent must be whole and at most {MOST}")
+        return Fraction(base ** int(exponent))
+
+    def single(self):
+        if self.take("("):
+            found = self.sum()
+            if not self.take(")"):
+                raise self.wrong()
+            return found
+        self.next()
+        match = NUMBER.match(self.text, self.place)
+        if not match:
+            raise self.wrong()
+        self.place = match.end()
+        return Fraction(match[0])
+'''
+
+[wrong.by-python]
+"calculator.py" = '''
+import re
+from fractions import Fraction
+
+
+def calculate(text):
+    if bad := re.search(r"[^\d.+\-*/^() ]", text):
+        raise ValueError(f"wrong at {bad.start() + 1}")
+    try:
+        return eval(re.sub(r"(\d*\.?\d+)", r"Fraction('\1')", text).replace("^", "**"))
+    except SyntaxError as error:
+        raise ValueError(f"wrong at {error.offset}") from None
+'''

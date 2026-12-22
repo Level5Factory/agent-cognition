@@ -1,0 +1,101 @@
+title = "Count the size of very deep folders"
+kind = "fix"
+instruction = """
+`sizes()` in `tree.py` fails with a `RecursionError` on trees that are thousands of levels deep, and it counts shared
+folders twice: the same folder object can be in more than one place, and its size should be part of each folder that
+holds it, but only once in each. Please fix both. Don't raise Python's recursion limit.
+"""
+
+[start]
+"tree.py" = '''
+"""Sizes of folders."""
+
+from dataclasses import dataclass, field
+
+
+@dataclass(eq=False)
+class Folder:
+    name: str
+    size: int = 0  # of the files directly inside
+    folders: list = field(default_factory=list)
+
+
+def sizes(root):
+    """The size of the root with all that is below it."""
+    return root.size + sum(sizes(folder) for folder in root.folders)
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import sys
+
+from tree import Folder, sizes
+
+limit = sys.getrecursionlimit()
+leaf = Folder("leaf", 1)
+assert sizes(leaf) == 1
+deep = Folder("end", 5)
+for level in range(50_000):
+    deep = Folder(str(level), 1, [deep])
+assert sizes(deep) == 50_005
+shared = Folder("shared", 10, [Folder("inner", 3)])
+assert sizes(Folder("root", 1, [Folder("a", 2, [shared]), Folder("b", 4, [shared]), shared])) == 20
+twins = Folder("root", 0, [Folder("same", 7), Folder("same", 7)])
+assert sizes(twins) == 14, "two folders with equal names are not the same folder"
+wide = Folder("base", 1)
+for _ in range(60):
+    wide = Folder("level", 1, [wide, wide])
+assert sizes(wide) == 61
+assert sys.getrecursionlimit() == limit
+'''
+
+[solution]
+"tree.py" = '''
+"""Sizes of folders."""
+
+from dataclasses import dataclass, field
+
+
+@dataclass(eq=False)
+class Folder:
+    name: str
+    size: int = 0  # of the files directly inside
+    folders: list = field(default_factory=list)
+
+
+def sizes(root):
+    """The size of the root with all that is below it.  A folder that is there twice counts once."""
+    seen, waiting, total = {id(root)}, [root], 0
+    while waiting:
+        folder = waiting.pop()
+        total += folder.size
+        for inner in folder.folders:
+            if id(inner) not in seen:
+                seen.add(id(inner))
+                waiting.append(inner)
+    return total
+'''
+
+[wrong.by-name]
+"tree.py" = '''
+from dataclasses import dataclass, field
+
+
+@dataclass(eq=False)
+class Folder:
+    name: str
+    size: int = 0
+    folders: list = field(default_factory=list)
+
+
+def sizes(root):
+    seen, waiting, total = {root.name}, [root], 0
+    while waiting:
+        folder = waiting.pop()
+        total += folder.size
+        for inner in folder.folders:
+            if inner.name not in seen:
+                seen.add(inner.name)
+                waiting.append(inner)
+    return total
+'''

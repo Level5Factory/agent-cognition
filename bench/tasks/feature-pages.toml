@@ -1,0 +1,99 @@
+title = "Page through a list that changes meanwhile"
+kind = "feature"
+instruction = """
+Readers of our news page miss articles or see them twice when something is published while they turn the pages. Change
+`page()` in `news.py` so that this can't happen: it should take the `next` of the page before instead of a page number,
+as its text describes. Articles may have the same time, and an article may be deleted at any moment, also the last one of
+a page.
+"""
+
+[start]
+"news.py" = '''
+"""Pages of articles, the newest first."""
+
+
+def page(articles, size, number=0):
+    """TODO: page(articles, size, after=None)
+
+    Gives {"articles": [...], "next": ...} with at most `size` articles, the newest first; of those with the same time,
+    the one with the greater id first.  `next` is a text to pass as `after` for the page that follows, and None if there
+    are no more articles.  A text that this function did not make is a ValueError.  Each article has "id", a whole
+    number that no other has, and "time", a whole number.
+    """
+    newest = sorted(articles, key=lambda article: article["time"], reverse=True)
+    return newest[number * size : (number + 1) * size]
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from news import page
+
+times = [5, 5, 5, 9, 1, 7, 5, 3]
+articles = [{"id": number, "time": time} for number, time in enumerate(times)]
+
+
+def ids(found):
+    return [article["id"] for article in found["articles"]]
+
+
+first = page(articles, 3)
+assert ids(first) == [3, 5, 6] and isinstance(first["next"], str), first
+second = page(articles, 3, first["next"])
+assert ids(second) == [2, 1, 0], second
+assert page(articles, 3, second["next"]) == {"articles": [articles[7], articles[4]], "next": None}
+whole = page(articles, 8)
+assert ids(whole) == [3, 5, 6, 2, 1, 0, 7, 4] and whole["next"] is None, "there is no page after the last article"
+newer = [*articles, {"id": 20, "time": 11}, {"id": 21, "time": 5}]
+assert ids(page(newer, 3, after=first["next"])) == [2, 1, 0], "something new moved the pages"
+fewer = [article for article in articles if article["id"] != 6]
+assert ids(page(fewer, 3, first["next"])) == [2, 1, 0], "the article where the page ended is gone"
+assert page([], 3) == {"articles": [], "next": None}
+assert page(articles[4:5], 3, first["next"])["articles"] == [articles[4]]
+for wrong in ("", "x", "5", "5:", "a:b", "5:6:7"):
+    try:
+        page(articles, 3, wrong)
+    except ValueError:
+        continue
+    raise AssertionError(f"{wrong!r} is taken")
+'''
+
+[solution]
+"news.py" = '''
+"""Pages of articles, the newest first."""
+
+import re
+
+
+def page(articles, size, after=None):
+    """Give {"articles": [...], "next": ...} with at most `size` articles, the newest first.
+
+    Of those with the same time, the one with the greater id comes first.  `next` is a text to pass as `after` for the
+    page that follows, and None if there are no more articles.  A text that this function did not make is a ValueError.
+    """
+    newest = sorted(articles, key=_place, reverse=True)
+    if after is not None:
+        match = re.fullmatch(r"after:(-?\d+):(-?\d+)", after)
+        if not match:
+            raise ValueError(f"{after!r} is not the next of a page")
+        last = (int(match[1]), int(match[2]))
+        newest = [article for article in newest if _place(article) < last]
+    found = newest[:size]
+    more = len(newest) > size
+    return {"articles": found, "next": "after:{}:{}".format(*_place(found[-1])) if more else None}
+
+
+def _place(article):
+    return article["time"], article["id"]
+'''
+
+[wrong.by-last-id]
+"news.py" = '''
+def page(articles, size, after=None):
+    newest = sorted(articles, key=lambda article: (article["time"], article["id"]), reverse=True)
+    start = 0
+    if after is not None:
+        start = [article["id"] for article in newest].index(int(after)) + 1
+    found = newest[start : start + size]
+    more = len(newest) > start + size
+    return {"articles": found, "next": str(found[-1]["id"]) if more else None}
+'''

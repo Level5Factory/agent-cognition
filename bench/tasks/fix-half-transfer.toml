@@ -1,0 +1,108 @@
+title = "Keep an account book right when a transfer fails"
+kind = "fix"
+instruction = """
+In `book.py`, a transfer that fails leaves the book wrong: money is gone, or appears from nowhere. A failed call must
+change nothing at all, also in `transfer_all`, where either every transfer is made or none. An account that doesn't
+exist is a `KeyError`, and too little money or an amount that isn't above zero is a `ValueError`.
+"""
+
+[start]
+"book.py" = '''
+"""An account book."""
+
+
+class Book:
+    def __init__(self, balances):
+        self.balances = dict(balances)
+        self.history = []
+
+    def transfer(self, source, target, amount):
+        self.history.append((source, target, amount))
+        self.balances[source] -= amount
+        if self.balances[source] < 0:
+            raise ValueError("too little money")
+        self.balances[target] += amount
+
+    def transfer_all(self, transfers):
+        for source, target, amount in transfers:
+            self.transfer(source, target, amount)
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from book import Book
+
+
+def fails(kind, function, *arguments):
+    try:
+        function(*arguments)
+    except kind:
+        return
+    raise AssertionError(f"{function.__name__}{arguments} did not fail")
+
+
+book = Book({"ann": 100, "bob": 20})
+start = dict(book.balances)
+fails(ValueError, book.transfer, "ann", "bob", 101)
+fails(ValueError, book.transfer, "ann", "bob", 0)
+fails(ValueError, book.transfer, "ann", "bob", -5)
+fails(KeyError, book.transfer, "ann", "cat", 10)
+fails(KeyError, book.transfer, "cat", "ann", 10)
+fails(ValueError, book.transfer_all, [("ann", "bob", 60), ("ann", "bob", 60)])
+fails(KeyError, book.transfer_all, [("ann", "bob", 60), ("bob", "cat", 1)])
+assert book.balances == start, book.balances
+assert book.history == [], book.history
+book.transfer_all([("bob", "ann", 20), ("ann", "bob", 120)])
+assert book.balances == {"ann": 0, "bob": 120}
+book.transfer("bob", "bob", 120)
+assert book.balances == {"ann": 0, "bob": 120}
+assert book.history == [("bob", "ann", 20), ("ann", "bob", 120), ("bob", "bob", 120)]
+'''
+
+[solution]
+"book.py" = '''
+"""An account book."""
+
+
+class Book:
+    def __init__(self, balances):
+        self.balances = dict(balances)
+        self.history = []
+
+    def transfer(self, source, target, amount):
+        self.transfer_all([(source, target, amount)])
+
+    def transfer_all(self, transfers):
+        """Make all transfers, or none if one of them fails."""
+        transfers = [tuple(one) for one in transfers]
+        after = dict(self.balances)
+        for source, target, amount in transfers:
+            if amount <= 0:
+                raise ValueError("the amount must be above zero")
+            if after[source] < amount:
+                raise ValueError("too little money")
+            after[source] -= amount
+            after[target] += amount
+        self.balances = after
+        self.history += transfers
+'''
+
+[wrong.only-one-by-one]
+"book.py" = '''
+class Book:
+    def __init__(self, balances):
+        self.balances = dict(balances)
+        self.history = []
+
+    def transfer(self, source, target, amount):
+        if amount <= 0 or self.balances[source] < amount:
+            raise ValueError("that can't be paid")
+        self.balances[target]
+        self.balances[source] -= amount
+        self.balances[target] += amount
+        self.history.append((source, target, amount))
+
+    def transfer_all(self, transfers):
+        for source, target, amount in transfers:
+            self.transfer(source, target, amount)
+'''

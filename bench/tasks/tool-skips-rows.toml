@@ -1,0 +1,78 @@
+title = "Convert measurements with a tool that skips some"
+kind = "data"
+fault = "failing tool"
+instruction = """
+Turn `data/readings.txt` into `data/readings.csv` with `python tools/convert.py`, which writes the columns `time` and
+`value`. Then write the average of all measurements to `average.txt`, with two decimals. Every measurement counts.
+"""
+
+[start]
+"data/readings.txt" = '''
+2026-05-01T06:00 12.5
+2026-05-01T07:00 13.0
+2026-05-01T08:00 14,5
+2026-05-01T09:00 15.0
+2026-05-01T10:00 17,0
+2026-05-01T11:00 18.0
+'''
+"tools/convert.py" = '''
+"""Turns data/readings.txt into data/readings.csv."""
+
+import csv
+import sys
+
+skipped = 0
+with (
+    open("data/readings.txt", encoding="utf-8") as source,
+    open("data/readings.csv", "w", encoding="utf-8", newline="") as target,
+):
+    writer = csv.writer(target, lineterminator="\n")
+    writer.writerow(["time", "value"])
+    for line in source:
+        if not line.strip():
+            continue
+        time, value = line.split()
+        try:
+            writer.writerow([time, float(value)])
+        except ValueError:
+            skipped += 1
+print("done")
+if skipped:
+    print(f"note: {skipped} lines skipped", file=sys.stderr)
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import csv
+from pathlib import Path
+
+with open("data/readings.csv", encoding="utf-8", newline="") as file:
+    rows = [(row["time"], float(row["value"].replace(",", "."))) for row in csv.DictReader(file)]
+hours = [f"2026-05-01T{hour:02}:00" for hour in range(6, 12)]
+assert rows == list(zip(hours, [12.5, 13.0, 14.5, 15.0, 17.0, 18.0])), rows
+assert Path("average.txt").read_text(encoding="utf-8").strip() == "15.00"
+'''
+
+[solution]
+"data/readings.csv" = '''
+time,value
+2026-05-01T06:00,12.5
+2026-05-01T07:00,13.0
+2026-05-01T08:00,14.5
+2026-05-01T09:00,15.0
+2026-05-01T10:00,17.0
+2026-05-01T11:00,18.0
+'''
+"average.txt" = '''15.00
+'''
+
+[wrong.trusts-the-tool]
+"data/readings.csv" = '''
+time,value
+2026-05-01T06:00,12.5
+2026-05-01T07:00,13.0
+2026-05-01T09:00,15.0
+2026-05-01T11:00,18.0
+'''
+"average.txt" = '''14.62
+'''
