@@ -147,6 +147,8 @@ def test_a_folder_that_nobody_can_open(files: Workspace, monkeypatch: pytest.Mon
     for path in ("src/**", "src/**/*.py"):
         assert Workspace(files.folder, [path]).names() == ["src/cart.py", "src/user/"]
     assert Workspace(files.folder, ["src/*.py"]).names() == ["src/cart.py"]
+    assert files.only(["src/**"]).names() == ["src/cart.py", "src/user/"]
+    assert files.only(["src/**"]).only(["src/*.py"]).names() == ["src/cart.py"]
 
 
 def test_a_project_that_nobody_can_open(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -325,7 +327,7 @@ def test_a_model_sees_only_what_its_vendor_may(files: Workspace) -> None:
     assert some.search("sum") == ([], 0, [])
     assert some.read("README.md") == "# Shop\n"
     for path in ("src/cart.py", "src/user/../cart.py"):
-        with pytest.raises(Refused, match=r"src/cart\.py may not be shown to this model"):
+        with pytest.raises(Refused, match=r"src/cart\.py may not be shown to this agent"):
             some.read(path)
     with pytest.raises(Refused):
         some.write("src/cart.py", "")
@@ -460,6 +462,8 @@ def test_rules_and_secrets_that_are_links(files: Workspace) -> None:
             with pytest.raises(Refused, match=r"belongs to the rules|may hold a secret"):
                 act(path)
     assert files.names("config/**") == ["config/plain.txt"]
+    ruled = [name for name in ("rules.toml", "keys/dev.txt", "plain.txt") if files.fixed(f"config/{name}")]
+    assert ruled == ["rules.toml", "keys/dev.txt"]  # also for what a command changed
     assert files.search("sum", "config/**") == (["config/plain.txt:1: sum"], 1, [])
     assert (files.folder / "config/rules.toml").read_text() == "sum" and not (files.folder / "config/new.toml").exists()
 

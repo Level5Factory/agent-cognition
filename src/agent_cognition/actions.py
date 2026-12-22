@@ -24,7 +24,7 @@ from agent_cognition.workspace import Impossible, Refused, Workspace, encodes
 Change = Literal["nothing", "undoable", "permanent"]
 CHANGES: tuple[Change, ...] = ("nothing", "undoable", "permanent")  # from the least to the most
 Answer = Literal["done", "failed", "refused"]
-ACTION, OUTCOME, UNDO = "action", "outcome", "undo"  # events in the log
+ACTION, APPROVAL, OUTCOME, UNDO = "action", "approval", "outcome", "undo"  # events in the log
 TIMEOUT = 600.0  # seconds, unless a tool sets its own
 LISTED = 500  # names of files that are shown at once
 NAMED = 5  # of those that could not be opened
@@ -91,8 +91,24 @@ class Outcome:
         return found | ({} if self.after is None else {"after": self.after, "changed": list(self.changed)})
 
 
+@dataclass(frozen=True)
+class Approval:
+    """What a person said to one action."""
+
+    approved: bool
+    by: str
+    reason: str = ""  # shown to the agent if the answer is no
+
+    def record(self) -> dict[str, Any]:
+        """The answer as schemas/approval.json describes it."""
+        return {"v": 1, "approved": self.approved, "by": self.by, "reason": self.reason}
+
+
 class Toolbox:
-    """The tools that an agent has in a project, and the most that it may change with them."""
+    """The tools that an agent has in a project, and the most that it may change with them.
+
+    For more than is `allowed`, and up to `asks`, `approve` asks a person before each action.
+    """
 
     def __init__(
         self,
@@ -100,6 +116,8 @@ class Toolbox:
         tools: Iterable[Tool],
         allowed: Change = "nothing",
         guards: Iterable[Callable[[Action], str]] = (),
+        asks: Change = "nothing",
+        approve: Callable[[Action], Approval] | None = None,
     ) -> None:
         self.workspace = workspace
         self.tools: dict[str, Tool] = {}
@@ -109,16 +127,24 @@ class Toolbox:
             self.tools[tool.name] = tool
         self.allowed = allowed
         self.guards = tuple(guards)  # each may say why an action is refused
+        self.asks = asks
+        self.approve = approve
         self.copies = Snapshots(workspace.folder)
 
     def may(self, changes: Change) -> bool:
+        """Whether an agent may do this at once."""
         return CHANGES.index(changes) <= CHANGES.index(self.allowed)
+
+    def may_ask(self, changes: Change) -> bool:
+        """Whether there is a person who can approve this."""
+        return self.approve is not None and CHANGES.index(changes) <= CHANGES.index(self.asks)
 
     def contract(self) -> Contract:
         """What to ask a model for, so that it picks one action.  Tools that it may not use are not offered."""
-        offered = {name: tool.schema() for name, tool in self.tools.items() if self.may(tool.changes)}
-        if not offered:
+        usable = [tool for tool in self.tools.values() if self.may(tool.changes) or self.may_ask(tool.changes)]
+        if not usable:
             raise ValueError(f"no tool changes as little as is allowed here, which is {self.allowed}")
+        offered = {tool.name: tool.schema() for tool in usable}
         examples = [{"tool": "read", "path": "README.md"}] if offered.get("read") == LOOKING[1].schema() else []
         return Contract("action", {"type": "object", "oneOf": list(offered.values()), "examples": examples})
 
@@ -128,14 +154,14 @@ class Toolbox:
         return Action(value["tool"], arguments, self.tools[value["tool"]].changes)
 
     def act(self, action: Action, log: Writer | None = None) -> Outcome:
-        """Do it, unless it could change more than is allowed.
+        """Do it, unless it could change more than is allowed and no person approves it.
 
         The log learns of it before it happens, so that a crash does not hide it.
         """
         if tool := self.tools.get(action.tool):  # whatever the action says of itself
             action = replace(action, changes=tool.changes)
         begins = log.add(ACTION, action.record()) if log else None
-        outcome = self._done(action)
+        outcome = self._done(action, log)
         if log and begins:
             log.add(OUTCOME, {**outcome.record(), "action": begins.seq})
         return outcome
@@ -152,18 +178,24 @@ class Toolbox:
             ) from None
         return files
 
-    def _done(self, action: Action) -> Outcome:
+    def _done(self, action: Action, log: Writer | None) -> Outcome:
         tool = self.tools.get(action.tool)
         if not tool:
             return Outcome("refused", f"there is no tool {action.tool!r}")
         if wrong := schema.problems({**action.arguments, "tool": action.tool}, tool.schema()):
             return Outcome("refused", f"the arguments do not fit: {'; '.join(wrong)}")
-        if not self.may(tool.changes):
+        if not self.may(tool.changes) and not self.may_ask(tool.changes):
             what = {"undoable": "files", "permanent": "something for good"}.get(tool.changes)
             return Outcome("refused", f"{tool.name} can change {what}, and that is not allowed here")
         for guard in self.guards:
             if why := guard(action):
                 return Outcome("refused", why)
+        if not self.may(tool.changes) and self.approve:
+            said = self.approve(replace(action, changes=tool.changes))  # whatever the action says of itself
+            if log:
+                log.add(APPROVAL, said.record())
+            if said.approved is not True:
+                return Outcome("refused", f"{said.by} said no{': ' if said.reason else ''}{said.reason}")
         if tool.changes == "nothing":
             return self._tried(tool, action.arguments)
         try:
@@ -178,15 +210,28 @@ class Toolbox:
         try:
             now = list(tool.files(self.workspace, action.arguments))
             after, changed = self.copies.take_again(before, now, set(now).difference(files))
-            return replace(outcome, after=after, changed=changed)
         except (Refused, Impossible, SnapshotError, OSError) as error:
             text, detail = self._told(error)
             text = f"{outcome.text}\n(which files it changed is not known: {text})"
+            if tool.changes == "undoable" and outcome.answer == "done":  # it may have changed what it may not
+                outcome = replace(outcome, answer="failed")
             return replace(outcome, text=text, detail=detail)
+        outcome = replace(outcome, after=after, changed=changed)
+        wrong = [why for name in changed if (why := self.workspace.fixed(name))]
+        if not wrong or tool.changes != "undoable":  # what is done for good stays, so its files stay too
+            return outcome
+        try:
+            self.copies.restore(before)
+        except (SnapshotError, OSError) as error:
+            text, detail = self._told(error)
+            text = f"{outcome.text}\n({wrong[0]}, but its changes could not be taken back: {text})"
+            return replace(outcome, answer="failed", text=text, detail=detail)
+        text = f"{outcome.text}\n(all that it changed in the files was taken back: {wrong[0]})"
+        return replace(outcome, answer="failed", text=text, after=before, changed=())
 
     def _told(self, error: Exception) -> tuple[str, str | None]:
         """What the agent is told of an error, and what only a person is, because it can name any file."""
-        if isinstance(error, SnapshotError) and self.workspace.paths is not None:
+        if isinstance(error, SnapshotError) and not self.workspace.sees_all():
             return "the files could not be copied, and the person who runs this can see why", str(error)
         return why(error), None
 

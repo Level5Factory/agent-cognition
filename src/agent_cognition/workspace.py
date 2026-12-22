@@ -10,7 +10,7 @@ import os
 import re
 import stat
 import sys
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path, PurePosixPath
 
 from agent_cognition import policy, settings
@@ -65,10 +65,22 @@ class Workspace:
 
     def __init__(self, folder: Path, paths: Sequence[str] | None = None) -> None:
         self.folder = folder.resolve()
-        self.paths = paths
-        self._linked = dict(self._targets())
+        self._seen = [] if paths is None else [paths]  # a file must fit a pattern of each list
+        self._changed: list[Sequence[str]] = []
+        self._linked = tuple(self._targets())
 
-    def place(self, path: str) -> tuple[Path, str]:
+    def only(self, paths: Sequence[str] | None = None, change: Sequence[str] | None = None) -> "Workspace":
+        """The same folder for an agent that sees less of it, and changes less of what it sees."""
+        less = Workspace(self.folder)
+        less._seen = [*self._seen, *([] if paths is None else [paths])]
+        less._changed = [*self._changed, *(one for one in (paths, change) if one is not None)]
+        return less
+
+    def sees_all(self) -> bool:
+        """Whether the agent may see each file that no rule closes to all agents."""
+        return not self._seen
+
+    def place(self, path: str, change: bool = False) -> tuple[Path, str]:
         """Where a path leads, and its name in the folder.  Its links are followed."""
         if not path or len(path) > LONGEST or any(sign in path for sign in "\0\n\r") or not encodes(path):
             raise Impossible("the path is empty, too long, or holds a sign that no path has")
@@ -84,9 +96,18 @@ class Workspace:
         if not place or place == self.folder:
             raise Refused(f"{path} is not a file inside the project's folder")
         name = place.relative_to(self.folder).as_posix()
-        if why := self._hidden(name):
+        if why := self._hidden(name) or (self.fixed(name) if change else ""):
             raise Refused(why)
         return place, name
+
+    def fixed(self, name: str) -> str:
+        """Why an agent may not change a file, even through a command, or nothing."""
+        if self._kept(name) == RULES:
+            return f"{name} {RULES}"
+        if not _fits(name, self._changed):
+            seen = _fits(name, self._seen)
+            return f"{name if seen else 'a file that it is not shown'} may not be changed by this agent"
+        return ""
 
     def read(self, path: str, first: int = 1) -> str:
         """The lines of a file from the first one on, as many as can be shown at once."""
@@ -141,7 +162,7 @@ class Workspace:
 
     def replace(self, path: str, old: str, new: str) -> str:
         """Replace a text that stands in a file exactly once, and nothing else in it."""
-        place, name = self.place(path)
+        place, name = self.place(path, change=True)
         text = self._text(path)
         lines = "\r?\n".join(map(re.escape, old.replace("\r\n", "\n").split("\n")))  # an agent is shown plain line ends
         found = list(re.finditer(f"(?!(?<=\r)\n)(?=({lines}))", text)) if old else []  # also those that overlap
@@ -157,13 +178,13 @@ class Workspace:
 
     def put(self, path: str, held: bytes) -> None:
         """Write a whole file as it is."""
-        place, _ = self.place(path)
+        place, _ = self.place(path, change=True)
         old = place.read_bytes() if place.is_file() else None
         place.parent.mkdir(parents=True, exist_ok=True)
         _put(place, held, old)
 
     def delete(self, path: str) -> str:
-        place, name = self.place(path)
+        place, name = self.place(path, change=True)
         if is_link(self._given(path)):
             raise Impossible(f"{path} is a link to {name}, and a link can't be deleted")
         _there(place, name)
@@ -206,15 +227,15 @@ class Workspace:
         """Why an agent may not see a file, or nothing."""
         if why := self._kept(name):
             return f"{name} {why}"
-        if self.paths is not None and not any(policy.covers(pattern, name) for pattern in self.paths):
-            return f"{name} may not be shown to this model"
+        if not _fits(name, self._seen):
+            return f"{name} may not be shown to this agent"
         return ""
 
     def _kept(self, name: str) -> str:
         """Why no agent may see a file, or nothing."""
         plain = _plain(name)
-        linked = (why for place, why in self._linked.items() if plain[: len(place)] == place)
-        return _reserved(name) or next(linked, "")
+        whys = {_reserved(name), *(why for place, why in self._linked if plain[: len(place)] == place)}
+        return RULES if RULES in whys else max(whys)
 
     def _targets(self) -> Iterator[tuple[tuple[str, ...], str]]:
         """Where the rules and secrets at the top of the project really are, because each can be a link."""
@@ -237,7 +258,7 @@ class Workspace:
             if Path(error.filename) == self.folder:
                 raise error
             name = Path(error.filename).relative_to(self.folder).as_posix()
-            seen = self.paths is None or any(policy.enters(one, name) for one in self.paths)
+            seen = all(any(policy.enters(one, name) for one in paths) for paths in self._seen)
             if seen and policy.enters(pattern, name) and not self._kept(name):
                 yield f"{name}/"
 
@@ -373,6 +394,10 @@ def encodes(text: str) -> bool:
 def shown(name: str) -> str:
     """A name as it can be printed or sent, also if it holds a half sign, as Linux allows."""
     return name.encode("utf-8", "replace").decode()
+
+
+def _fits(name: str, lists: Iterable[Sequence[str]]) -> bool:
+    return all(any(policy.covers(pattern, name) for pattern in patterns) for patterns in lists)
 
 
 def _encoded(text: str) -> bytes:

@@ -74,7 +74,7 @@ class Governor:
             if data["problem"]:
                 self._ended(well=False, action=False)
         elif event.kind == contract.KIND:
-            self._ended(well=data["value"] is not None, action=False)
+            self._ended(well=data["value"] is not None, action=not self.used["steps"])
         elif event.kind == actions.ACTION:
             self.used["steps"] += 1
             self._asked[event.seq] = _key(data["tool"], data["arguments"])
@@ -84,6 +84,8 @@ class Governor:
             self._now(data.get("before"))
             self._tried[self._files, self._asked.pop(data.get("action", 0), "")] += 1
             self._now(data.get("after"))
+            if data.get("before") and not data.get("after"):  # nobody knows what it changed
+                self._files = f"after event {event.seq}"
         elif event.kind == actions.UNDO:
             self._now(data["to"])
 
@@ -111,7 +113,7 @@ class Governor:
     def _ended(self, well: bool, action: bool) -> None:
         if not well:
             self.used["failures"] += 1
-        elif action:  # an answer that can be read is no progress yet
+        elif action:  # an answer that can be read is no progress yet, unless the run has no actions at all
             self.used["failures"] = 0
 
     def _now(self, copy: str | None) -> None:

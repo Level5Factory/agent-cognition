@@ -164,7 +164,7 @@ def test_nothing_is_changed_without_a_copy(tmp_path: Path) -> None:
 
     box.tools["locks"] = Tool("locks", "Locks.", locks, "undoable")
     outcome = used(box, "locks")
-    assert (outcome.answer, outcome.before, outcome.after) == ("done", first.after, None)
+    assert (outcome.answer, outcome.before, outcome.after) == ("failed", first.after, None)
     assert "which files it changed is not known" in outcome.text
 
 
@@ -177,7 +177,7 @@ def test_an_agent_is_not_told_which_file_git_could_not_copy(tmp_path: Path) -> N
 
     box.tools["locks"] = Tool("locks", "Locks.", locks, "undoable")
     for paths, told in ((None, True), (["*.txt"], False)):
-        box.workspace.paths = paths
+        box.workspace = box.workspace.only(paths)
         (box.copies.store / "index.lock").unlink(missing_ok=True)
         assert used(box, "write", path="b.txt", text="b").detail is None
         for outcome in (used(box, "locks"), used(box, "write", path="b.txt", text="x")):  # after it, and before it

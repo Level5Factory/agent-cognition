@@ -109,6 +109,18 @@ def test_a_script_that_only_looks_is_offered_first(folder: Path) -> None:
 
 
 @posix
+@pytest.mark.parametrize("wrong", ["os.remove('a.csv')", "open('a.csv', 'a').write('3')", "open('b.csv', 'w')"])
+def test_a_script_changes_all_that_it_may_or_nothing(folder: Path, wrong: str) -> None:
+    box = toolbox(folder)
+    box.workspace = box.workspace.only(change=["src/**"])
+    before = held(folder)
+    outcome = ran(box, "edit", f"import os; open('src/cart.py', 'w').write('x = 2'); {wrong}")
+    assert (outcome.answer, "nothing was changed: " in outcome.text) == ("refused", True), outcome.text
+    assert held(folder) == before
+    assert ran(box, "edit", "open('src/cart.py', 'w').write('x = 2')").changed == ["src/cart.py"]
+
+
+@posix
 def test_a_script_sees_only_what_the_agent_may_see(folder: Path) -> None:
     (folder / "out").symlink_to(folder.parent / "docker")
     text = "import os; print(sorted(os.path.join(f, n) for f, _, names in os.walk('.') for n in names))"
@@ -219,9 +231,9 @@ def test_a_model_that_may_see_some_files(folder: Path) -> None:
     outcome = ran(box, "edit", script)
     assert (outcome.answer, outcome.changed) == ("done", ["src/cart.py", "src/new.py"])
     outcome = ran(box, "edit", "open('src/notes.txt', 'w').write('z')")
-    assert outcome.text.startswith("nothing was changed: src/notes.txt may not be shown to this model")
+    assert outcome.text.startswith("nothing was changed: src/notes.txt may not be shown to this agent")
     outcome = ran(box, "edit", "import os; os.mkdir('a.csv'); os.rename('src/cart.py', 'a.csv/x.py')")
-    assert outcome.text.startswith("nothing was changed: a.csv/x.py may not be shown to this model")
+    assert outcome.text.startswith("nothing was changed: a.csv/x.py may not be shown to this agent")
     outcome = ran(
         Toolbox(Workspace(folder, ["**/*.py"]), tools, "undoable"),
         "edit",

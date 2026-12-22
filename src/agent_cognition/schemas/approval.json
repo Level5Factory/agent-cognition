@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:approval:1",
+  "title": "Approval",
+  "description": "What a person said to the action before it: the data of an event of the kind approval.",
+  "type": "object",
+  "required": ["v", "approved", "by", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "approved": { "type": "boolean" },
+    "by": { "description": "Who said it.", "type": "string" },
+    "reason": { "description": "Why not, as the agent is told.", "type": "string" }
+  }
+}

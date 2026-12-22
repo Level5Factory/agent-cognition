@@ -289,7 +289,7 @@ def _changes(files: Workspace, copy: Path, had: Mapping[str, bytes]) -> tuple[di
         if name in left and had.get(name) == _hash(left[name]):
             continue
         new = left[name].read_bytes() if name in left else None
-        place, real = files.place(name)
+        place, real = files.place(name, change=True)
         if new is None and is_link(files.folder / name):
             raise Refused(f"{name} is a link, and a link can't be deleted")
         if name not in had and real != name:  # it could be a place that no copy holds
