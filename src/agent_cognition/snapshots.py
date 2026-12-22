@@ -132,7 +132,7 @@ class Snapshots:
             return self._git("write-tree", where=there).strip()
 
     def _git(self, *arguments: str, passing: str = "", given: str = "", where: Mapping[str, str] | None = None) -> str:
-        """What Git answers.  It may complain only with lines that end with the text to let pass."""
+        """What Git answers.  It may complain only of what the text to let pass says."""
         own = {name: held for name, held in os.environ.items() if not name.upper().startswith("GIT_")}
         own |= {"GIT_DIR": str(self.store), "GIT_WORK_TREE": str(self.folder), "GIT_CONFIG_NOSYSTEM": "1"}
         own |= {"GIT_CONFIG_GLOBAL": os.devnull, "LC_ALL": "C", **NOBODY, **(where or {})}
@@ -147,8 +147,11 @@ class Snapshots:
         self.store.mkdir(mode=0o700, exist_ok=True)  # there are secrets among the files
         done = subprocess.run(command, cwd=self.folder, env=own, capture_output=True, input=os.fsencode(given))
         said = done.stderr.decode("utf-8", "replace").strip()
-        errors = [line for line in said.splitlines() if not line.startswith("warning: ")]
-        if done.returncode and not (passing and errors and all(line.endswith(passing) for line in errors)):
+        errors = [line.removeprefix("error: ") for line in said.splitlines() if not line.startswith("warning: ")]
+        known = [line for line in errors if passing and line.endswith(passing)]
+        # A newer Git says the same once more in other words.
+        known += [f"unable to index file {line.removesuffix(passing).strip()}" for line in known]
+        if done.returncode and not (known and set(errors) <= set(known)):
             for folder in (self.folder, self.folder.as_posix()):  # an agent is shown this
                 said = said.replace(str(folder), ".")
             raise SnapshotError(f"Git could not keep or bring back the files: {said}")
