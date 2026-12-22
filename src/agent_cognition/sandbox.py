@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping, Set
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from agent_cognition import process
@@ -298,7 +298,15 @@ def _changes(files: Workspace, copy: Path, had: Mapping[str, bytes]) -> tuple[di
         if changed.get(real, new) != new:
             raise Refused(f"{name} and another name lead to one file, and the script changed them in two ways")
         changed[real] = new
+    _see_letters(files.folder, left.keys() - had.keys())
     return changed, sorted(dropped)
+
+
+def _see_letters(folder: Path, names: Iterable[str]) -> None:
+    """Refuse a new file in a folder that is there under other letters, as a Mac allows: no copy might hold it."""
+    for up in {up for name in names for up in PurePosixPath(name).parents[:-1]}:
+        if os.path.lexists(folder / up) and up.name not in os.listdir(folder / up.parent):
+            raise Refused(f"{up} is a folder that is there already, but its name has other letters")
 
 
 def _see_unchanged(folder: Path, name: str, place: Path, had: Mapping[str, bytes], gone: Set[str]) -> None:

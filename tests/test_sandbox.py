@@ -364,6 +364,17 @@ def test_a_file_outside_does_not_count(
 
 
 @posix
+def test_a_folder_with_other_letters(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (folder / "Node_Modules").mkdir()
+    look, box = os.listdir, toolbox(folder)  # on a Mac, both names lead to one folder, which is listed as it was made
+    monkeypatch.setattr(os, "listdir", lambda place: [name.replace("N", "n") for name in look(place)])
+    outcome = ran(box, "edit", "import os; os.mkdir('Node_Modules'); open('Node_Modules/x', 'w'); open('new', 'w')")
+    assert outcome.text.startswith("nothing was changed: Node_Modules is a folder that is there already, but its name")
+    assert outcome.answer == "refused" and look(folder / "Node_Modules") == [] and not (folder / "new").exists()
+    assert ran(box, "edit", "import os; os.mkdir('New'); open('New/x', 'w')").changed == ["New/x"]
+
+
+@posix
 def test_a_name_that_is_no_text_can_be_shown(folder: Path) -> None:
     log = events.Writer(folder / ".agent-cognition/log.jsonl")
     box, script = toolbox(folder), "import os; os.mkdir(b'.\\xff'); open(b'.\\xff/x', 'w')"
