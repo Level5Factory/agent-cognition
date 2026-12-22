@@ -172,6 +172,32 @@ def test_links(files: Workspace) -> None:
     assert not (files.folder.parent / "new.txt").exists()
 
 
+def test_rules_and_secrets_that_are_links(files: Workspace) -> None:
+    (files.folder / "cognition.toml").unlink()
+    (files.folder / ".env").unlink()
+    (files.folder / "config/keys").mkdir(parents=True)
+    for name in ("rules.toml", "plain.txt", "keys/dev.txt"):
+        (files.folder / "config" / name).write_text("sum")
+    try:
+        (files.folder / "cognition.toml").symlink_to(Path("config/rules.toml"))
+        (files.folder / "agent-policy.toml").symlink_to(Path("config/new.toml"))  # it leads to nothing yet
+        (files.folder / ".agent-cognition").symlink_to(Path("config/keys"), target_is_directory=True)
+        (files.folder / ".env").symlink_to(files.folder / ".env")
+        (files.folder / "src/.env").symlink_to(files.folder / "README.md")
+    except OSError:
+        pytest.skip("this system makes no links")
+    files = Workspace(files.folder)
+    names = ["cognition.toml", "config/rules.toml", "config/Rules.toml", "agent-policy.toml", "config/new.toml"]
+    for path in (*names, "config/keys/dev.txt", "config/keys", ".env", "src/.env", str(files.folder / "src/.env")):
+        writes = (lambda one: files.write(one, "x"), lambda one: files.replace(one, "s", ""))
+        for act in (files.read, files.delete, *writes):
+            with pytest.raises(Refused, match=r"belongs to the rules|may hold a secret"):
+                act(path)
+    assert files.names("config/**") == ["config/plain.txt"]
+    assert files.search("sum", "config/**") == (["config/plain.txt:1: sum"], 1)
+    assert (files.folder / "config/rules.toml").read_text() == "sum" and not (files.folder / "config/new.toml").exists()
+
+
 def test_writing(files: Workspace) -> None:
     assert files.write("a/b/c.txt", "wörld\n") == "a/b/c.txt is new"
     assert (files.folder / "a/b/c.txt").read_bytes() == "wörld\n".encode()
@@ -196,6 +222,36 @@ def test_line_ends_stay_as_they_are(files: Workspace) -> None:
 
 
 @pytest.mark.parametrize(
+    ("held", "old", "new", "then"),
+    [
+        (b"one\r\ntwo\r\n", "one", "1\n2", b"1\r\n2\r\ntwo\r\n"),  # a part of one line becomes two
+        (b"one\r\ntwo", "two", "2\n3", b"one\r\n2\r\n3"),
+        (b"one\r\ntwo\nthree\n", "two", "2\n3", b"one\r\n2\n3\nthree\n"),  # as the line that it stands in
+        (b"one\r\ntwo\nthree\n", "one\ntwo\nthree", "1", b"1\n"),
+        (b"one\ntwo\n", "one\r\ntwo", "1\r\n2", b"1\n2\n"),
+        (b"one", "one", "1\n2", b"1\n2"),
+        (b"a.c\r\nabc\r\n", "a.c\n", "\\1\n", b"\\1\r\nabc\r\n"),  # no sign means more than itself
+    ],
+)
+def test_new_lines_end_as_those_around_them(files: Workspace, held: bytes, old: str, new: str, then: bytes) -> None:
+    (files.folder / "some.txt").write_bytes(held)
+    files.replace("some.txt", old, new)
+    assert (files.folder / "some.txt").read_bytes() == then
+
+
+def test_a_search_counts_lines_as_reading_does(files: Workspace) -> None:
+    (files.folder / "some.txt").write_bytes("a\x0cb\u2028c\r\nhere\n".encode())
+    assert files.search("here") == (["some.txt:2: here"], 1)
+    assert files.read("some.txt", 2) == "(lines 2 to 3 of 3)\nhere\n"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="its files can't have such a name")
+def test_a_name_that_is_no_text(files: Workspace) -> None:
+    (files.folder / "src" / os.fsdecode(b"x\xff.py")).write_text("sum")
+    assert files.names("src/*") == ["src/cart.py"]
+
+
+@pytest.mark.parametrize(
     ("old", "why"),
     [("return 1", "is not in src/cart.py"), ("", "is not in"), ("prices", "is in src/cart.py 2 times, so take more")],
 )
@@ -209,7 +265,7 @@ def test_a_text_that_can_not_be_replaced(files: Workspace, old: str, why: str) -
 def test_what_can_not_be_done(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
     (files.folder / "data.bin").write_bytes(b"\xff\xfe")
     (files.folder / "zero.bin").write_bytes(b"a\0b")
-    for path in ("src", "no.txt", "data.bin", "zero.bin", "", "a\nb", "a\0b"):
+    for path in ("src", "no.txt", "data.bin", "zero.bin", "", "a\nb", "a\0b", "\ud800", "\udcff"):
         with pytest.raises(Impossible):
             files.read(path)
     for path in ("src", ""):

@@ -17,13 +17,14 @@ from agent_cognition import process, schema
 from agent_cognition.contract import Contract
 from agent_cognition.events import Writer
 from agent_cognition.settings import SettingsError, tables
-from agent_cognition.workspace import Impossible, Refused, Workspace
+from agent_cognition.workspace import Impossible, Refused, Workspace, encodes
 
 Change = Literal["nothing", "undoable", "permanent"]
 CHANGES: tuple[Change, ...] = ("nothing", "undoable", "permanent")  # from the least to the most
 Answer = Literal["done", "failed", "refused"]
 ACTION, OUTCOME = "action", "outcome"  # events in the log, before and after
 TIMEOUT = 600.0  # seconds, unless a tool sets its own
+LISTED = 500  # names of files that are shown at once
 HOLE = re.compile(r"\{(\w+)\}", re.ASCII)
 SECRET = re.compile("KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH", re.IGNORECASE)  # in the name of a variable
 TEXT, NUMBER = {"type": "string"}, {"type": "integer"}
@@ -129,6 +130,12 @@ class Toolbox:
             return "failed", str(error)
 
 
+def _list(files: Workspace, given: Arguments) -> str:
+    names = files.names(given.get("files", "**"))
+    more = [f"(and {len(names) - LISTED} more, so ask for fewer with 'files')"] if len(names) > LISTED else []
+    return "\n".join([*names[:LISTED], *more]) or "no file has such a name"
+
+
 def _search(files: Workspace, given: Arguments) -> str:
     found, count = files.search(given["text"], given.get("files", "**"))
     more = [f"({count - len(found)} more lines hold it)"] if count > len(found) else []
@@ -140,14 +147,14 @@ LOOKING = (
     Tool(
         "list",
         "Lists the names of files.",
-        lambda files, given: "\n".join(files.names(given.get("files", "**"))) or "no file has such a name",
+        _list,
         "nothing",
         {"files": {**TEXT, "description": FILES}},
     ),
     Tool(
         "read",
         "Shows a file.",
-        lambda files, given: files.read(given["path"], given.get("line", 1)),
+        lambda files, given: files.read(given["path"], int(given.get("line", 1))),
         "nothing",
         {"path": TEXT, "line": {**NUMBER, "description": "Where to begin, if not at line 1."}},
         ["path"],
@@ -234,18 +241,17 @@ def _checked(name: str, table: Mapping[str, Any], wrong: Sequence[str], where: s
 
 def _command(run: Sequence[str], timeout: float, keep: Set[str]) -> Callable[[Workspace, Arguments], str]:
     def act(files: Workspace, given: Arguments) -> str:
-        for part in run:
-            hole = HOLE.match(part)
-            if hole and given[hole[1]].startswith("-"):
-                raise Refused(f"{hole[1]!r} may not begin with a dash, because the command would take it for an option")
-        if any("\0" in one for one in given.values()):
+        filled = [HOLE.sub(lambda hole: str(given[hole[1]]), part) for part in run[1:]]
+        for part, whole in zip(run[1:], filled, strict=True):
+            if HOLE.match(part) and whole.startswith("-"):
+                raise Refused(f"{part!r} may not begin with a dash, because the command would take it for an option")
+        if any("\0" in one or not encodes(one) for one in given.values()):
             raise Impossible("an argument holds a sign that no command can take")
         program = process.find(run[0], files.folder)
         if not program:
             raise Impossible(f"there is no command {run[0]!r}")
         if given and program.casefold().endswith((".cmd", ".bat")):
             raise Refused(f"{run[0]} is a batch file, and Windows would read a part of an argument as a command")
-        filled = [HOLE.sub(lambda hole: str(given[hole[1]]), part) for part in run[1:]]
         kept = {name: held for name, held in os.environ.items() if name.upper() in keep or not SECRET.search(name)}
         with tempfile.TemporaryFile() as out:
             end = process.run([program, *filled], files.folder, out, timeout, environment=kept, alone=True)

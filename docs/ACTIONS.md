@@ -15,10 +15,10 @@ Every action says beforehand what it can change. An agent may only look at first
 In `cognition.toml`:
 
 ```toml
-[tools.tests]
-description = "Runs the tests in one file."
-run = ["python", "-m", "pytest", "-q", "{file}"]
-takes = { file = "The file with the tests." }
+[tools.changes]
+description = "Shows the last ten changes of a file."
+run = ["git", "log", "-n", "10", "--stat", "--", "{file}"]
+takes = { file = "The file." }
 changes = "nothing"
 ```
 
@@ -31,7 +31,8 @@ changes = "nothing"
 | `timeout` | Seconds until it is stopped; 600 unless you set it |
 | `keep` | Variables that the command needs although their names look like a secret |
 
-- **No shell reads the command**, so nothing that an agent fills in can start a second one. It can't begin with a dash if it stands alone, because the command would take it for an option.
+- **No shell reads the command**, so nothing that an agent fills in can start a second one. An argument that begins with a `{name}` can't begin with a dash, because the command would take it for an option.
+- **A command that runs files of the project can do whatever they say.** That includes its tests. An agent that may change files writes what such a command does, so the label is `permanent`, unless all of it happens in a container where nothing can be lost.
 - **The program's own rules still count.** Never give an agent a command that runs whatever it is given, such as `sh -c {line}`, unless it is meant to do anything at all.
 - **Secrets stay behind.** A command does not get the variables whose names hold KEY, TOKEN, SECRET, PASSW, CREDENTIAL or AUTH.
 
@@ -40,6 +41,7 @@ changes = "nothing"
 - **Anything outside the folder**, also through a link.
 - **What decides over it:** `cognition.toml`, `agent-policy.toml`, `.git` and `.agent-cognition`.
 - **Files that often hold secrets**, such as `.env` and private keys. This goes by the name alone, so a secret in another file is seen.
+- **What a link with such a name leads to**, if the link is at the top of the folder.
 - **Files that its model's vendor may not see**, if [`paths`](MODELS.md#say-who-may-receive-the-projects-data) names those that it may.
 
 This holds for the engine's own tools. A command of yours can open any file that you can, and what it prints is shown to the agent. Until the engine has a sandbox, run an agent that you don't trust in a container.

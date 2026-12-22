@@ -4,6 +4,7 @@ Every path is looked at after its links are followed, so that none leads out of 
 itself, and what may hold a secret, is out of its reach.
 """
 
+import contextlib
 import os
 import re
 from collections.abc import Iterator, Sequence
@@ -22,6 +23,7 @@ SECRET = re.compile(
     re.IGNORECASE,
 )
 SKIPPED = {"node_modules", "__pycache__", "venv"}  # folders that hold what others wrote
+RULES = "belongs to the rules or the history of this project, which an agent can't touch"
 
 
 class Refused(ValueError):
@@ -38,6 +40,7 @@ class Workspace:
     def __init__(self, folder: Path, paths: Sequence[str] | None = None) -> None:
         self.folder = folder.resolve()
         self.paths = paths
+        self._linked = dict(self._targets())
 
     def read(self, path: str, first: int = 1) -> str:
         """The lines of a file from the first one on, as many as can be shown at once."""
@@ -66,7 +69,7 @@ class Workspace:
         found, count = [], 0
         for name in self.names(pattern):
             try:
-                lines = self._text(name).splitlines()
+                lines = self._text(name).replace("\r\n", "\n").split("\n")  # counted as in read
             except (Refused, Impossible):  # it holds no text, for example
                 continue
             for number, line in enumerate(lines, 1):
@@ -91,14 +94,16 @@ class Workspace:
         """Replace a text that stands in a file exactly once, and nothing else in it."""
         place, name = self._place(path)
         text = self._text(path)
-        if old not in text:  # an agent is shown plain line ends
-            old, new = (one.replace("\r\n", "\n").replace("\n", "\r\n") for one in (old, new))
-        count = text.count(old) if old else 0
-        if count != 1:
-            if count:
-                raise Impossible(f"the old text is in {name} {count} times, so take more of the lines around it")
+        lines = map(re.escape, old.replace("\r\n", "\n").split("\n"))  # an agent is shown plain line ends
+        found = list(re.finditer("\r?\n".join(lines), text)) if old else []
+        if len(found) > 1:
+            raise Impossible(f"the old text is in {name} {len(found)} times, so take more of the lines around it")
+        if not found:
             raise Impossible(f"the old text is not in {name}, so read the file and copy the lines as they are")
-        place.write_bytes(_encoded(text.replace(old, new)))
+        start, end = found[0].span()
+        near = re.compile("\r?\n").search(text, start) or re.search("\r?\n", text)
+        new = new.replace("\r\n", "\n").replace("\n", near[0] if near else "\n")
+        place.write_bytes(_encoded(text[:start] + new + text[end:]))
         return f"{name} is changed"
 
     def delete(self, path: str) -> str:
@@ -108,9 +113,13 @@ class Workspace:
         return f"{name} is deleted"
 
     def _place(self, path: str) -> tuple[Path, str]:
-        """Where a path leads, and its name in the folder.  Links are followed first."""
-        if not path or any(sign in path for sign in "\0\n\r"):
+        """Where a path leads, and its name in the folder.  Its links are followed."""
+        if not path or any(sign in path for sign in "\0\n\r") or not encodes(path):
             raise Impossible("the path is empty, or holds a sign that no path has")
+        given = Path(os.path.normpath(self.folder / path))
+        inside = given.relative_to(self.folder).as_posix() if given.is_relative_to(self.folder) else given.name
+        if why := self._kept(inside):
+            raise Refused(f"{path} {why}")
         try:
             place = (self.folder / path).resolve()
         except (OSError, RuntimeError) as error:  # a link that leads to itself
@@ -124,22 +133,33 @@ class Workspace:
 
     def _hidden(self, name: str) -> str:
         """Why an agent may not see a file, or nothing."""
-        parts = PurePosixPath(name).parts
-        plain = [part.casefold().split(":")[0].rstrip(". ") for part in parts]  # as Windows understands them
-        if not OWN.isdisjoint(plain):
-            return f"{name} belongs to the rules or the history of this project, which an agent can't touch"
-        if any(SECRET.fullmatch(part) for part in plain):
-            return f"{name} may hold a secret"
+        if why := self._kept(name):
+            return f"{name} {why}"
         if self.paths is not None and not any(policy.covers(pattern, name) for pattern in self.paths):
             return f"{name} may not be shown to this model"
         return ""
+
+    def _kept(self, name: str) -> str:
+        """Why no agent may see a file, or nothing."""
+        plain = _plain(name)
+        linked = (why for place, why in self._linked.items() if plain[: len(place)] == place)
+        return _reserved(plain) or next(linked, "")
+
+    def _targets(self) -> Iterator[tuple[tuple[str, ...], str]]:
+        """Where the rules and secrets at the top of the project really are, because each can be a link."""
+        for one in self.folder.iterdir() if self.folder.is_dir() else ():
+            if why := _reserved(_plain(one.name)):
+                with contextlib.suppress(OSError, RuntimeError):  # it leads to itself
+                    place = one.resolve()
+                    if place != self.folder and place.is_relative_to(self.folder):
+                        yield _plain(place.relative_to(self.folder).as_posix()), why
 
     def _all(self) -> Iterator[str]:
         for folder, folders, files in os.walk(self.folder):
             folders[:] = sorted(one for one in folders if one not in SKIPPED and (one[0] != "." or one == ".github"))
             for file in files:
                 name = Path(folder, file).relative_to(self.folder).as_posix()
-                if not self._hidden(name):
+                if encodes(name) and not self._hidden(name):
                     yield name
 
     def _bytes(self, place: Path, name: str) -> bytes:
@@ -160,6 +180,26 @@ class Workspace:
         if "\0" in text:
             raise Impossible(f"{name} holds no text")
         return text
+
+
+def _plain(name: str) -> tuple[str, ...]:
+    """The parts of a name as Windows understands them."""
+    return tuple(part.casefold().split(":")[0].rstrip(". ") for part in PurePosixPath(name).parts)
+
+
+def _reserved(plain: Sequence[str]) -> str:
+    if not OWN.isdisjoint(plain):
+        return RULES
+    return "may hold a secret" if any(SECRET.fullmatch(part) for part in plain) else ""
+
+
+def encodes(text: str) -> bool:
+    """Whether a text has only signs that a file or a command can take, and not a half of one."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def _encoded(text: str) -> bytes:

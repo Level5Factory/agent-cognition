@@ -54,6 +54,15 @@ def test_an_agent_may_only_look_at_first(tmp_path: Path) -> None:
     assert (tmp_path / "a.txt").read_text() == "one\ntwo\n"
 
 
+def test_a_long_list_and_a_line_that_a_model_writes_with_a_point(tmp_path: Path) -> None:
+    box = toolbox(tmp_path)
+    for number in range(actions.LISTED):
+        (tmp_path / f"{number:03}.py").write_text("")
+    assert used(box, "list", files="*.py").text.count("\n") == actions.LISTED - 1
+    assert used(box, "list").text.endswith("499.py\n(and 1 more, so ask for fewer with 'files')")
+    assert used(box, "read", path="a.txt", line=2.0).text == "(lines 2 to 3 of 3)\ntwo\n"
+
+
 def test_an_agent_that_may_change_files(tmp_path: Path) -> None:
     box = toolbox(tmp_path, "undoable")
     assert used(box, "write", path="b.txt", text="x").answer == "done"
@@ -159,7 +168,20 @@ def test_a_command_of_the_project(tmp_path: Path) -> None:
     assert used(box, "go", name="x").text == "the arguments do not fit: $: 'path' is missing"
     outcome = used(box, "go", name="x", path="-rf")
     assert (outcome.answer, "may not begin with a dash" in outcome.text) == ("refused", True)
-    assert used(box, "go", name="x\0", path="x").answer == "failed"
+    for odd in ("x\0", "\ud800"):
+        assert used(box, "go", events.Writer(tmp_path / "log"), name=odd, path="x").answer == "failed"
+
+
+@pytest.mark.parametrize(
+    ("folder", "file", "answer"),
+    [("", "-rf", "refused"), ("-", "rf", "refused"), ("", "", "done"), ("a-", "-b", "done")],
+)
+def test_two_arguments_make_no_option(tmp_path: Path, folder: str, file: str, answer: str) -> None:
+    text = command("import sys; print(sys.argv[1:])", "{folder}{file}") + "changes = 'nothing'\n"
+    box = toolbox(tmp_path, "nothing", *commands(tmp_path, f"{text}takes = {{ folder = 'Where.', file = 'Which.' }}"))
+    outcome = used(box, "go", folder=folder, file=file)
+    assert outcome.answer == answer
+    assert (f"['{folder}{file}']" in outcome.text) == (answer == "done")
 
 
 def test_a_command_that_fails(tmp_path: Path) -> None:
