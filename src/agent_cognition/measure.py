@@ -124,7 +124,7 @@ def measure(
     with ThreadPoolExecutor(AT_ONCE) as pool:
         lines = pool.map(lambda commit: history.repaired(commit, starts[oldest]), fixing)
         repaired = {commit.sha: found for commit, found in zip(fixing, lines, strict=True)}
-    undone = {commit.sha: _undone(commit, source, pulls, after) for commit in later}
+    undone = {commit.sha: _undone(commit, source, pulls, after, history) for commit in later}
 
     tasks = []
     for pull, known, shas, following in zip(pulls, asked, held, after, strict=True):
@@ -160,12 +160,14 @@ def _titled(commit: Commit, pull: Any) -> Commit:
 
 
 def _undone(
-    commit: Commit, source: Mapping[str, Any], pulls: Sequence[Any], after: Sequence[frozenset[str]]
+    commit: Commit, source: Mapping[str, Any], pulls: Sequence[Any], after: Sequence[frozenset[str]], history: History
 ) -> set[int]:
     """The pull requests that a commit takes back.  A title counts only if nothing more exact is named."""
     shas, numbers, titles = taken_back(commit)
     if exact := {source[sha]["number"] for sha in shas if sha in source} or numbers:
         return exact
+    if any(history.holds(sha) for sha in shas):  # a change that is not counted, whose title may be a common one
+        return set()
     for pull, following in zip(pulls, after, strict=True):  # the newest first
         if pull["title"] in titles and commit.sha in following:
             return {pull["number"]}
@@ -191,12 +193,12 @@ def _all(ask: Ask, path: str, name: str = "") -> list[Any]:
 
 def _merged(ask: Ask, repository: str, branch: str, count: int) -> list[Any]:
     """The last merged ones, the newest first.  GitHub sorts by the last change, which is never before the merge."""
-    found: list[Any] = []
+    every: dict[int, Any] = {}  # by number, because one that changes meanwhile moves others to the next page
     for page in range(1, 100):
         path = f"repos/{repository}/pulls?state=closed&base={quote(branch)}&sort=updated&direction=desc"
         new = ask(f"{path}&per_page={PAGE}&page={page}")
-        found += [pull for pull in new if pull["merged_at"]]
-        found.sort(key=lambda pull: str(pull["merged_at"]), reverse=True)
+        every |= {pull["number"]: pull for pull in new if pull["merged_at"]}
+        found = sorted(every.values(), key=lambda pull: str(pull["merged_at"]), reverse=True)
         if len(new) < PAGE or (len(found) >= count and new[-1]["updated_at"] < found[count - 1]["merged_at"]):
             break
     return found[:count]
@@ -216,9 +218,8 @@ def _asked(ask: Ask, repository: str, pull: Any, review: re.Pattern[str] | None)
     here = f"repos/{repository}/pulls/{pull['number']}"
     commits = _all(ask, f"{here}/commits")
     inline = _all(ask, f"{here}/comments")
-    reviews = [
-        {**one, "created_at": one["submitted_at"]} for one in _all(ask, f"{here}/reviews") if one["submitted_at"]
-    ]
+    sent = [one for one in _all(ask, f"{here}/reviews") if one.get("submitted_at")]  # a draft of one's own has no time
+    reviews = [{**one, "created_at": one["submitted_at"]} for one in sent]
     talk = _all(ask, f"repos/{repository}/issues/{pull['number']}/comments")
     end = _seconds(pull["merged_at"])
     inline, reviews, talk = (
@@ -235,8 +236,9 @@ def _asked(ask: Ask, repository: str, pull: Any, review: re.Pattern[str] | None)
 def _rounds(reviews: Sequence[Any], inline: Sequence[Any], talk: Sequence[Any], review: re.Pattern[str] | None) -> int:
     """How many states of the change were reviewed.  GitHub also makes a review of a reply, which is none."""
     opened = {one["pull_request_review_id"] for one in inline if not one.get("in_reply_to_id")}
-    states = {one["commit_id"] for one in reviews if one["state"] != "COMMENTED" or one["body"] or one["id"] in opened}
-    unnamed = 0
+    real = [one for one in reviews if one["state"] != "COMMENTED" or one["body"] or one["id"] in opened]
+    states = {one["commit_id"] for one in real if one["commit_id"]}
+    unnamed = sum(1 for one in real if not one["commit_id"])
     for match in filter(None, (review.search(one["body"] or "") for one in talk) if review else ()):
         named = match[1] if match.re.groups else None
         if named:

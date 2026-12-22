@@ -132,6 +132,13 @@ def test_the_last_merged_are_found_behind_older_ones_that_changed_later(project:
     assert list(project.measured(count=3)) == [7, 6, 5]
 
 
+def test_one_that_is_listed_twice_counts_once(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(measure, "PAGE", 3)
+    project.pulls.reverse()
+    project.pulls.insert(3, project.pulls[2])  # another one changed after the first page was read
+    assert list(project.measured(count=4)) == [7, 6, 5, 4]
+
+
 def test_a_merge_goes_by_the_title_of_its_pull_request(tmp_path: Path) -> None:
     made = Project(tmp_path)
     made.commit("Start", 50, a="one\n")
@@ -173,6 +180,18 @@ def test_a_revert_counts_for_the_one_it_names(tmp_path: Path) -> None:
     assert {number: task.reverts for number, task in made.measured().items()} == {3: 1, 2: 1, 1: 0}
 
 
+def test_a_revert_of_an_older_change_with_the_same_title(tmp_path: Path) -> None:
+    made = Project(tmp_path)
+    made.commit("Start", 50, a="one\n")
+    older = made.commit("Update", 45, b="two\n")
+    made.commit("Update (#1)", 40, a="1\n")
+    made.pull(1, "Update", 40)
+    made.git("revert", "--no-edit", older, days_ago=37)
+    assert made.measured()[1].reverts == 0
+    made.commit(f'Revert "Update"\n\nThis reverts commit {"a" * 40}.', 36, a="one\n")  # of a branch that is gone
+    assert made.measured()[1].reverts == 1
+
+
 def test_a_later_change_counts_whatever_its_clock_said(project: Project) -> None:
     project.commit("Fix the sum again", 45, a="1\ntwo\nthree\n")
     assert project.measured()[4].later_fixes == 1
@@ -207,9 +226,11 @@ def comment(body: str, days_ago: float = 41, kind: str = "User", **more: Any) ->
     return {"body": body, "created_at": when(days_ago), "user": {"type": kind}, **more}
 
 
-def review(number: int, commit: str, body: str = "", state: str = "COMMENTED", days_ago: float = 41) -> dict[str, Any]:
+def review(
+    number: int, commit: str | None, body: str = "", state: str = "COMMENTED", days_ago: float = 41
+) -> dict[str, Any]:
     about = {"id": number, "commit_id": commit, "body": body, "state": state, "user": {"type": "User"}}
-    return {**about, "submitted_at": None if state == "PENDING" else when(days_ago)}
+    return about if state == "PENDING" else {**about, "submitted_at": when(days_ago)}
 
 
 def test_review_rounds(project: Project) -> None:
@@ -234,6 +255,11 @@ def test_review_rounds(project: Project) -> None:
     assert project.measured(review=re.compile(r"Verdict: \w+, head (\w+)"))[1].review_rounds == 3
     assert project.measured(review=re.compile("Verdict"))[1].review_rounds == 4
     assert project.measured()[2].review_rounds is None
+
+
+def test_a_review_of_a_state_that_github_no_longer_knows(project: Project) -> None:
+    project.lists["pulls/1/reviews"] = [review(1, "a" * 40, "Good."), review(2, None, "No."), review(3, None, "Yes.")]
+    assert project.measured()[1].review_rounds == 3
 
 
 def test_repeated_failures(project: Project) -> None:
