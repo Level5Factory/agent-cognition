@@ -154,8 +154,8 @@ class Toolbox:
             return Outcome("failed", _why(error))
         outcome = replace(self._tried(tool, action.arguments), before=before)
         try:
-            after = self.copies.take(files)
-            return replace(outcome, after=after, changed=self.copies.changed(before, after))
+            after, changed = self.copies.take_again(before, files)
+            return replace(outcome, after=after, changed=changed)
         except (SnapshotError, OSError) as error:
             return replace(outcome, text=f"{outcome.text}\n(which files it changed is not known: {_why(error)})")
 

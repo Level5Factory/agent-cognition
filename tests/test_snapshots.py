@@ -2,6 +2,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -46,7 +47,7 @@ def test_every_change_is_taken_back(folder: Path) -> None:
     (folder / "new/ä b.txt").write_bytes(b"new")
     second = all_of(folder)
     names = ["a.txt", "new/ä b.txt", "src/b.bin", "src/large.big"]
-    assert sorted(copies.changed(before, copies.take())) == names
+    assert sorted(copies.changed(before, copies.take())) == sorted(copies.take_again(before)[1]) == names
     now, files = copies.restore(before)
     assert (all_of(folder), sorted(files)) == (first, names)
     assert not (folder / "new").exists()
@@ -364,6 +365,58 @@ def test_a_private_file_that_was_gone_is_private_again(folder: Path) -> None:
     assert (folder / "new").stat().st_mode & 0o777 == 0o600
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such rights")
+def test_a_private_file_that_was_made_anew_is_private_again(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def make(held: bytes, private: bool) -> None:
+        for name in ("key", "same", "own/x", "own/in/x", "run"):
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(b"1" if name == "same" else held)
+        for name, mode in {"key": 0o600, "same": 0o600, "own": 0o700, "own/in": 0o711, "run": 0o711}.items():
+            (folder / name).chmod(mode if private else 0o777 if (folder / name).is_dir() else 0o666)
+
+    def rights() -> list[int]:
+        return [(folder / name).stat().st_mode & 0o777 for name in ("key", "same", "own", "own/in", "own/x", "run")]
+
+    make(b"1", private=True)
+    first, copies = rights(), Snapshots(folder)
+    before = copies.take()
+    for name in ("key", "same", "run"):
+        (folder / name).unlink()
+    shutil.rmtree(folder / "own")
+    make(b"2", private=False)
+    copies.take_again(before)
+    (folder / "own/x").chmod(0o400)
+    order: list[str] = []
+    chmod = Path.chmod
+
+    def noted(path: Path, mode: int) -> None:
+        order.append(path.name)
+        chmod(path, mode)
+
+    monkeypatch.setattr(Path, "chmod", noted)
+    now, files = copies.restore(before)
+    assert order.index("own") < order.index("in") < order.index("x")
+    assert files == ["key", "own/in/x", "own/x", "run"]
+    assert rights() == [*first[:4], 0o400, 0o700]  # only what was allowed then and is now
+    copies.restore(now)
+    assert rights()[:2] == [0o600, 0o600]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such rights")
+@pytest.mark.parametrize("masks", [(0o077, 0o022), (0o022, 0o077)])
+def test_who_may_read_a_file_that_was_gone_does_not_depend_on_who_undoes_it(folder: Path, masks: Sequence[int]) -> None:
+    old = os.umask(masks[0])
+    try:
+        (folder / "new").write_bytes(b"1")
+        before = Snapshots(folder).take()
+        os.umask(masks[1])
+        (folder / "new").unlink()
+        Snapshots(folder).restore(before)
+    finally:
+        os.umask(old)
+    assert (folder / "new").stat().st_mode & 0o777 == 0o600
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows has junctions")
 def test_a_junction_is_a_plain_folder(folder: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
     other = tmp_path_factory.mktemp("other")
@@ -485,6 +538,13 @@ def test_a_folder_that_can_not_be_opened(folder: Path, rights: int) -> None:
     finally:
         (folder / "src").chmod(0o755)
     assert copies.take() == before
+    copies.store.rename(copies.store.with_name("gone"))
+    (folder / ".gitignore").write_text("src/\n")
+    (folder / "src").chmod(rights)
+    try:
+        copies.take()  # no copy has ever held it, and nobody asks for it
+    finally:
+        (folder / "src").chmod(0o755)
 
 
 @pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="every file can be deleted here")
@@ -514,7 +574,7 @@ def test_a_store_that_came_with_the_project(folder: Path) -> None:
         with pytest.raises(SnapshotError, match=r"undo\.git was not made here"):
             use()
     assert {path: path.is_file() and path.read_bytes() for path in folder.rglob("*")} == there
-    copies.store.rename(folder.with_name("gone"))  # on Windows, Python deletes no file that is only for reading
+    copies.store.rename(copies.store.with_name("gone"))  # on Windows, Python deletes no file that is only for reading
     assert copies.take().split("-")[0] == before.split("-")[0]
 
 

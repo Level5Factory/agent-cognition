@@ -13,13 +13,13 @@ Every action says beforehand what it can change. An agent may only look at first
 Before each action that can change something, the engine keeps a copy of the project's files. The outcome names the copy and the files that changed, and `box.undo(outcome.before)` brings them back.
 
 - **Git keeps the copies**, in `.agent-cognition/undo.git`. The project need not use Git, and its own history is not touched. Without Git 2.28 or newer on the machine, nothing can be changed.
-- **No copy, no change.** That also holds for a file in a repository inside the project, and if a file or folder can't be read. Open it, or name it in `.gitignore`.
+- **No copy, no change.** That also holds for a file in a repository inside the project, and if a file or folder can't be read. Open it, or name it in `.gitignore` before the first copy holds it.
 - **The copies count only where they were made.** If `undo.git` came with a clone, or you copied or restored the whole project, or gave all its files other rights, nothing can be changed until you delete `undo.git`.
 - **All files go back, not only those of one action.** What you changed since then goes back too. The undo keeps a copy of that as well, and its entry in the log names it. If it can't keep something that would be lost, it changes nothing.
 - **Give each agent a folder of its own**, such as a Git worktree. What others change at the same time counts as changed by the action, and goes back with it.
 - **What `.gitignore` names is not covered**, nor is a repository inside the project or a folder such as `node_modules`. Only a file that `write`, `replace` or `delete` changes is kept in any case, from before its first change. An undo leaves the others as they are, also if `.gitignore` has changed since. So call a command `undoable` only if it changes no other files.
 - **Files that the agent may not see are copied too**, such as `.env`, because a command can change them. The copies stay on this machine, and your own Git passes over them, whatever your `.gitignore` says. On Linux and macOS only you can open their folder. On Windows, see to its rights yourself.
-- **Only files go back.** One that was deleted is as closed to others as it was, and else has the rights of a new file. On Windows, the files behind a junction go back too. A message that was sent, or a row in a database, does not.
+- **Only files go back.** What was closed to others is closed again, also if it was deleted or made anew. Else a deleted file gets the rights of a new one. On Windows, the files behind a junction go back too. A message that was sent, or a row in a database, does not.
 - **To free the space**, delete the folder `undo.git` between two runs.
 - **If the engine was killed**, a file such as `index.lock` can stay in `undo.git`. Then each change fails and names it. Delete it once no Git works there any more.
 
