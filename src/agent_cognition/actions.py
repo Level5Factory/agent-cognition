@@ -18,7 +18,7 @@ from agent_cognition import process, schema
 from agent_cognition.contract import Contract
 from agent_cognition.events import LogError, Writer
 from agent_cognition.settings import SettingsError, tables
-from agent_cognition.snapshots import GitError, SnapshotError, Snapshots
+from agent_cognition.snapshots import SnapshotError, Snapshots
 from agent_cognition.workspace import Impossible, Refused, Workspace, encodes
 
 Change = Literal["nothing", "undoable", "permanent"]
@@ -176,9 +176,9 @@ class Toolbox:
 
     def _told(self, error: Exception) -> tuple[str, str | None]:
         """What the agent is told of an error, and what only a person is, because it can name any file."""
-        if isinstance(error, GitError) and self.workspace.paths is not None:
-            return "Git could not copy the files, and the person who runs this can see why", str(error)
-        return _why(error), None
+        if isinstance(error, SnapshotError) and self.workspace.paths is not None:
+            return "the files could not be copied, and the person who runs this can see why", str(error)
+        return why(error), None
 
     def _tried(self, tool: Tool, arguments: Arguments) -> Outcome:
         begun = time.monotonic()
@@ -188,11 +188,11 @@ class Toolbox:
         except Refused as error:
             answer, text = "refused", str(error)
         except (Impossible, OSError) as error:
-            answer, text = "failed", _why(error)
+            answer, text = "failed", why(error)
         return Outcome(answer, text, round(time.monotonic() - begun, 3))
 
 
-def _why(error: Exception) -> str:
+def why(error: Exception) -> str:
     """What an agent is told of an error.  The system's own text can hold paths of this machine."""
     return (error.strerror if isinstance(error, OSError) else None) or str(error)
 

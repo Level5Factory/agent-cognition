@@ -89,9 +89,11 @@ def test_what_the_container_is_told(folder: Path, monkeypatch: pytest.MonkeyPatc
         assert str(folder) not in " ".join(command)
         assert command[-3:] == ["any", sys.executable, "-"]
         assert "--userns=keep-id" not in command
-        if sys.platform != "win32":
+        if sys.platform == "win32" or os.getuid() == 0:
+            assert "--user=65534:65534" in command
+        else:
             assert f"--user={os.getuid()}:{os.getgid()}" in command
-    if sys.platform != "win32":
+    if sys.platform != "win32" and os.getuid() != 0:
         ran(toolbox(folder, program="podman"), "look", "")
         assert "--userns=keep-id" in told.pop()
 
@@ -129,6 +131,14 @@ def test_what_a_script_could_not_see_is_told(folder: Path, monkeypatch: pytest.M
     assert ran(box, "look", "print(1)").text == f"exit code 0\n1\n{note}"
     assert ran(box, "look", "raise SystemExit(3)").text == f"exit code 3\n{note}"
     assert ran(box, "edit", "print(1)").text.startswith("exit code 0")
+
+
+@posix
+@pytest.mark.skipif(sys.platform != "win32" and os.geteuid() == 0, reason="no folder is closed to this account")
+def test_a_folder_that_only_tells_its_names(folder: Path) -> None:
+    (folder / "data").chmod(0o444)
+    outcome = ran(toolbox(folder), "look", "import os; print(os.path.exists('data'))")
+    assert outcome.text.endswith("(the script did not have these, because they are closed: data/d.txt)")
 
 
 @posix
@@ -192,6 +202,100 @@ for name in ("src/__pycache__", ".cache/deep", "src/new"):
     outcome = ran(toolbox(folder), "edit", script)
     assert outcome.text == "exit code 0\n(what it wrote to these folders was not kept: .cache, src/__pycache__)"
     assert outcome.changed == ["src/new/x"] and not (folder / ".cache").exists()
+
+
+@posix
+def test_a_model_that_may_see_some_files(folder: Path) -> None:
+    toolbox(folder)
+    tools = sandbox.load(folder / "cognition.toml")
+    box = Toolbox(Workspace(folder, ["src/*.py"]), tools, "undoable")
+    assert ran(box, "edit", "print(1)").text == "exit code 0\n1"
+    script = "open('src/cart.py', 'a').write('y = 2'); open('src/new.py', 'w').write('z')"
+    outcome = ran(box, "edit", script)
+    assert (outcome.answer, outcome.changed) == ("done", ["src/cart.py", "src/new.py"])
+    outcome = ran(box, "edit", "open('src/notes.txt', 'w').write('z')")
+    assert outcome.text == "nothing was changed: src/notes.txt may not be shown to this model"
+    outcome = ran(box, "edit", "import os; os.mkdir('a.csv'); os.rename('src/cart.py', 'a.csv/x.py')")
+    assert outcome.text == "nothing was changed: a.csv/x.py may not be shown to this model"
+    outcome = ran(
+        Toolbox(Workspace(folder, ["**/*.py"]), tools, "undoable"),
+        "edit",
+        "import os; os.mkdir('a.csv'); os.rename('src/cart.py', 'a.csv/x.py')",
+    )
+    assert outcome.text == "nothing was changed: a.csv is a file that the script did not have"
+    assert (folder / "src/cart.py").exists()
+
+
+@posix
+def test_what_others_change_while_a_script_runs_is_not_lost(folder: Path) -> None:
+    box = toolbox(folder)
+    other = f"import os; there = {str(folder)!r}; open(there + '/a.csv', 'w').write('theirs')\n"
+    outcome = ran(box, "edit", other + "open('b.csv', 'w').write('mine')")
+    assert (outcome.answer, held(folder)["a.csv"], held(folder)["b.csv"]) == ("done", "theirs", "mine")
+    lost = "nothing was changed: somebody else changed a.csv while the script ran"
+    (folder / "a.csv").write_text("1")
+    for script in ("open('a.csv', 'w').write('mine')", "os.remove('a.csv')", "os.remove('a.csv'); os.mkdir('a.csv')"):
+        (folder / "a.csv").write_text("1")
+        outcome = ran(box, "edit", other + script)
+        assert (outcome.answer, outcome.text, held(folder)["a.csv"]) == ("refused", lost, "theirs")
+    new = other.replace("a.csv", "new.csv") + "open('new.csv', 'w').write('mine')"
+    assert ran(box, "edit", new).text == (
+        "nothing was changed: new.csv is there already, but the script did not have it"
+    )
+    assert held(folder)["new.csv"] == "theirs"
+
+
+@posix
+def test_a_change_through_a_link_can_be_undone(folder: Path) -> None:
+    (folder / ".gitignore").write_text(".local/\n")
+    (folder / ".local").mkdir()
+    (folder / ".local/conf.json").write_text("old")
+    (folder / "conf.json").symlink_to(".local/conf.json")
+    (folder / "same.csv").symlink_to("a.csv")
+    (folder / "nowhere").symlink_to("later")
+    box = toolbox(folder)
+    outcome = ran(box, "edit", "open('conf.json', 'w').write('new'); open('nowhere', 'w').write('new')")
+    assert (outcome.answer, outcome.changed) == ("done", [".local/conf.json", "later"]) and outcome.before
+    assert (folder / "conf.json").is_symlink() and (folder / ".local/conf.json").read_text() == "new"
+    box.undo(outcome.before)
+    assert (folder / ".local/conf.json").read_text() == "old" and not (folder / "later").exists()
+    assert ran(box, "edit", "open('same.csv', 'w').write('x')").changed == ["a.csv"]
+    outcome = ran(box, "edit", "open('same.csv', 'w').write('y'); open('a.csv', 'w').write('z')")
+    assert outcome.text == (
+        "nothing was changed: same.csv and another name lead to one file, and the script changed them in two ways"
+    )
+    assert (folder / "a.csv").read_text() == "x"
+
+
+@posix
+def test_a_link_to_a_folder_is_not_replaced(folder: Path) -> None:
+    (folder / "in").symlink_to("src")
+    box, first = toolbox(folder), held(folder)
+    outcome = ran(box, "edit", "open('in', 'w').write('x')")
+    assert outcome.text == "nothing was changed: in is a folder with files that the script did not have"
+    outcome = ran(box, "edit", "import os; os.mkdir('in'); open('in/cart.py', 'w').write('x')")
+    assert outcome.text == "nothing was changed: in/cart.py is there already, but the script did not have it"
+    assert held(folder) == first
+
+
+@posix
+def test_a_file_outside_does_not_count(
+    folder: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outside = tmp_path_factory.mktemp("outside") / "large"
+    outside.write_bytes(b"1" * 2000)
+    (folder / "out").symlink_to(outside)
+    monkeypatch.setattr(sandbox, "LARGEST", 1000)
+    look, seen = os.stat, []
+
+    def stat(path: Any, *more: Any, **named: Any) -> os.stat_result:
+        seen.append(path)
+        return look(path, *more, **named)
+
+    monkeypatch.setattr(os, "stat", stat)
+    outcome = ran(toolbox(folder), "edit", "import os; print(os.path.exists('out'))")
+    assert outcome.text == "exit code 0\nFalse"
+    assert seen and folder / "out" not in {Path(path) for path in seen if not isinstance(path, int)}
 
 
 @posix
@@ -267,6 +371,25 @@ def test_a_container_that_runs_too_long_is_removed(folder: Path) -> None:
     ran(toolbox(folder, timeout=1), "look", "import time; time.sleep(60)")
     first, second = map(json.loads, (folder.parent / "calls").read_text().splitlines())
     assert second == ["rm", "--force", next(one for one in first if one.startswith("--name=")).removeprefix("--name=")]
+
+
+@posix
+@pytest.mark.parametrize(
+    ("then", "said"),
+    [
+        ("sys.exit(1)", True),
+        ("time.sleep(60)", True),
+        ("print('Error: No such container: x', file=sys.stderr); sys.exit(1)", False),
+    ],
+)
+def test_a_container_that_can_not_be_removed(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, then: str, said: bool
+) -> None:
+    (folder.parent / "docker").write_text(STAND_IN + f"else:\n    import time\n    {then}\n")
+    monkeypatch.setattr(sandbox, "REMOVAL", 1)
+    outcome = ran(toolbox(folder, timeout=1), "look", "import time; time.sleep(60)")
+    assert outcome.answer == "failed" and "stopped after 1 seconds" in outcome.text
+    assert ("could not be removed, so it may still run" in outcome.text) is said
 
 
 @posix

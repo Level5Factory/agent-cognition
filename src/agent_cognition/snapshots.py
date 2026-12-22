@@ -45,10 +45,6 @@ class SnapshotError(ValueError):
     """There is no copy, so nothing should be changed."""
 
 
-class GitError(SnapshotError):
-    """What Git says of it, which can name any file of the project."""
-
-
 class Snapshots:
     """Copies of all that Git would keep: neither what .gitignore names, nor what is in a repository inside."""
 
@@ -402,7 +398,7 @@ class Snapshots:
         if lost or errors.difference(known) or (done.returncode and not known):
             for folder in (self.folder, self.folder.as_posix()):  # an agent is shown this, if it may see all files
                 said = said.replace(str(folder), ".")
-            raise GitError(f"Git could not keep or bring back the files: {said}")
+            raise SnapshotError(f"Git could not keep or bring back the files: {said}")
         return os.fsdecode(done.stdout)
 
 
