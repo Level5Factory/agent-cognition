@@ -31,7 +31,8 @@ changes = "nothing"
 | `timeout` | Seconds until it is stopped; 600 unless you set it |
 | `keep` | Variables that the command needs although they look like a secret |
 
-- **No shell reads the command**, so nothing that an agent fills in can start a second one. An argument that begins with a `{name}` can't begin with a dash, because the command would take it for an option.
+- **No shell reads the command**, so nothing that an agent fills in can start a second one. An argument that begins with a `{name}` can't begin with a dash, or on Windows with a slash, because the command would take it for an option. Some programs also read options from a file that is given as `@file`, so look at what yours does.
+- **A command sees every file that you can see**, also those that the agent can't reach. With `cat {file}`, an agent could read `.env`.
 - **A command that runs files of the project can do whatever they say.** That includes its tests. An agent that may change files writes what such a command does, so the label is `permanent`, unless all of it happens in a container where nothing can be lost.
 - **The program's own rules still count.** Never give an agent a command that runs whatever it is given, such as `sh -c {line}`, unless it is meant to do anything at all.
 - **Secrets stay behind.** A command does not get the variables whose names hold KEY, TOKEN, SECRET, PASS, _PWD, CREDENTIAL, AUTH (but not AUTHOR) or COOKIE, or end in _PAT, or whose value is an address with a password in it.
@@ -40,7 +41,7 @@ changes = "nothing"
 
 - **Anything outside the folder**, also through a link. The engine does not even look at a path outside, or follow a link to another machine, because on Windows that alone would call the machine.
 - **What decides over it:** `cognition.toml`, `agent-policy.toml`, `.git` and `.agent-cognition`.
-- **Files that often hold secrets**, such as `.env` and private keys. This goes by the name alone, so a secret in another file is seen.
+- **Files that often hold secrets**, such as `.env`, private keys and what Terraform knows, and copies of them such as `.env~`. This goes by the name alone, so a secret in another file is seen.
 - **What a link with such a name leads to**, if the link is at the top of the folder.
 - **Files that its model's vendor may not see**, if [`paths`](MODELS.md#say-who-may-receive-the-projects-data) names those that it may.
 

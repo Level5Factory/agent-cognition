@@ -224,7 +224,8 @@ def test_a_command_of_the_project(tmp_path: Path) -> None:
     assert (outcome.answer, outcome.text) == ("done", "exit code 0\n['--name=--x; {path}', 'a b'] ['one', 'two']")
     assert used(box, "go", name="x").text == "the arguments do not fit: $: 'path' is missing"
     outcome = used(box, "go", name="x", path="-rf")
-    assert (outcome.answer, "may not begin with a dash" in outcome.text) == ("refused", True)
+    assert (outcome.answer, "may not begin with '-'" in outcome.text) == ("refused", True)
+    assert used(box, "go", name="x", path="/S").answer == ("refused" if sys.platform == "win32" else "done")
     for odd in ("x\0", "\ud800"):
         assert used(box, "go", events.Writer(tmp_path / "log"), name=odd, path="x").answer == "failed"
 

@@ -270,6 +270,16 @@ OUT_OF_REACH = [
     ".env:old",
     ".ssh/config",
     "infra/prod.tfvars",
+    "infra/terraform.tfstate.backup",
+    "infra/prod.auto.tfvars.json",
+    ".env~",
+    "#.env#",
+    ".id_rsa.swp",
+    "id_rsa.bak.1",
+    "server.pem copy",
+    "credentials.json - Copy (2)",
+    "client_secret_1.json",
+    "my-service-account.json",
 ]
 
 
@@ -288,7 +298,19 @@ def test_what_is_out_of_reach(files: Workspace, path: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", [".env.example", "example.env", "src/keys.py", "secrets.py", ".gitignore", "monkey.txt", "ssh/a.tf"]
+    "path",
+    [
+        ".env.example",
+        "example.env",
+        "src/keys.py",
+        "secrets.py",
+        ".gitignore",
+        "monkey.txt",
+        "ssh/a.tf",
+        "a.tfvars.example",
+        "copy",
+        "a.py~",
+    ],
 )
 def test_what_only_looks_like_it(files: Workspace, path: str) -> None:
     files.write(path, "x")
@@ -455,7 +477,7 @@ def test_a_text_that_can_not_be_replaced(files: Workspace, old: str, why: str) -
 def test_what_can_not_be_done(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
     (files.folder / "data.bin").write_bytes(b"\xff\xfe")
     (files.folder / "zero.bin").write_bytes(b"a\0b")
-    for path in ("src", "no.txt", "data.bin", "zero.bin", "", "a\nb", "a\0b", "\ud800", "\udcff"):
+    for path in ("src", "no.txt", "data.bin", "zero.bin", "", "a\nb", "a\0b", "\ud800", "\udcff", "a" * 5000):
         with pytest.raises(Impossible):
             files.read(path)
     for path in ("src", ""):

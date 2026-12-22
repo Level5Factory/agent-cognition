@@ -6,6 +6,7 @@ An agent may only look at first.  Whoever starts it says whether it may do more,
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence, Set
@@ -30,6 +31,7 @@ HOLE = re.compile(r"\{(\w+)\}", re.ASCII)
 # What tells that a variable holds a secret: its name, or its value, such as the address of a database.
 SECRET = re.compile("KEY|TOKEN|SECRET|PASS|_PWD|_PAT$|CREDENTIAL|AUTH(?!ORS?(_|$))|COOKIE", re.IGNORECASE)
 PASSWORD = re.compile(r"://[^/@\s]*:[^/@\s]+@")
+OPTION = ("-", "/") if sys.platform == "win32" else ("-",)  # how the options of a command begin
 TEXT, NUMBER = {"type": "string"}, {"type": "integer"}
 Arguments = Mapping[str, Any]
 
@@ -149,7 +151,7 @@ def _search(files: Workspace, given: Arguments) -> str:
     pattern = given.get("files", "**")
     found, count, unread = files.search(given["text"], pattern)
     if not found:  # an agent that asked for too few files would take it for a proof
-        searched = sum(name not in unread for name in files.names(pattern))
+        searched = len(set(files.names(pattern)).difference(unread))
         found = [f"no line holds it, in {searched} file{'' if searched == 1 else 's'}"]
     more = [f"({count - len(found)} more lines hold it)"] if count > len(found) else []
     if unread:
@@ -259,8 +261,10 @@ def _command(run: Sequence[str], timeout: float, keep: Set[str]) -> Callable[[Wo
     def act(files: Workspace, given: Arguments) -> str:
         filled = [HOLE.sub(lambda hole: str(given[hole[1]]), part) for part in run[1:]]
         for part, whole in zip(run[1:], filled, strict=True):
-            if HOLE.match(part) and whole.startswith("-"):
-                raise Refused(f"{part!r} may not begin with a dash, because the command would take it for an option")
+            if HOLE.match(part) and whole.startswith(OPTION):
+                raise Refused(
+                    f"{part!r} may not begin with {whole[0]!r}, because the command could take it for an option"
+                )
         if any("\0" in one or not encodes(one) for one in given.values()):
             raise Impossible("an argument holds a sign that no command can take")
         program = process.find(run[0], files.folder)

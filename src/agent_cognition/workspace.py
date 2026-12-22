@@ -19,15 +19,23 @@ LARGEST = 1_000_000  # bytes of a file that an agent can read or search
 SHOWN = 20_000  # characters of a file that are shown at once
 FOUND = 100  # lines that a search shows
 WIDEST = 300  # characters of each of them
+LONGEST = 4096  # characters of a path
 LINKS = 40  # that are followed one after the other
 JUNCTION = 0xA0000003  # how Windows marks a folder that leads to another one
 OWN = {".git", ".agent-cognition", settings.FILE, policy.FILE}  # say what an agent may do, or what it did
 SECRET = re.compile(
-    r"\.env(\.(?!example$|sample$|template$).*)?|\.envrc|(?!(example|sample|template)\.).+\.env"
-    r"|.*\.(pem|key|p12|pfx|keystore|jks|ppk|kdbx)|id_(rsa|dsa|ecdsa|ed25519)|secrets?\.(json|toml|ya?ml)"
-    r"|\.(ssh|aws|gnupg|kube)|.*\.(tfstate|tfvars)"  # folders with keys, and what Terraform knows
-    r"|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.htpasswd|\.git-credentials|credentials(\.json)?",
+    r"\.env(\.(?!example$|sample$|template$|dist$).*)?|\.envrc|(?!(example|sample|template)\.).+\.env"
+    r"|.*\.(pem|key|p8|p12|pfx|keystore|jks|ppk|kdbx?|ovpn)|\.?id_(rsa|dsa|ecdsa|ed25519)(_sk)?"
+    r"|(secrets?|credentials)\.(json|toml|ya?ml|ini|properties|txt|xml|conf|cfg)|credentials|kubeconfig"
+    r"|.*(client_secret|service[-_]account).*\.json"
+    r"|.*\.(tfstate|tfvars)(\.(?!example$|sample$|template$|dist$).*)?"  # what Terraform knows, and its own copies
+    r"|\.(ssh|aws|azure|gnupg|kube)"  # folders with keys
+    r"|[._]netrc|\.(npmrc|pypirc|pgpass|htpasswd|git-credentials|dockercfg|vault-token|s3cfg|boto|my\.cnf)",
     re.IGNORECASE,
+)
+# What editors and people add to the name of a file for a copy beside it.
+COPY = re.compile(
+    r"^\.?#|(#|~|\.(bak|backup|old|orig|save|tmp|sw[a-p]|\d+)|[ ._-]+copy|[ ._-]*\(\d+\))$", re.IGNORECASE
 )
 SKIPPED = {"node_modules", "__pycache__", "venv"}  # folders that hold what others wrote
 RULES = "belongs to the rules or the history of this project, which an agent can't touch"
@@ -132,8 +140,8 @@ class Workspace:
 
     def _place(self, path: str) -> tuple[Path, str]:
         """Where a path leads, and its name in the folder.  Its links are followed."""
-        if not path or any(sign in path for sign in "\0\n\r") or not encodes(path):
-            raise Impossible("the path is empty, or holds a sign that no path has")
+        if not path or len(path) > LONGEST or any(sign in path for sign in "\0\n\r") or not encodes(path):
+            raise Impossible("the path is empty, too long, or holds a sign that no path has")
         given = self._given(path)
         inside = given.relative_to(self.folder).as_posix() if given.is_relative_to(self.folder) else given.name
         if why := self._kept(inside):
@@ -277,7 +285,15 @@ def _reserved(name: str) -> str:
     parts = {*whole, *_plain(name)}
     if not OWN.isdisjoint(parts):
         return RULES
-    return "may hold a secret" if any(SECRET.fullmatch(part) for part in parts) else ""
+    return "may hold a secret" if any(map(_secret, parts)) else ""
+
+
+def _secret(part: str) -> bool:
+    while not SECRET.fullmatch(part):
+        part, before = COPY.sub("", part), part
+        if part == before:
+            return False
+    return True
 
 
 def encodes(text: str) -> bool:
