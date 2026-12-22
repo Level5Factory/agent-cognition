@@ -139,6 +139,7 @@ def _counted(found: measure.Measured) -> str:
     lines = ["  ".join(text.rjust(len(head)) for text, head in zip(row, heads, strict=True)) for row in [heads, *rows]]
     for one in found.differences:
         averages = f"{cell(one.labelled)} with {found.label}, {cell(one.others)} without"
-        chance = "" if one.chance is None else f" (by chance in {one.chance:.0%} of cases)"
+        often = "" if one.chance is None else "less than 1%" if one.chance < 0.01 else f"{one.chance:.0%}"
+        chance = often and f" (by chance in {often} of cases)"
         lines.append(f"{one.measure.replace('_', ' ')}: {averages}: {one.says}{chance}")
     return "\n".join(lines)

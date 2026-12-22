@@ -22,12 +22,16 @@ from agent_cognition.history import Commit, History, is_fix, taken_back
 
 DAY = 86400
 PAGE = 100
+MOST = 250  # commits of a pull request that GitHub lists at most
 AT_ONCE = 8  # questions to GitHub, or to Git, at a time
 SHUFFLES = 10_000
 CHANCE = 0.05  # a difference counts as real if chance makes one of its size less often than this
 FEWEST = 5  # known tasks in each group, below which nothing is said
-MACHINE = re.compile(
-    r"(?<![a-z])(generated|written|posted|reviewed) (by|with)\b.*\b(claude|codex|copilot|gemini|cursor|ai|bot)\b", re.I
+QUOTED = re.compile(r"^ {0,3}(```+|~~~+).*?^ {0,3}\1|^ {0,3}>.*?$|https?://[^\s)]+", re.MULTILINE | re.DOTALL)
+SIGNED = re.compile(  # a line without its signs, such as "Generated with Claude Code"
+    r"(this (comment|reply|review|message) (was|is) )?(automatically )?(generated|written|posted|reviewed|created) "
+    r"(by|with|using) ((an|a|the|our|github|google|openai) )*(claude|codex|copilot|gemini|cursor|ai|bot)"
+    r"( (code|cli|agent|assistant|bot|app|review|opus|sonnet|haiku|fable|pro|flash|\d+))*( on behalf of .*)?"
 )
 MEASURES = ("review_rounds", "repeated_failures", "comments_by_people", "reverts", "later_fixes")
 Ask = Callable[[str], Any]
@@ -104,15 +108,17 @@ def measure(
     ask = ask or github
     branch = ask(f"repos/{repository}")["default_branch"]
     history = History(folder, branch)
+    if not history.holds(ask(f"repos/{repository}/commits/{quote(branch)}")["sha"]):
+        raise MeasureError(f"{history.branch} is behind GitHub in this clone; `git fetch` brings the rest")
     pulls = _merged(ask, repository, branch, count)
     if not pulls:
         raise MeasureError(f"{repository} has no merged pull request on {branch}")
     if missing := [pull["number"] for pull in pulls if not history.holds(pull["merge_commit_sha"])]:
-        raise MeasureError(f"{history.branch} lacks pull request {missing[0]} in this clone; `git fetch` brings it")
+        raise MeasureError(f"{history.branch} lacks the merge of pull request {missing[0]}; `git fetch` may bring it")
     with ThreadPoolExecutor(AT_ONCE) as pool:
         asked = list(pool.map(lambda pull: _asked(ask, repository, pull, review), pulls))
         issues = _all(ask, f"repos/{repository}/issues?state=all&labels={quote(bug_label)}")
-        bugs = {issue["number"] for issue in issues}
+        bugs = {issue["number"] for issue in issues if "pull_request" not in issue}  # GitHub lists both
     starts = [history.start(pull["merge_commit_sha"], known.subjects) for pull, known in zip(pulls, asked, strict=True)]
     held = [history.between(start, pull["merge_commit_sha"]) for start, pull in zip(starts, pulls, strict=True)]
     after = [history.after(pull["merge_commit_sha"]) for pull in pulls]
@@ -221,14 +227,17 @@ def _asked(ask: Ask, repository: str, pull: Any, review: re.Pattern[str] | None)
     sent = [one for one in _all(ask, f"{here}/reviews") if one.get("submitted_at")]  # a draft of one's own has no time
     reviews = [{**one, "created_at": one["submitted_at"]} for one in sent]
     talk = _all(ask, f"repos/{repository}/issues/{pull['number']}/comments")
+    line = _all(ask, f"repos/{repository}/issues/{pull['number']}/timeline")
     end = _seconds(pull["merged_at"])
+    # GitHub no longer names the commits that were there before a forced push, nor which of their checks failed
+    replaced = any(one["event"] == "head_ref_force_pushed" and _seconds(one["created_at"]) <= end for one in line)
     inline, reviews, talk = (
         [one for one in some if _seconds(one["created_at"]) <= end] for some in (inline, reviews, talk)
     )
     return _Known(
         subjects=tuple(one["commit"]["message"].partition("\n")[0] for one in commits if len(one["parents"]) < 2),
         rounds=_rounds(reviews, inline, talk, review) or None,  # without a review, how it was judged is not known
-        failures=_repeated(ask, repository, commits),
+        failures=None if replaced or len(commits) >= MOST else _repeated(ask, repository, commits),
         comments=sum(1 for one in [*talk, *inline, *reviews] if _by_a_person(one)),
     )
 
@@ -268,9 +277,11 @@ def _repeated(ask: Ask, repository: str, commits: Sequence[Any]) -> int | None:
 
 
 def _by_a_person(comment: Any) -> bool:
-    """Whether a comment with words neither comes from a bot nor says that an AI wrote it."""
+    """Whether a comment with words neither comes from a bot nor carries the signature of an AI in a line of its own."""
     words = comment["body"] or ""
-    return bool(words) and (comment["user"] or {}).get("type") == "User" and not MACHINE.search(words)
+    lines = (" ".join(re.findall(r"[^\W_]+", line.lower())) for line in QUOTED.sub("", words).splitlines())
+    signed = any(SIGNED.fullmatch(line) for line in lines)
+    return bool(words) and (comment["user"] or {}).get("type") == "User" and not signed
 
 
 def _difference(name: str, tasks: Sequence[Task]) -> Difference:

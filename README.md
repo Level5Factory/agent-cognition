@@ -60,15 +60,15 @@ Good to know:
 Before you keep a new tool, rule or model, measure it. This counts, for the last merged pull requests of a project, what tends to fall when work gets better. It needs a clone with its full history, and GitHub's command [`gh`](https://cli.github.com), signed in.
 
 ```sh
-agent-cognition measure OWNER/NAME                      # the last 20
-agent-cognition measure OWNER/NAME --compare with-check  # those with this label against the others
+agent-cognition measure OWNER/NAME                                 # the last 20
+agent-cognition measure OWNER/NAME --last 40 --compare with-check  # those with this label against the others
 ```
 
 | Count | What it means |
 | --- | --- |
 | Review rounds | How many states of the change were reviewed before the merge. If your reviews are comments, `--review-comment` takes a regular expression that finds them. Its first group, if there is one, is the reviewed commit; without one, each such comment is a round |
-| Repeated failures | How often a check failed again, on a later commit of the same pull request |
-| Comments by people | Comments before the merge that no bot wrote, and that do not say an AI wrote them |
+| Repeated failures | How often a check failed again, on a later commit of the same pull request. After a forced push it is unknown, because GitHub no longer names the commits from before |
+| Comments by people | Comments before the merge that no bot wrote, and that no AI signed in a line of its own, such as "Generated with Claude Code" |
 | Reverts | Changes within 14 days that take this one back |
 | Later fixes | Changes within 14 days that are called a fix, or close an issue with the label `bug`, and replace lines that this one brought in |
 

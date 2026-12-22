@@ -143,12 +143,24 @@ def _replaced(diff: str) -> Iterator[tuple[str, int, int]]:
             yield from hunk()
             place, old, new = (int(match[1]), int(match[2] or 1)), [], []
         elif place == (0, 0):  # still in the head of the file's part
-            path = line[6:].rstrip("\t") if line.startswith("--- a/") else path
+            path = _name(line[4:]) if line.startswith(("--- a/", '--- "a/')) else path
         elif line.startswith("-"):
             old.append(line[1:])
         elif line.startswith("+"):
             new.append(line[1:])
     yield from hunk()
+
+
+def _name(text: str) -> str:
+    """The path in the head of a diff.  Git puts one with special signs in quotes, and writes those as in C."""
+    if not text.startswith('"'):
+        return text[2:].rstrip("\t")
+    signs = {"a": "\a", "b": "\b", "t": "\t", "n": "\n", "v": "\v", "f": "\f", "r": "\r"}
+
+    def plain(match: re.Match[str]) -> str:
+        return chr(int(match[1], 8)) if len(match[1]) == 3 else signs.get(match[1], match[1])
+
+    return re.sub(r"\\([0-7]{3}|.)", plain, text.rstrip("\t")[3:-1])
 
 
 def _without_versions(lines: list[str]) -> list[str]:
