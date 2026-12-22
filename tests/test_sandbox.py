@@ -460,6 +460,15 @@ def test_a_folder_that_a_script_closed(folder: Path) -> None:
 
 
 @posix
+@pytest.mark.skipif(sys.platform != "win32" and os.geteuid() == 0, reason="no folder is closed to this account")
+def test_a_folder_that_nobody_can_list(folder: Path) -> None:
+    (folder / "data").chmod(0o300)  # a new file there would be in no copy
+    outcome = ran(toolbox(folder), "edit", "import os; os.mkdir('data'); open('data/new', 'w')")
+    assert outcome.text.startswith("nothing was changed: ") and not (folder / "data/new").exists()
+    (folder / "data").chmod(0o700)
+
+
+@posix
 def test_a_container_that_runs_too_long_is_removed(folder: Path) -> None:
     ran(toolbox(folder, timeout=1), "look", "import time; time.sleep(60)")
     first, second = map(json.loads, (folder.parent / "calls").read_text().splitlines())

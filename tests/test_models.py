@@ -250,6 +250,36 @@ def test_a_count_that_can_not_be_one_is_unknown(server: Server) -> None:
     assert (reply.text, reply.input_tokens, reply.cached_tokens, reply.output_tokens) == ("Hi", None, None, None)
 
 
+PRICE = {"input": 2.0, "cached": 0.2, "written": 2.5, "output": 10.0}
+
+
+def test_what_a_call_costs(server: Server) -> None:
+    def cost(answer: Answer, **more: Any) -> float | None:
+        server.answers = [answer]
+        return said(model(server, **more))[0].cost
+
+    million = 1_000_000
+    assert cost(chat()) is None  # nobody told what it costs
+    assert cost(chat(), key="", vendor="") == 0  # on this machine
+    assert cost(chat(), price=PRICE) == pytest.approx((3 * 2 + 5 * 0.2 + 4 * 2.5 + 7 * 10) / million)
+    assert cost(chat(), price={"input": 2, "output": 10}) == pytest.approx((12 * 2 + 7 * 10) / million)
+    assert cost(error(400, "No"), price=PRICE) == cost(error(400, "No")) == 0
+    sent = sum(len(message["content"].encode()) + 10 for message in HELLO)
+    uncounted = {"message": {"content": "Hi"}, "finish_reason": "stop"}
+    most = pytest.approx((sent * 2.5 + 99 * 10) / million)
+    assert cost(ok({"choices": [uncounted]}), price=PRICE, tokens=99) == most
+    server.before = lambda handler: handler.connection.shutdown(socket.SHUT_RDWR)
+    assert cost(chat(), price=PRICE, tokens=99) == most  # the connection broke, but it may be paid for
+    assert cost(error(504, "Too late"), price=PRICE, tokens=99) == most
+    assert cost(chat()) is None
+
+
+def test_what_was_not_sent_costs_nothing(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert models.say(model(server, price=PRICE), {}, HELLO).cost == 0
+    monkeypatch.delenv("SOME_KEY")
+    assert said(model(server, price=PRICE))[0].cost == 0
+
+
 def test_a_scripted_model_keeps_what_it_was_asked_then() -> None:
     model, messages = Scripted("Hi"), [dict(message) for message in HELLO]
     model(messages)
@@ -490,6 +520,7 @@ key = "EXAMPLE_KEY"
 tier = "frontier"
 tokens = 500
 timeout = 30
+price = {{ input = 4, output = 20.5 }}
 extra = {{ reasoning_effort = "high" }}
 """
     assert loaded(tmp_path, text) == {
@@ -503,6 +534,7 @@ extra = {{ reasoning_effort = "high" }}
             tier="frontier",
             tokens=500,
             timeout=30,
+            price={"input": 4, "output": 20.5},
             extra={"reasoning_effort": "high"},
         ),
     }
@@ -522,6 +554,8 @@ extra = {{ reasoning_effort = "high" }}
         (f"{LOCAL}vendor = ''", 'vendor: "" is shorter than 1'),
         (f"{LOCAL}key = 'sk-secret-123'", "'key' must be the name of an environment variable, and never the key"),
         (f"{LOCAL}key = ['sk-secret-123']", "'key' must be the name of an environment variable"),
+        (f"{LOCAL}price = {{ input = 4 }}", "price: 'output' is missing"),
+        (f"{LOCAL}price = {{ input = -4, output = 1 }}", "price.input: -4 is less than 0"),
         (f"{LOCAL}extra = {{ day = 2026-12-22 }}", "date is not JSON serializable"),
         (f"{LOCAL}cache = 'key'\nextra = {{ key = 'x' }}", "'extra' can't hold 'key'"),
         (f"{LOCAL}extra = {{ stream = true }}", "'extra' can't hold 'stream'"),

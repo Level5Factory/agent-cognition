@@ -57,12 +57,13 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 13 | `agent_cognition.snapshots` | Copies of the files from before a change, and bringing them back |
 | 14 | `agent_cognition.actions` | The tools of an agent, each labelled by what it can change |
 | 15 | `agent_cognition.sandbox` | Running an agent's script in a container without a network |
-| 16 | `agent_cognition.checks` | The checks that the settings name, and running them |
-| 17 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 18 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 19 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 20 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 21 | `agent_cognition.cli` | The command line |
+| 16 | `agent_cognition.governor` | The limits of a run, and stopping an agent that goes round in circles |
+| 17 | `agent_cognition.checks` | The checks that the settings name, and running them |
+| 18 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 19 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 20 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 21 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 22 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 
@@ -97,7 +98,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Five call points: before and after a model call, before and after an action, and before "done" | An agent loop that already exists |
 | MCP server, an optional extra | Any agent that speaks MCP |
 
-A project names its checks, limits, models and permissions in `cognition.toml`. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data. Without that list, no hosted model is called. [MODELS.md](MODELS.md) describes both, and [ACTIONS.md](ACTIONS.md) says how to give an agent tools.
+A project names its checks, limits, models and permissions in `cognition.toml`. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data. Without that list, no hosted model is called. [MODELS.md](MODELS.md) describes both, [LIMITS.md](LIMITS.md) the limits of a run, and [ACTIONS.md](ACTIONS.md) says how to give an agent tools.
 
 ## The border with other projects
 

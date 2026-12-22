@@ -9,7 +9,7 @@ import json
 import os
 import re
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -61,6 +61,12 @@ SHAPE = {
         "timeout": {"type": "number", "exclusiveMinimum": 0},
         "extra": {"type": "object"},
         "cache": {"type": ["boolean", "string"]},
+        "price": {
+            "type": "object",
+            "required": ["input", "output"],
+            "additionalProperties": False,
+            "properties": {name: {"type": "number", "minimum": 0} for name in ("input", "cached", "written", "output")},
+        },
     },
 }
 
@@ -79,6 +85,7 @@ class Model:
     timeout: float = 600.0  # seconds
     extra: Mapping[str, Any] = field(default_factory=dict)  # sent as it is, for what only this model knows
     cache: bool | str = True  # whether its server keeps what it has read; a text names the field that takes the run
+    price: Mapping[str, float] | None = None  # of a million tokens, by "input", "cached", "written" and "output"
 
     def __post_init__(self) -> None:
         parts = URL.fullmatch(self.url)
@@ -111,6 +118,20 @@ class Model:
     def chat(self) -> bool:
         """Whether it speaks chat completions, and not Messages."""
         return urlsplit(self.url).path.endswith("/chat/completions")
+
+    def cost(self, reply: "Reply", messages: Sequence[Message]) -> float | None:
+        """What a call cost.  If its server did not count the tokens, this is the most that it can have cost."""
+        if self.price is None:
+            return None if self.vendor else 0.0  # only a model on this machine has no vendor
+        price = {name: self.price.get(name, self.price["input"]) for name in ("input", "cached", "written")}
+        read, cached, written = reply.input_tokens, reply.cached_tokens or 0, reply.written_tokens or 0
+        if read is None:
+            total = most_tokens(messages) * max(price.values())
+        else:
+            rest = max(0, read - cached - written)
+            total = rest * price["input"] + cached * price["cached"] + written * price["written"]
+        wrote = self.tokens if reply.output_tokens is None else reply.output_tokens
+        return (total + wrote * self.price["output"]) / 1_000_000
 
     @property
     def _most(self) -> str:
@@ -152,13 +173,27 @@ class Reply:
     output_tokens: int | None = None  # all that it wrote, with its hidden thinking
     tries: int = 0  # how often the request was sent
     seconds: float = 0.0
+    cost: float | None = None  # in the currency of the model's price, if the settings give one
 
     def record(self, model: Model, messages: Sequence[Message]) -> dict[str, Any]:
         """The call as schemas/model-call.json describes it."""
         asked = {"v": 1, "name": model.name, "vendor": model.vendor or None, "model": model.model}
         counts = {name: getattr(self, name) for name in COUNTS}
         said = {"sent": list(messages), "said": self.text, "problem": self.problem, "reason": self.reason}
-        return {**asked, "served": self.served, **said, **counts, "tries": self.tries, "seconds": self.seconds}
+        return {
+            **asked,
+            "served": self.served,
+            **said,
+            **counts,
+            "tries": self.tries,
+            "seconds": self.seconds,
+            "cost": self.cost,
+        }
+
+
+def most_tokens(messages: Iterable[Mapping[str, str]]) -> int:
+    """More tokens than a model can read here: none is shorter than a byte, and a message has a few of its own."""
+    return sum(len(message["content"].encode("utf-8", "replace")) + 10 for message in messages)
 
 
 class CallError(RuntimeError):
@@ -227,7 +262,8 @@ def say(
         raise ValueError("a conversation must end with what the user says")
     begun = time.monotonic()
     reply = _allowed(model, vendors) or _asked(model, messages, wait, run)
-    reply = replace(reply, seconds=round(time.monotonic() - begun, 3))
+    cost = model.cost(reply, messages) if reply.cost is None else reply.cost
+    reply = replace(reply, seconds=round(time.monotonic() - begun, 3), cost=cost)
     if log:
         log.add(KIND, reply.record(model, messages))
     return reply
@@ -237,7 +273,7 @@ def _allowed(model: Model, vendors: policy.Vendors) -> Reply | None:
     if not model.vendor or model.vendor in vendors:
         return None
     why = f"{policy.FILE} does not list {model.vendor!r} with the day on which a person checked its terms"
-    return Reply(problem="not allowed", reason=f"{why}, so nothing was sent")
+    return Reply(problem="not allowed", reason=f"{why}, so nothing was sent", cost=0.0)
 
 
 class _Stay(HTTPRedirectHandler):
@@ -250,23 +286,26 @@ class _Stay(HTTPRedirectHandler):
 def _asked(model: Model, messages: Sequence[Message], wait: Callable[[float], None], run: str) -> Reply:
     key = os.environ.get(model.key, "").strip() if model.key else ""
     if model.key and not (key and key.isascii() and key.isprintable()):
-        return Reply(problem="failed", reason="the environment variable that 'key' names holds no key")
+        return Reply(problem="failed", reason="the environment variable that 'key' names holds no key", cost=0.0)
     request = model.request(messages, key, run)
     opener = build_opener(_Stay, *([ProxyHandler({})] if model.local else []))
     tries = 0
     while True:
         tries += 1
+        cost: float | None = 0.0  # a server takes no money for an error
         try:
             with opener.open(request, timeout=model.timeout) as response:
                 return replace(_reply(model, _body(response, model.timeout)), tries=tries)
         except HTTPError as error:
             reason, pause = f"the server answered {error.code}{_told(error, key)}", _pause(error, tries)
+            cost = None if error.code in PAID else 0.0
         except URLError as error:  # it did not get all of the request
             reason, pause = f"no connection to {request.host}: {error.reason}", 2.0 ** (tries - 1)
         except (OSError, HTTPException) as error:  # it may be paid for already, so it is not sent again
             reason, pause = f"the connection broke before the answer was there: {error or type(error).__name__}", None
+            cost = None
         if pause is None or tries == TRIES:
-            return Reply(problem="failed", reason=reason, tries=tries)
+            return Reply(problem="failed", reason=reason, tries=tries, cost=cost)
         wait(pause)
 
 

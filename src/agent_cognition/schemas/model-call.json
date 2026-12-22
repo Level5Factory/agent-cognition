@@ -39,6 +39,11 @@
     "written_tokens": { "description": "Those of them that were put into a cache.", "type": ["integer", "null"], "minimum": 0 },
     "output_tokens": { "description": "All that the model wrote, with its hidden thinking.", "type": ["integer", "null"], "minimum": 0 },
     "tries": { "description": "How often the request was sent. 0 if it never was.", "type": "integer", "minimum": 0 },
-    "seconds": { "type": "number", "minimum": 0 }
+    "seconds": { "type": "number", "minimum": 0 },
+    "cost": {
+      "description": "In the currency of the model's price in the settings, and at most if a count of tokens is null. Null if no price is known.",
+      "type": ["number", "null"],
+      "minimum": 0
+    }
   }
 }

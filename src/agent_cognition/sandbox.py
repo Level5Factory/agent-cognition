@@ -303,9 +303,15 @@ def _changes(files: Workspace, copy: Path, had: Mapping[str, bytes]) -> tuple[di
 
 
 def _see_letters(folder: Path, names: Iterable[str]) -> None:
-    """Refuse a new file in a folder that is there under other letters, as a Mac allows: no copy might hold it."""
+    """Refuse a new file in a folder that is there under other letters, as a Mac allows: no copy might hold it.
+
+    Nor could one hold a file in a folder that nobody can list.
+    """
     for up in {up for name in names for up in PurePosixPath(name).parents[:-1]}:
-        if os.path.lexists(folder / up) and up.name not in os.listdir(folder / up.parent):
+        if not (folder / up).is_dir():
+            continue
+        os.listdir(folder / up)
+        if up.name not in os.listdir(folder / up.parent):
             raise Refused(f"{up} is a folder that is there already, but its name has other letters")
 
 

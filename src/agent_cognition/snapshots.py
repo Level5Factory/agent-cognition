@@ -401,6 +401,11 @@ class Snapshots:
         return os.fsdecode(done.stdout)
 
 
+def content(copy: str) -> str:
+    """The part of a copy's name that is the same for the same files."""
+    return copy.partition("-")[0]
+
+
 def _fail(error: OSError) -> None:
     raise SnapshotError(f"the folder {Path(error.filename).name} can't be opened, so what is in it can't be kept")
 

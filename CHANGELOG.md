@@ -2,6 +2,15 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.8
+
+- `governor.Governor` keeps a run within limits on steps, tokens, cost, time and failures in a row, which `cognition.toml` sets under `[limits]`. It counts from the log, so a run that goes on after a crash keeps its limits.
+- An action that was done three times while no file changed is refused, and the agent is told why.
+- With a `price` in a model's settings, the log tells what each call cost.
+- On Linux and macOS, only you can open a new log. One that is there already keeps its rights.
+- A `Writer` shows each event to those who `watch`, and `Toolbox` takes `guards`, which can refuse an action.
+- A script can't make a file in a folder that nobody can list, because an undo could not take it away.
+
 ## 0.1.7
 
 - `sandbox.load` lets an agent write scripts of the kinds that `cognition.toml` names under `[scripts.NAME]`. They run in a container of Docker or Podman, without a network and on a copy of the project's files.
