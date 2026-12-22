@@ -1,6 +1,12 @@
-# Agent cognition
+# agent-cognition
 
-The home of Level5Factory's work on cognition for AI agents. There is nothing here yet.
+A light engine that helps AI agents do better work, with any vendor's model. It is built in small parts, and a project uses only those that help it.
+
+**What works today:** nothing yet. The first release brings a command that checks an agent's work without a model.
+
+- The design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- The work ahead: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Rules for contributors, human or not: [AGENTS.md](AGENTS.md)
 
 ## Licence
 

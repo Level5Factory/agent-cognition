@@ -1,0 +1,58 @@
+# Roadmap
+
+Each package is one issue, opened when its milestone starts. Each milestone is a new minor version. The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+| Milestone | What a project can do afterwards |
+| --- | --- |
+| 0 Checks that work alone | Prove its work with one command, without a model, and measure whether anything helps |
+| 1 The plain loop | Hand a task to a small loop with any model, within limits and in a sandbox |
+| 2 Repair | Find why a step failed, retry with that knowledge, and use a deeper model only when needed |
+| 3 Perceive and focus | Work on long tasks within a small context, and settle doubts before acting |
+| 4 Plan and search | Do work with many steps, rehearse what cannot be undone, and back out of dead ends |
+| 5 Connect and release | Share work between agents, with memory and rule checks, installed from PyPI |
+
+Milestones 2 and 3 do not depend on each other.
+
+## Packages
+
+S is one pull request, M is two to four, and L is five or more.
+
+| Package | Work | Milestone | Size | Needs |
+| --- | --- | --- | --- | --- |
+| C1 | Architecture and roadmap | 0 | S | |
+| C2 | Package skeleton, tested on Linux and Windows | 0 | S | C1 |
+| C3 | Shared records as JSON Schema, event log and replay | 0 | M | C2 |
+| C4 | The `check` command | 0 | M | C3 |
+| C5 | The `measure` command | 0 | M | C3 |
+| C6 | Benchmark runner and 40 development tasks | 0 | L | C4 |
+| C7 | Text contracts: the parser, its repair log, and asking again | 1 | M | C3 |
+| C8 | Model calls: two adapters, a scripted model for tests, three tiers and a probe | 1 | M | C7 |
+| C9 | Actions labelled by what they can change, read-only by default | 1 | M | C3 |
+| C10 | Sandbox with snapshots, and scripts for exact work | 1 | M | C9 |
+| C11 | Governor: limits, loop detection, approval, and permissions by role | 1 | M | C3 |
+| C12 | The five call points, the plain loop on them, and the baseline | 1 | M | C6 to C11 |
+| C13 | Command line for whole runs, and the MCP server | 1 | M | C12 |
+| C14 | Hook adapters for existing coding agents | 1 | M | C4, C12 |
+| C15 | Checks inside the loop, and changed tests flagged | 2 | M | C4, C12 |
+| C16 | Diagnosis and targeted retries | 2 | M | C15 |
+| C17 | Model routing: cheap first, deeper when a check fails | 2 | S | C8, C16 |
+| C18 | Readers, state and the list of possible actions | 3 | M | C12 |
+| C19 | Ranking, in the loop and as the `rank` command | 3 | S | C3 |
+| C20 | Token budget, and rules loaded for each step | 3 | M | C18, C19 |
+| C21 | Separate contexts for long tool loops | 3 | M | C20 |
+| C22 | Open questions, and reading before acting | 3 | M | C18 |
+| C23 | Task graph with a check on every step | 4 | M | C15, C20 |
+| C24 | Rehearsal before permanent actions | 4 | M | C9, C23 |
+| C25 | Search over candidate actions, with undo | 4 | L | C10, C23 |
+| C26 | Agent cards and handoff briefs | 5 | M | C23 |
+| C27 | Review by a model from another lab | 5 | S | C8, C15 |
+| C28 | agent-memory connected | 5 | M | C20 |
+| C29 | agent-verifier connected | 5 | S | C15 |
+| C30 | Outside benchmark, and results with each module switched off | 5 | M | C17, C21, C22, C24 to C29 |
+| C31 | PyPI release and guides | 5 | M | C30 |
+
+A package may start as soon as what it needs exists, even ahead of its milestone.
+
+## How a module earns its place
+
+At the end of milestones 2 to 5, each new module is compared with the plain loop on the same tasks, for success and for cost, on models from two labs. A module that helps only some models is on for those alone. One that helps none is removed, or stays switched off.

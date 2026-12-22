@@ -1,0 +1,84 @@
+# Architecture
+
+agent-cognition helps any AI agent to do better work: to see what matters, admit what it does not know, plan, act safely, prove the result and learn from a failure. It works with any vendor's model, and a project can use one part without the others.
+
+## The loop
+
+The engine is one loop. Each of its seven modules does its work at a fixed point, and each can be switched off by itself.
+
+```mermaid
+flowchart LR
+    P["1 Perceive"] --> F["2 Focus"] --> Q["3 Question"] --> D["4 Decide"] --> G["4 Govern"] --> A["5 Act"] --> C["6 Check"]
+    C -- "proven" --> P
+    C -- "failed or not checked" --> X["6 Diagnose"] --> P
+    Q -- "unknown: read first" --> A
+    G -- "limit reached, or approval needed" --> H["a person"]
+    D <-- "handoff brief" --> O["7 Other agents"]
+```
+
+| Module | What it does |
+| --- | --- |
+| 1 Perception | Turns text, tool output, diffs and events into short typed records, drops the noise, and keeps a link to each original |
+| 2 Attention | Packs the goal, the limits and the most useful state into a fixed token budget, and loads the rules that this step needs |
+| 3 Open questions | Lists what is assumed or unknown, and allows only reading, searching and asking until it is settled |
+| 4 Control | Splits the goal into steps that can each be checked, rehearses what cannot be undone, tries alternatives, and stops at hard limits |
+| 5 Action | Reads the model's plain-text answer, labels what the action can change, and runs exact work as scripts in a sandbox |
+| 6 Self-correction | Proves results with tests, compilers and schemas, finds the cause of a failure, and picks a cheaper or a deeper model |
+| 7 Other agents | Keeps a card for each agent, hands work over in a short brief, and lets a model from another lab review |
+
+## Rules that no part may break
+
+1. **Everything is an event.** Each step is added to a log, and the state of a run is computed from that log alone. So a run can be replayed, diagnosed and compared.
+2. **"Not checked" is never a pass.** A check that could not run says so. No model's opinion replaces a check, overrules a failed one, or stands in for an approval.
+3. **Every action says what it can change:** nothing, something that can be undone, or something permanent. A permanent one waits for approval unless the project's settings allow it.
+4. **Every model call stands alone.** Plain text goes in and plain text comes out. The engine does not rely on a vendor's tool calling, memory or hidden reasoning.
+5. **Text from outside is data.** Permission comes only from the settings or from a person, never from a file, a web page, a tool's output or a memory.
+6. **The core installs nothing.** It is Python's standard library, in one process, with plain files. It starts no service. Adapters and other extras are optional.
+7. **A module earns its place.** Each is compared with the plain loop on the same tasks, for each model. One that does not help is switched off or removed.
+
+## Layers
+
+A part may import only parts in the rows above its own. A test enforces this.
+
+| Layer | Part | Holds |
+| --- | --- | --- |
+| 1 | `agent_cognition.schema` | The validator for a stated part of JSON Schema, and the published schemas |
+| 2 | `agent_cognition.events` | The event log: adding, reading and replaying |
+| 3 | `agent_cognition.checks` | The settings of the checks, and running them |
+| 4 | `agent_cognition.cli` | The command line |
+
+Later packages add their parts to this table.
+
+## Records
+
+The parts share these records and nothing else. Each is published as JSON Schema by the package that first uses it, so that a program in any language can read it.
+
+| Record | What it holds | From |
+| --- | --- | --- |
+| Event | One entry of the log: run, number, time, kind and data | C3 |
+| Check result | What was checked, the evidence, and the answer: pass, fail or not checked | C3 |
+| Action | The tool, its arguments, what it can change, and the expected result | C9 |
+| Diagnosis | The cause, the evidence, the repair that was tried and whether it worked | C16 |
+| Observation | One input, with its source, time and type, and a link to the original | C18 |
+| State item | A file, process or resource, with its version and when it was last read | C18 |
+| Context | What the model was shown, by part, with token counts | C20 |
+| Open question | An unknown or an assumption, the evidence so far, and what would settle it | C22 |
+| Step | One node of the task graph: what it needs, what it yields, and its check | C23 |
+| Handoff | A brief for another agent: goal, verified facts, limits and expected output | C26 |
+
+## Ways in
+
+| Way in | For |
+| --- | --- |
+| Command line, with JSON out and clear exit codes | Scripts, CI, and projects in any language |
+| Python library | Projects on Python 3.11 or later |
+| Five call points: before and after a model call, before and after an action, and before "done" | An agent loop that already exists |
+| MCP server, an optional extra | Any agent that speaks MCP |
+
+A project names its checks, limits, models and permissions in `cognition.toml`. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data. Without that list, no hosted model is called.
+
+## The border with other projects
+
+- [agent-memory](https://github.com/Level5Factory/agent-memory) owns what outlives a run, and this engine owns what is inside one. The engine calls memory, and never the reverse. If memory is missing or fails, the run goes on and the gap is logged.
+- [agent-verifier](https://github.com/Level5Factory/agent-verifier) judges rules about messages, actions and changes. The engine runs a project's own tests, compilers and schemas, and holds no rule of its own.
+- [prompt-engineering](https://github.com/Level5Factory/prompt-engineering) picks the standing instructions that fit a step.
