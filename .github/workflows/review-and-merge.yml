@@ -1,0 +1,58 @@
+# Claude reviews each pull request, and it merges once the review and all checks pass.
+name: review and merge
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review-and-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # a pull request from a fork gets no secrets, so a person reviews it
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    outputs:
+      verdict: ${{ steps.review.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: review
+        uses: Level5Factory/common-agent-infrastructure-operations/actions/review@4ef3e51df36372b881d117ee0610b68910119644
+        with:
+          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  merge:
+    needs: review
+    if: needs.review.outputs.verdict == 'approve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write # so that the merge closes the issues that it names
+      pull-requests: write
+      checks: read
+      statuses: read
+    steps:
+      - uses: Level5Factory/common-agent-infrastructure-operations/actions/merge@4ef3e51df36372b881d117ee0610b68910119644
+        with:
+          checks: |
+            build: build
+            types: types
+            tests: tests
+            lint: lint
+            secrets: secrets
+            security: security
