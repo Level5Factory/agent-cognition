@@ -46,7 +46,7 @@ def home(folder: Path) -> Path:
     """The engine's own folder in a project, which Git passes over."""
     place = folder / ".agent-cognition"
     place.mkdir(parents=True, exist_ok=True)
-    if not (place / ".gitignore").exists():
+    if not os.path.lexists(place / ".gitignore"):
         (place / ".gitignore").write_text("*\n", encoding="utf-8")
     return place
 
@@ -142,7 +142,7 @@ class Workspace:
 
     def delete(self, path: str) -> str:
         place, name = self._place(path)
-        if _is_link(self._given(path)):
+        if is_link(self._given(path)):
             raise Impossible(f"{path} is a link to {name}, and a link can't be deleted")
         self._bytes(place, name)
         place.unlink()
@@ -178,7 +178,7 @@ class Workspace:
         while rest:
             part = rest.pop()
             here = here.parent if part == ".." else here / part
-            if part == ".." or not _is_link(here):
+            if part == ".." or not is_link(here):
                 continue
             links += 1
             if links > LINKS:
@@ -222,7 +222,7 @@ class Workspace:
         closed: list[OSError] = []
         for folder, folders, files in os.walk(self.folder, onerror=closed.append):
             folders[:] = sorted(one for one in folders if one not in SKIPPED and (one[0] != "." or one == ".github"))
-            folders[:] = [one for one in folders if not _is_link(Path(folder, one))]
+            folders[:] = [one for one in folders if not is_link(Path(folder, one))]
             for file in files:
                 name = Path(folder, file).relative_to(self.folder).as_posix()
                 if policy.covers(pattern, name) and not self._hidden(name):
@@ -255,7 +255,7 @@ class Workspace:
         return text
 
 
-def _is_link(place: Path) -> bool:
+def is_link(place: Path) -> bool:
     """Whether it leads elsewhere.  On Windows a junction does too, which Python 3.11 takes for a plain folder."""
     try:
         found = os.lstat(place)

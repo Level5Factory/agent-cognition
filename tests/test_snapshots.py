@@ -30,6 +30,11 @@ def all_of(folder: Path) -> dict[str, bytes]:
     return {path.relative_to(folder).as_posix(): path.read_bytes() for path in files}
 
 
+def program(place: Path) -> str:
+    """What makes this file, as a setting of Git."""
+    return f'"\\"{Path(sys.executable).as_posix()}\\" -c \\"open(r\'{place.as_posix()}\', \'a\')\\""'
+
+
 def test_every_change_is_taken_back(folder: Path) -> None:
     copies, first = Snapshots(folder), all_of(folder)
     before = copies.take()
@@ -176,6 +181,24 @@ def test_an_undo_that_would_lose_a_repository_inside_changes_nothing(folder: Pat
     assert all_of(folder) == there
 
 
+def test_a_repository_inside_that_no_copy_can_hold(folder: Path) -> None:
+    for name in ("full", "sub"):
+        subprocess.run(["git", "init", "-q", str(folder / name)], check=True)
+    commit = ("-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false", "commit", "-q")
+    subprocess.run(["git", *commit, "--allow-empty", "-m", "Start"], cwd=folder / "full", check=True)
+    copies = Snapshots(folder)
+    before = copies.take()
+    (folder / "a.txt").write_bytes(b"x")
+    for name in ("full/new", "sub/deep/new"):  # neither is there yet
+        with pytest.raises(SnapshotError, match=f"{name} is in {name[:4].strip('/')}, a repository inside"):
+            copies.take([name])
+    assert copies.restore(before)[1] == ["a.txt"]
+    subprocess.run(["git", "init", "-q", str(folder / "src")], check=True)  # its files are known already
+    before = copies.take(["src/new"])
+    (folder / "src/new").write_bytes(b"new")
+    assert copies.restore(before)[1] == ["src/new"]
+
+
 def test_a_folder_is_no_file(folder: Path) -> None:
     copies = Snapshots(folder)
     before = copies.take()
@@ -257,6 +280,46 @@ def test_a_private_file_stays_private(folder: Path) -> None:
     assert rights() == first
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such rights")
+@pytest.mark.parametrize("fails", [False, True])
+def test_the_rights_of_what_comes_back(folder: Path, monkeypatch: pytest.MonkeyPatch, fails: bool) -> None:
+    def rights() -> dict[str, int]:
+        return {path.relative_to(folder).as_posix(): path.stat().st_mode & 0o777 for path in all_paths()}
+
+    def all_paths() -> list[Path]:
+        return [path for path in folder.rglob("*") if ".agent-cognition" not in path.parts]
+
+    for name in ("own/run", "own/env", "deep/in/run"):
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(b"1")
+    for name, mode in {"own/run": 0o750, "own/env": 0o600, "own": 0o710, "deep/in/run": 0o755}.items():
+        (folder / name).chmod(mode)
+    copies, first = Snapshots(folder), rights()
+    before, git = copies.take(), copies._git
+    (folder / "own/run").write_bytes(b"2")
+    (folder / "own/env").write_bytes(b"2")
+    (folder / "deep/in/run").unlink()
+    (folder / "deep/in").rmdir()
+    during = {}
+
+    def half(*arguments: str, **rest: Any) -> str:
+        said = git(*arguments, **rest)
+        if arguments[0] == "read-tree":
+            during.update(rights())
+            if fails:
+                raise SnapshotError("the disk is full")
+        return said
+
+    monkeypatch.setattr(copies, "_git", half)
+    if fails:
+        with pytest.raises(SnapshotError, match="the disk is full"):
+            copies.restore(before)
+    else:
+        copies.restore(before)
+    assert [during[name] & 0o77 for name in ("own/run", "own/env", "deep/in/run", "deep/in")] == [0, 0, 0, 0]
+    assert rights() == first
+
+
 def test_an_undo_that_fails_names_a_copy_of_what_was_there(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     copies = Snapshots(folder)
     before, git = copies.take(), copies._git
@@ -328,9 +391,16 @@ def test_a_repository_inside_does_not_stop_it(folder: Path) -> None:
     commit = ("-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false", "commit", "-q")
     subprocess.run(["git", *commit, "--allow-empty", "-m", "Start"], cwd=folder / "full", check=True)
     (folder / "sub/x").write_bytes(b"x")
+    ran = folder.parent / f"{folder.name}-ran"
+    with (folder / "full/.git/config").open("a") as file:
+        file.write(f"[core]\nfsmonitor = {program(ran)}\n")
     copies = Snapshots(folder)
     before = copies.take()
     (folder / "a.txt").write_bytes(b"x")
+    copies.take()
+    copies._git("add", "full")
+    copies.take()
+    assert not ran.exists()
     assert copies.restore(before)[1] == ["a.txt"]
     assert (folder / "a.txt").read_bytes() == b"one\r\ntwo\n"
     with pytest.raises(SnapshotError, match="sub"):
@@ -343,6 +413,80 @@ def test_a_file_that_can_not_be_read(folder: Path) -> None:
     (folder / "a.txt").chmod(0)
     with pytest.raises(SnapshotError, match=r"a\.txt"):
         Snapshots(folder).take()
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="every folder can be opened here")
+@pytest.mark.parametrize("rights", [0, 0o444, 0o111])
+def test_a_folder_that_can_not_be_opened(folder: Path, rights: int) -> None:
+    copies = Snapshots(folder)
+    before = copies.take()
+    (folder / "src").chmod(rights)
+    try:
+        with pytest.raises(SnapshotError, match="src"):
+            copies.take()
+        with pytest.raises(SnapshotError, match="src"):
+            copies.restore(before)
+    finally:
+        (folder / "src").chmod(0o755)
+    assert copies.take() == before
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="every file can be deleted here")
+def test_a_new_file_that_can_not_be_deleted(folder: Path) -> None:
+    copies = Snapshots(folder)
+    before = copies.take()
+    (folder / "src/new").write_bytes(b"new")
+    (folder / "src").chmod(0o555)
+    try:
+        with pytest.raises(SnapshotError, match="src/new"):
+            copies.restore(before)
+    finally:
+        (folder / "src").chmod(0o755)
+    assert copies.restore(before)[1] == ["src/new"]
+
+
+def test_a_store_that_came_with_the_project(folder: Path) -> None:
+    ran = folder.parent / f"{folder.name}-ran"
+    config = f'[core]\nfsmonitor = {program(ran)}\n[filter "x"]\nclean = {program(ran)}\nrequired\n'
+    store = folder / ".agent-cognition/undo.git"
+    for place in (store, store / "other"):  # the second is where the first says that its settings are
+        subprocess.run(["git", "init", "-q", "--bare", str(place)], check=True)
+        (place / "config").write_text(config)
+        (place / "info/attributes").write_text("* filter=x\n")
+    (store / "commondir").write_text("other")
+    if sys.platform != "win32":  # what a Git that trusts it would do
+        subprocess.run(["git", f"--git-dir={store}", f"--work-tree={folder}", "add", "a.txt"], cwd=folder, check=True)
+        ran.unlink()
+    copies, first = Snapshots(folder), all_of(folder)
+    before = copies.take()
+    (folder / "a.txt").write_bytes(b"x")
+    (store / "config").write_text(config)
+    assert copies.restore(before)[1] == ["a.txt"]
+    assert all_of(folder) == first
+    assert not ran.exists() and not (store / "commondir").exists()
+    if sys.platform != "win32":
+        assert store.stat().st_mode & 0o77 == 0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows seldom lets anybody make a link")
+@pytest.mark.parametrize("name", ["", "undo.git", "undo.git/in-use", "undo.git/index", "undo.git/refs/heads/copies"])
+def test_a_store_that_leads_elsewhere(folder: Path, name: str) -> None:
+    link, other = folder / ".agent-cognition" / name, folder / "src"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(other)
+    first = all_of(folder)
+    with pytest.raises(SnapshotError, match=f"{link.name} leads elsewhere"):
+        Snapshots(folder).take()
+    assert all_of(folder) == first
+
+
+def test_a_copy_that_the_engine_did_not_make(folder: Path) -> None:
+    copies = Snapshots(folder)
+    tree, commit = copies.take().split("-")
+    for about in ("", "[]", "{}"):
+        other = copies._git("commit-tree", tree, "-p", commit, given=about).strip()
+        with pytest.raises(SnapshotError, match="the engine did not make"):
+            copies.restore(f"{tree}-{other}")
 
 
 def test_copies_that_can_not_be_made(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:

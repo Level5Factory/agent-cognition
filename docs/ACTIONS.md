@@ -12,7 +12,8 @@ Every action says beforehand what it can change. An agent may only look at first
 
 Before each action that can change something, the engine keeps a copy of the project's files. The outcome names the copy and the files that changed, and `box.undo(outcome.before)` brings them back.
 
-- **Git keeps the copies**, in `.agent-cognition/undo.git`. The project need not use Git, and its own history is not touched. Without Git on the machine, nothing can be changed.
+- **Git keeps the copies**, in `.agent-cognition/undo.git`. The project need not use Git, and its own history is not touched. Without Git 2.28 or newer on the machine, nothing can be changed.
+- **No copy, no change.** That also holds for a file in a repository inside the project, and if a file or folder can't be read. Open it, or name it in `.gitignore`.
 - **All files go back, not only those of one action.** What you changed since then goes back too. The undo keeps a copy of that as well, and its entry in the log names it. If it can't keep something that would be lost, it changes nothing.
 - **Give each agent a folder of its own**, such as a Git worktree. What others change at the same time counts as changed by the action, and goes back with it.
 - **What `.gitignore` names is not covered**, nor is a repository inside the project or a folder such as `node_modules`. Only a file that `write`, `replace` or `delete` changes is kept in any case, from before its first change. An undo leaves the others as they are, also if `.gitignore` has changed since. So call a command `undoable` only if it changes no other files.

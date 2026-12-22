@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -115,6 +116,16 @@ def test_a_folder_in_place_of_a_file(tmp_path: Path) -> None:
         outcome = used(box, tool, path="out", **given)
         assert outcome.answer == "failed" and "out" in outcome.text and "Git" not in outcome.text
     assert "out/log" not in box.copies._git("ls-files")
+
+
+def test_a_file_in_a_repository_inside(tmp_path: Path) -> None:
+    box = toolbox(tmp_path, "undoable")
+    subprocess.run(["git", "init", "-q", str(tmp_path / "sub")], check=True)
+    first = used(box, "write", path="b.txt", text="b")
+    outcome = used(box, "write", path="sub/new", text="x")
+    assert outcome.answer == "failed" and "sub/new is in sub, a repository inside" in outcome.text
+    assert not (tmp_path / "sub/new").exists()
+    assert first.before and box.undo(first.before) == ["b.txt"]
 
 
 def test_nothing_is_changed_without_a_copy(tmp_path: Path) -> None:
