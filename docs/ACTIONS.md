@@ -85,6 +85,37 @@ run = ["python", "-"]
 - **A project with a repository inside it** can have scripts that change nothing, but no others.
 - **A script does not see a link to a folder**, and can't write through one, because no copy might hold what it changes there.
 
+## Give each agent a role
+
+An agent that reviews needs to change nothing, and one that repairs code should not change the tests that judge it. In `cognition.toml`:
+
+```toml
+[roles.reviewer]
+tools = ["list", "read", "search", "changes"]
+
+[roles.builder]
+allowed = "undoable"
+asks = "permanent"
+paths = ["src/**", "tests/**", "docs/**"]
+change = ["src/**", "docs/**"]
+```
+
+| Setting | Meaning | Unless you set it |
+| --- | --- | --- |
+| `tools` | The tools that it has, by name | All that its program gives it |
+| `allowed` | The label of the most that it may do at once | `nothing` |
+| `asks` | The label of the most that it may do after a person has approved the action | The same as `allowed` |
+| `paths` | The files that it may see, as patterns: `*` is any name, and `**` any number of folders | All |
+| `change` | The files that it may change, among those that it sees | All that it sees |
+
+- **A command keeps to `change` too.** If one that is `undoable` changes another file, the rules of the project, or a file that may hold a secret, all its changes are taken back, and the agent is told why. The same happens if the engine can't tell what it changed. This covers what [an undo](#take-a-change-back) covers.
+- **What you change while such a command runs goes back with its changes**, because nobody can tell whose change it was. It is not lost: the `detail` of the outcome names the files, and the copy that holds them as they were. `box.undo` with this copy brings them back.
+- **If the changes can't be taken back**, for example because a file can't be read any more, they stay. The action counts as failed, and the outcome says so. Look at the files yourself then.
+- **For scripts and the engine's own tools nothing is taken back.** They look at `change` before they write a file, so a change elsewhere is somebody else's. If you write a tool in Python that changes files only through the `Workspace` that it is given, say so with `obeys=True`.
+- **A `permanent` command does not.** What it did for good can't be taken back, so its files stay as they are. The outcome lists them.
+- **`paths` holds for the engine's own tools and for scripts.** A command can open every file, and shows what it prints.
+- **A role never widens anything.** What a vendor may not see, and what no agent can reach, stays out of reach.
+
 ## What an agent can't reach
 
 - **Anything outside the folder**, also through a link. `list` names such a link, but nothing behind it. The engine does not even look at a path outside, or follow a link to another machine, because on Windows that alone would call the machine.
@@ -103,7 +134,7 @@ All this holds for the engine's own tools. A command of yours can open any file 
 ```python
 from pathlib import Path
 
-from agent_cognition import actions, contract, events, models, policy, sandbox, workspace
+from agent_cognition import actions, contract, events, models, policy, roles, sandbox, workspace
 
 log = events.Writer(".agent-cognition/log.jsonl")
 model = models.load(Path("cognition.toml"))["deep"]
@@ -113,7 +144,14 @@ call = models.connect(model, vendors, log)
 files = workspace.Workspace(Path("."), vendors[model.vendor].paths if model.vendor else None)
 settings = Path("cognition.toml")
 tools = [*actions.LOOKING, *actions.CHANGING, *actions.load(settings), *sandbox.load(settings)]
-box = actions.Toolbox(files, tools, allowed="undoable")
+
+
+def approve(action):
+    print(action.tool, dict(action.arguments))
+    return actions.Approval(input("Do it? Type yes: ") == "yes", by="Ana")
+
+
+box = roles.load(settings)["builder"].toolbox(files, tools, approve)
 
 answer = contract.ask(call, "The test in tests/test_date.py fails. What do you do first?", box.contract(), log=log)
 if answer.value is not None:
@@ -122,7 +160,8 @@ if answer.value is not None:
 ```
 
 - **`outcome.before`** and **`outcome.after`** name the copies from before and after a change, and **`outcome.changed`** the files that differ.
-- **`allowed`** is the most that the agent may change: `nothing` unless you set it. It is not even told about a tool that can do more.
+- **`approve`** asks a person, and its answer is in the log, in a [published format](../src/agent_cognition/schemas/approval.json). The agent is told a no and its reason, but not who said it. Without it nobody can be asked, and the agent is not even told about a tool that needs it. Never let a model give this answer.
+- **Without roles**, `actions.Toolbox(files, tools, allowed="undoable")` does the same for all files. `allowed` is `nothing` unless you set it.
 - **An outcome is `done`, `failed` or `refused`.** Its text is meant for the agent, so that it can go on.
 - **The log holds the action before it happens**, and its outcome afterwards. An undo is noted once it is done, so one that did not finish leaves no entry. The formats are published: [action](../src/agent_cognition/schemas/action.json), [outcome](../src/agent_cognition/schemas/outcome.json) and [undo](../src/agent_cognition/schemas/undo.json). The outcome names the number of its action. Its `detail` is for you alone: it can name a file that the agent may not see. An action without an outcome may have happened or not.
 - **The log holds private things too:** each text that the agent read or wrote, and what commands printed. So keep it out of Git and to yourself. On Linux and macOS only you can open a log that the engine makes. The best place is `.agent-cognition`. An undo takes back a log that is elsewhere in the project, and then ends with an error, because such a log can't be added to any more. The files are back all the same.

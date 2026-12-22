@@ -58,12 +58,13 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 14 | `agent_cognition.actions` | The tools of an agent, each labelled by what it can change |
 | 15 | `agent_cognition.sandbox` | Running an agent's script in a container without a network |
 | 16 | `agent_cognition.governor` | The limits of a run, and stopping an agent that goes round in circles |
-| 17 | `agent_cognition.checks` | The checks that the settings name, and running them |
-| 18 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 19 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 20 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 21 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 22 | `agent_cognition.cli` | The command line |
+| 17 | `agent_cognition.roles` | What an agent in some role may use, see and change, and when a person is asked |
+| 18 | `agent_cognition.checks` | The checks that the settings name, and running them |
+| 19 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 20 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 21 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 22 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 23 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 
@@ -79,6 +80,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Model call | What was given to a model, what came back, the tokens and the time | C8 |
 | Probe report | How much can be asked of a model at once | C8 |
 | Action | The tool, its arguments and what it can change | C9 |
+| Approval | What a person said to an action | C11 |
 | Outcome | How an action ended, what the agent is shown, and which files changed | C9, C10 |
 | Undo | Which copy of the files was brought back | C10 |
 | Diagnosis | The cause, the evidence, the repair that was tried and whether it worked | C16 |

@@ -50,7 +50,7 @@ READ: tuple[str, dict[str, Any]] = (contract.KIND, {"value": {}})
         (Limits(tokens=200), [call()], call(), "200 of 200 tokens"),
         (Limits(cost=0.75), [call()], call(), "1 of 0.75 of the cost"),
         (Limits(time=3), [call()], outcome(), "3 of 3 seconds"),
-        (Limits(failures=3), [outcome("failed"), UNREAD, READ, READ], outcome("refused"), "3 of 3 failures in a row"),
+        (Limits(failures=3), [ACT, outcome("failed"), UNREAD, READ], outcome("refused"), "3 of 3 failures in a row"),
         (Limits(failures=1), [], call(problem="failed"), "1 of 1 failures in a row"),
         (Limits(cost=9), [call(cost=0)], call(cost=None), "nobody can tell what 'deep' costs"),
         (Limits(tokens=16), [call(tries=0, sent=SENT, input_tokens=None, output_tokens=None)],
@@ -71,9 +71,17 @@ def test_an_outcome_counts_for_the_action_that_it_names() -> None:
     assert guard.repeated(Action("read", {"path": "a"}, "nothing")) == ""
 
 
+def test_after_an_action_that_nobody_can_follow_the_files_may_be_others() -> None:
+    known = outcome(before="a-1", after="a-1")
+    look = Action("list", {}, "nothing")
+    assert seen(Limits(repeats=1), ACT, known).repeated(look) != ""
+    assert seen(Limits(repeats=1), ACT, known, outcome(before="a-1", action=9)).repeated(look) == ""
+
+
 def test_what_goes_well_ends_a_row_of_failures() -> None:
     bad = outcome("failed")
     assert seen(Limits(failures=3), bad, bad, outcome(), bad, bad).stop() == ""
+    assert seen(Limits(failures=3), UNREAD, UNREAD, READ, UNREAD, UNREAD).stop() == "", "a run without actions"
 
 
 def test_without_a_limit_on_the_cost_no_price_is_needed() -> None:

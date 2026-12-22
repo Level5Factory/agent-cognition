@@ -22,11 +22,11 @@ repeats = 3
 | `tokens` | Tokens that all models read and write | 1,000,000 |
 | `cost` | Money, in the currency of your [prices](MODELS.md#name-your-models) | No limit |
 | `time` | Seconds in which a model or an action was at work. Waiting for a person doesn't count | 3600 |
-| `failures` | Actions, answers and calls in a row that came to nothing | 8 |
+| `failures` | Actions, answers and calls in a row that came to nothing. Only an action that is done ends the row, or a usable answer if the run has no actions | 8 |
 | `repeats` | How often exactly the same action is tried while the files are the same, also if it failed | 3 |
 
 - **A limit is checked between two steps.** One long call can therefore go past it, so set `tokens` and `timeout` of a model too.
-- **A cost needs a price.** If a model of the run has none in its settings, and is not on this machine, a run with a limit on the cost stops after its first call.
+- **A cost needs a price.** If a model names a `vendor` but no `price`, a run with a limit on the cost stops after its first call. A model without a vendor runs on this machine, and costs nothing.
 - **What a server does not count is taken at its most**, so a run stops too early rather than too late. If a connection breaks before the answer is there, the model may have written one all the same. So this call counts as many tokens as the model may write, which is `tokens` in its settings.
 - **A change and its reverse count as repeats too**, because the files are then as they were.
 - **Only what the agent's own tools change is seen.** If you or another program change a file, or a tool does that is said to change nothing, the governor doesn't know that the same action could now bring something new. The same goes for a web page that changes. Where this matters, set `repeats` higher.
@@ -44,10 +44,12 @@ path = Path(".agent-cognition/log.jsonl")
 log = events.Writer(path, watch=[guard.see])
 box = actions.Toolbox(workspace.Workspace(Path(".")), actions.LOOKING, guards=[guard.repeated])
 
+box.act(actions.Action("list", {}, "nothing"), log)  # models.connect takes the same log
 print(guard.stop())  # why the run must stop, or nothing
 print(guard.near())  # what the agent should know once 80% of a limit is used, or nothing
 ```
 
+- **Give the same `log` to every action and to every call of a model.** What is not in it is not counted, and no error says so.
 - **Look at `stop` before each step.** The governor counts and says so, but it does not end your program.
 - **What was used comes from the log alone.** To go on with a run after a crash, show its events to a new governor first: `for event in events.read(path).events: guard.see(event)`, only those of that run, and give the `Writer` the same `run`.
 - **A guard is any function** that takes an action and returns why it is refused, or an empty text. So you can add rules of your own to `guards`.

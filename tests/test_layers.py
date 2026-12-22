@@ -27,6 +27,7 @@ LAYERS = [
     "actions",
     "sandbox",
     "governor",
+    "roles",
     "checks",
     "history",
     "chance",

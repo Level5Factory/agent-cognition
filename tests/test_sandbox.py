@@ -13,6 +13,7 @@ import pytest
 from agent_cognition import actions, events, process, sandbox
 from agent_cognition.actions import Change, Outcome, Toolbox
 from agent_cognition.settings import SettingsError
+from agent_cognition.snapshots import SnapshotError
 from agent_cognition.workspace import Workspace
 
 IMAGE = os.environ.get("SANDBOX_IMAGE")  # one with Python, which is on this machine
@@ -106,6 +107,18 @@ def test_what_the_container_is_told(folder: Path, monkeypatch: pytest.MonkeyPatc
 def test_a_script_that_only_looks_is_offered_first(folder: Path) -> None:
     asked = toolbox(folder, "nothing").contract().asks()
     assert "look" in asked and "edit" not in asked and "it can't change them" in asked
+
+
+@posix
+@pytest.mark.parametrize("wrong", ["os.remove('a.csv')", "open('a.csv', 'a').write('3')", "open('b.csv', 'w')"])
+def test_a_script_changes_all_that_it_may_or_nothing(folder: Path, wrong: str) -> None:
+    box = toolbox(folder)
+    box.workspace = box.workspace.only(change=["src/**"])
+    before = held(folder)
+    outcome = ran(box, "edit", f"import os; open('src/cart.py', 'w').write('x = 2'); {wrong}")
+    assert (outcome.answer, "nothing was changed: " in outcome.text) == ("refused", True), outcome.text
+    assert held(folder) == before
+    assert ran(box, "edit", "open('src/cart.py', 'w').write('x = 2')").changed == ["src/cart.py"]
 
 
 @posix
@@ -219,9 +232,9 @@ def test_a_model_that_may_see_some_files(folder: Path) -> None:
     outcome = ran(box, "edit", script)
     assert (outcome.answer, outcome.changed) == ("done", ["src/cart.py", "src/new.py"])
     outcome = ran(box, "edit", "open('src/notes.txt', 'w').write('z')")
-    assert outcome.text.startswith("nothing was changed: src/notes.txt may not be shown to this model")
+    assert outcome.text.startswith("nothing was changed: src/notes.txt may not be shown to this agent")
     outcome = ran(box, "edit", "import os; os.mkdir('a.csv'); os.rename('src/cart.py', 'a.csv/x.py')")
-    assert outcome.text.startswith("nothing was changed: a.csv/x.py may not be shown to this model")
+    assert outcome.text.startswith("nothing was changed: a.csv/x.py may not be shown to this agent")
     outcome = ran(
         Toolbox(Workspace(folder, ["**/*.py"]), tools, "undoable"),
         "edit",
@@ -247,6 +260,29 @@ def test_what_others_change_while_a_script_runs_is_not_lost(folder: Path) -> Non
     said = "nothing was changed: new.csv is there already, but the script did not have it\nexit code 0"
     assert ran(box, "edit", new).text == said
     assert held(folder)["new.csv"] == "theirs"
+
+
+@posix
+def test_what_others_change_where_a_script_may_not_is_left_alone(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    box = toolbox(folder)
+    box.workspace = box.workspace.only(change=["src/**"])
+    other = f"import os; there = {str(folder)!r}\n" + "".join(
+        f"open(there + '/{name}', 'w').write('theirs')\n" for name in ("a.csv", ".env", "cognition.toml")
+    )
+    outcome = ran(box, "edit", other + "open('src/cart.py', 'w').write('mine')")
+    assert (outcome.answer, outcome.changed) == ("done", [".env", "a.csv", "cognition.toml", "src/cart.py"])
+    assert [held(folder)[name] for name in outcome.changed] == ["theirs", "theirs", "theirs", "mine"]
+    (folder / "a.csv").write_text("1")
+    outcome = ran(box, "edit", other + "open('data/d.txt', 'w').write('mine')")  # refused, and nothing else happens
+    assert (outcome.answer, held(folder)["a.csv"], held(folder)["data/d.txt"]) == ("refused", "theirs", "d")
+
+    def fails(*_: Any) -> None:
+        raise SnapshotError("a file can't be read")
+
+    monkeypatch.setattr(box.copies, "take_again", fails)
+    outcome = ran(box, "edit", other + "open('src/cart.py', 'w').write('again')")
+    assert (outcome.answer, held(folder)["src/cart.py"], outcome.after) == ("done", "again", None)
+    assert outcome.text.endswith("(which files it changed is not known: a file can't be read)")
 
 
 @posix
