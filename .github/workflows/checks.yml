@@ -1,4 +1,5 @@
-# The six kinds of check that automatic merging needs, each as a job of its own name.
+# The checks that automatic merging waits for. The shared workflow reports each as `checks / build` and so on, after the
+# name of the job here, and review-and-merge.yml waits for those names.
 name: checks
 
 on:
@@ -11,7 +12,7 @@ permissions:
 
 jobs:
   checks:
-    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/checks.yml@58fa0c9029862ac8a485c0353372c954c9dbbc75
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/checks.yml@0b15f34fb8fc5bf0895265fafadaae57844a333a
     with:
       # the package, so that tests can import it, and pytest, so that types can read the tests
       install: |
