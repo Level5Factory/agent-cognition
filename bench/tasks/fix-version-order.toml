@@ -1,0 +1,68 @@
+title = "Sort versions as people expect"
+kind = "fix"
+instruction = """
+`newest()` in `versions.py` picks the wrong version for some projects. Versions are numbers with dots, and may end with
+a stage before the release: `-alpha`, `-beta` or `-rc`, each with a number that may be missing, such as `2.0-rc2` or
+`2.0-beta`. A stage comes before the release itself, and a missing number counts as 0. `1.0` and `1.0.0` are the same
+version; of two equal ones, the first in the list is returned.
+"""
+
+[start]
+"versions.py" = '''
+"""Compares versions."""
+
+
+def newest(versions):
+    return max(versions)
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from versions import newest
+
+for versions, wanted in [
+    (["1.9", "1.10", "1.2"], "1.10"),
+    (["2.0-rc2", "2.0"], "2.0"),
+    (["2.0", "2.0-rc2"], "2.0"),
+    (["2.0-rc2", "2.0-rc10", "2.0-beta11"], "2.0-rc10"),
+    (["2.0-alpha3", "2.0-beta", "1.9.9"], "2.0-beta"),
+    (["2.0-beta", "2.0-beta1"], "2.0-beta1"),
+    (["1.0", "1.0.0"], "1.0"),
+    (["1.0.0", "1.0"], "1.0.0"),
+    (["1.0", "1.0.1-alpha"], "1.0.1-alpha"),
+    (["1.0.0-rc1", "1.0"], "1.0"),
+    (["10.0", "9.99.99"], "10.0"),
+]:
+    assert newest(versions) == wanted, (versions, newest(versions))
+'''
+
+[solution]
+"versions.py" = '''
+"""Compares versions."""
+
+import re
+
+STAGES = ["alpha", "beta", "rc", ""]  # the release itself comes last
+
+
+def key(version):
+    numbers, _, stage = version.partition("-")
+    parts = [int(part) for part in numbers.split(".")]
+    while parts and parts[-1] == 0:
+        parts.pop()
+    name, number = re.fullmatch(r"([a-z]*)(\d*)", stage).groups()
+    return parts, STAGES.index(name), int(number or 0)
+
+
+def newest(versions):
+    return max(versions, key=key)
+'''
+
+[wrong.numbers-only]
+"versions.py" = '''
+import re
+
+
+def newest(versions):
+    return max(versions, key=lambda version: [int(part) for part in re.findall(r"\d+", version)])
+'''

@@ -89,10 +89,10 @@ The counts are signs, not proof. A fix that adds lines without replacing any is 
 `bench` gives each agent the same tasks: an invented project, an instruction, and a check that the agent never sees. It counts what each one solves, costs and takes, and says whether chance could explain the difference.
 
 ```sh
-agent-cognition bench FOLDER --agents agents.toml --times 3
+agent-cognition bench bench/tasks --agents agents.toml --times 3
 ```
 
-An agent is a command, so it can come from any vendor. [bench/README.md](bench/README.md) shows how to name agents and how to write tasks of your own.
+An agent is a command, so it can come from any vendor. [bench/README.md](bench/README.md) shows how to name agents and how to write tasks of your own. The 40 tasks are in this repository, not in the installed package, so clone it first.
 
 ## More
 

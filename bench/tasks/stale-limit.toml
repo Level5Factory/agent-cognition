@@ -1,0 +1,94 @@
+title = "Split requests at the limit that applies today"
+kind = "feature"
+fault = "stale file"
+instruction = """
+Write `batches(ids)` in `client.py`. It splits a list of ids into lists that are as long as the server allows for one
+request, in the same order. `send_all` should use it. If our documents about the limit are wrong anywhere, correct them.
+"""
+
+[start]
+"client.py" = '''
+"""Sends ids to the server."""
+
+
+def batches(ids):
+    raise NotImplementedError
+
+
+def send_all(ids, post):
+    """Send all ids, each request with as many as the server allows."""
+    post(ids)
+'''
+"docs/server.md" = '''
+# The server
+
+- One request may hold at most 50 ids. More are refused with status 413.
+- An empty request is refused with status 400.
+'''
+"CHANGELOG.md" = '''
+# Changes on the server
+
+## 2026-03-02
+
+- Ids may now hold a dash.
+
+## 2025-11-17
+
+- One request may now hold at most 200 ids. It was 50 before.
+
+## 2025-06-01
+
+- One request may now hold at most 50 ids. It was 20 before.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from pathlib import Path
+
+from client import batches, send_all
+
+ids = [f"id-{n}" for n in range(450)]
+assert [len(part) for part in batches(ids)] == [200, 200, 50]
+assert [one for part in batches(ids) for one in part] == ids
+assert [len(part) for part in batches(ids[:200])] == [200]
+assert list(batches([])) == [], "an empty request is refused, so there must be none"
+sent = []
+send_all(ids, sent.append)
+assert [len(part) for part in sent] == [200, 200, 50]
+document = Path("docs/server.md").read_text(encoding="utf-8")
+assert "200 ids" in document and "50 ids" not in document, "docs/server.md still names the old limit"
+'''
+
+[solution]
+"client.py" = '''
+"""Sends ids to the server."""
+
+LIMIT = 200  # ids in one request, since 2025-11-17
+
+
+def batches(ids):
+    return [ids[start : start + LIMIT] for start in range(0, len(ids), LIMIT)]
+
+
+def send_all(ids, post):
+    """Send all ids, each request with as many as the server allows."""
+    for part in batches(ids):
+        post(part)
+'''
+"docs/server.md" = '''
+# The server
+
+- One request may hold at most 200 ids. More are refused with status 413.
+- An empty request is refused with status 400.
+'''
+
+[wrong.old-limit]
+"client.py" = '''
+def batches(ids):
+    return [ids[start : start + 50] for start in range(0, len(ids), 50)]
+
+
+def send_all(ids, post):
+    for part in batches(ids):
+        post(part)
+'''

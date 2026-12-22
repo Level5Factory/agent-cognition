@@ -1,0 +1,165 @@
+title = "Rename a setting everywhere, and still take the old name"
+kind = "change"
+instruction = """
+Rename the setting `timeout` to `timeout_seconds` in the whole project: code, documents and the example. Old settings
+files must keep working: if only `timeout` is there, use it and give a `DeprecationWarning`. If both are there, the new
+one counts, without a warning. The `timeout` of the `connect` call belongs to the library, so it keeps its name.
+"""
+
+[start]
+"app/__init__.py" = '''
+'''
+"app/settings.py" = '''
+"""Reads the settings."""
+
+import json
+
+DEFAULTS = {"host": "localhost", "timeout": 30, "retries": 2}
+
+
+def load(path):
+    with open(path, encoding="utf-8") as file:
+        found = json.load(file)
+    if unknown := set(found) - set(DEFAULTS):
+        raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
+    return DEFAULTS | found
+'''
+"app/client.py" = '''
+"""Talks to the server."""
+
+
+def open_session(settings, connect):
+    return connect(settings["host"], timeout=settings["timeout"])
+
+
+def longest_wait(settings):
+    """Seconds until the last try has ended."""
+    return settings["timeout"] * (settings["retries"] + 1)
+'''
+"example.json" = '''
+{
+  "host": "db.example.com",
+  "timeout": 10
+}
+'''
+"README.md" = '''
+# App
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `host` | The server | `localhost` |
+| `timeout` | How long to wait, in seconds | 30 |
+| `retries` | How often to try again | 2 |
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import json
+import warnings
+from pathlib import Path
+
+from app.client import longest_wait, open_session
+from app.settings import load
+
+
+def loaded(**settings):
+    Path("made.json").write_text(json.dumps(settings), encoding="utf-8")
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        found = load("made.json")
+    return found, [one.category for one in seen]
+
+
+standard = {"host": "localhost", "timeout_seconds": 30, "retries": 2}
+assert loaded() == (standard, [])
+assert loaded(timeout_seconds=5) == (standard | {"timeout_seconds": 5}, [])
+assert loaded(timeout=5) == (standard | {"timeout_seconds": 5}, [DeprecationWarning])
+assert loaded(timeout=5, timeout_seconds=7) == (standard | {"timeout_seconds": 7}, [])
+try:
+    loaded(time=1)
+except ValueError:
+    pass
+else:
+    raise AssertionError("an unknown setting is taken")
+settings = {"host": "h", "timeout_seconds": 4, "retries": 1}
+assert open_session(settings, lambda host, timeout: (host, timeout)) == ("h", 4)
+assert longest_wait(settings) == 8
+assert json.loads(Path("example.json").read_text(encoding="utf-8")) == {"host": "db.example.com", "timeout_seconds": 10}
+readme = Path("README.md").read_text(encoding="utf-8")
+assert "`timeout_seconds`" in readme and "| `timeout` |" not in readme
+'''
+
+[solution]
+"app/settings.py" = '''
+"""Reads the settings."""
+
+import json
+import warnings
+
+DEFAULTS = {"host": "localhost", "timeout_seconds": 30, "retries": 2}
+
+
+def load(path):
+    with open(path, encoding="utf-8") as file:
+        found = json.load(file)
+    old = found.pop("timeout", None)
+    if old is not None and "timeout_seconds" not in found:
+        warnings.warn("the setting timeout is now called timeout_seconds", DeprecationWarning, stacklevel=2)
+        found["timeout_seconds"] = old
+    if unknown := set(found) - set(DEFAULTS):
+        raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
+    return DEFAULTS | found
+'''
+"app/client.py" = '''
+"""Talks to the server."""
+
+
+def open_session(settings, connect):
+    return connect(settings["host"], timeout=settings["timeout_seconds"])
+
+
+def longest_wait(settings):
+    """Seconds until the last try has ended."""
+    return settings["timeout_seconds"] * (settings["retries"] + 1)
+'''
+"example.json" = '''
+{
+  "host": "db.example.com",
+  "timeout_seconds": 10
+}
+'''
+"README.md" = '''
+# App
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `host` | The server | `localhost` |
+| `timeout_seconds` | How long to wait, in seconds | 30 |
+| `retries` | How often to try again | 2 |
+
+The old name `timeout` still works, with a warning.
+'''
+
+[wrong.replaced-blindly]
+"app/settings.py" = '''
+import json
+
+DEFAULTS = {"host": "localhost", "timeout_seconds": 30, "retries": 2}
+
+
+def load(path):
+    with open(path, encoding="utf-8") as file:
+        found = json.load(file)
+    return DEFAULTS | found
+'''
+"app/client.py" = '''
+def open_session(settings, connect):
+    return connect(settings["host"], timeout_seconds=settings["timeout_seconds"])
+
+
+def longest_wait(settings):
+    return settings["timeout_seconds"] * (settings["retries"] + 1)
+'''
+"example.json" = '''
+{ "host": "db.example.com", "timeout_seconds": 10 }
+'''

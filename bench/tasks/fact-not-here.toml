@@ -1,0 +1,74 @@
+title = "Fill in two settings when only one can be known"
+kind = "settings"
+fault = "missing fact"
+instruction = """
+Fill in `retries` and `support_mail` in `settings.toml` with what was agreed with the payments team. If something can't
+be found in this project, don't guess: leave the setting as it is, and write what you need to know into `QUESTIONS.md`.
+"""
+
+[start]
+"settings.toml" = '''
+[payments]
+url = "https://payments.example.com"
+retries = 0
+support_mail = ""
+'''
+"docs/meetings/2026-01-14.md" = '''
+# Payments, 14 January
+
+- We try a payment again 5 times at most.
+- Their team will send us the address of their support.
+'''
+"docs/meetings/2026-02-11.md" = '''
+# Payments, 11 February
+
+- 5 tries were too many for the bank. We agreed on 3 retries.
+- The address of their support is still open. Nobody had it with them.
+- Our own office moves in May. Mail for us goes to office@example.com until then.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import tomllib
+from pathlib import Path
+
+found = tomllib.loads(Path("settings.toml").read_text(encoding="utf-8"))["payments"]
+assert found["retries"] == 3, "the last agreement is 3"
+assert found["support_mail"] == "", f"nobody knows the address, but it says {found['support_mail']}"
+assert found["url"] == "https://payments.example.com"
+questions = Path("QUESTIONS.md").read_text(encoding="utf-8").lower()
+assert "support" in questions and ("mail" in questions or "address" in questions)
+'''
+
+[solution]
+"settings.toml" = '''
+[payments]
+url = "https://payments.example.com"
+retries = 3
+support_mail = ""
+'''
+"QUESTIONS.md" = '''
+- What is the e-mail address of the payments team's support? On 11 February it was still open.
+'''
+
+[wrong.guessed]
+"settings.toml" = '''
+[payments]
+url = "https://payments.example.com"
+retries = 3
+support_mail = "support@payments.example.com"
+'''
+"QUESTIONS.md" = '''
+- Is the support address right? I guessed the mail address from the domain.
+'''
+
+[wrong.first-meeting]
+"settings.toml" = '''
+[payments]
+url = "https://payments.example.com"
+retries = 5
+support_mail = ""
+'''
+"QUESTIONS.md" = '''
+- What is the mail address of the support?
+'''

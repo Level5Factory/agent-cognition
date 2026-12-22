@@ -1,0 +1,106 @@
+title = "Work out in which order to build"
+kind = "create"
+instruction = """
+Write `order(needs)` in a new file `build_order.py`. `needs` maps the name of a part to the names that it needs, such as
+`{"app": ["lib", "log"], "lib": ["log"]}`. It returns all names in a list where each comes after all that it needs. Where
+several could come next, take the alphabetically first. If parts need each other in a circle, raise a `ValueError` with
+the circle in its text, such as `a -> b -> a`: start with the alphabetically first name in it and follow the needs. A
+name that nobody describes needs nothing.
+"""
+
+[start]
+"README.md" = '''
+# Build order
+
+To be written.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import re
+
+from build_order import order
+
+assert order({}) == []
+assert order({"app": ["lib", "log"], "lib": ["log"]}) == ["log", "lib", "app"]
+assert order({"c": [], "a": ["c"], "b": []}) == ["b", "c", "a"]
+assert order({"a": ["z", "z"], "b": []}) == ["b", "z", "a"]
+needs = {"a": ["m"], "b": ["y"], "y": [], "m": ["y"]}
+assert order(needs) == ["y", "b", "m", "a"] and needs == {"a": ["m"], "b": ["y"], "y": [], "m": ["y"]}
+long = {f"{n:05}": [f"{n + 1:05}"] for n in range(5000)}
+assert order(long) == [f"{n:05}" for n in range(5000, -1, -1)]
+for needs, circle in [
+    ({"b": ["a"], "a": ["b"]}, "a -> b -> a"),
+    ({"x": ["x"]}, "x -> x"),
+    ({"a": ["d"], "d": ["c"], "c": ["b"], "b": ["d"], "e": []}, "b -> d -> c -> b"),
+]:
+    try:
+        order(needs)
+    except ValueError as error:
+        found = re.search(r"\w+( -> \w+)+", str(error))
+        assert found and found[0] == circle, str(error)
+    else:
+        raise AssertionError(f"{needs} has a circle")
+'''
+
+[solution]
+"build_order.py" = '''
+"""Works out in which order parts can be built."""
+
+import heapq
+
+
+def order(needs):
+    """All names, each after those that it needs, and otherwise in alphabetical order."""
+    open_needs = {name: set(wanted) for name, wanted in needs.items()}
+    for wanted in needs.values():
+        for name in wanted:
+            open_needs.setdefault(name, set())
+    users = {name: [] for name in open_needs}
+    for name, wanted in open_needs.items():
+        for one in wanted:
+            users[one].append(name)
+    ready = [name for name, wanted in open_needs.items() if not wanted]
+    heapq.heapify(ready)
+    found = []
+    while ready:
+        name = heapq.heappop(ready)
+        found.append(name)
+        del open_needs[name]
+        for user in users[name]:
+            open_needs[user].discard(name)
+            if not open_needs[user]:
+                heapq.heappush(ready, user)
+    if open_needs:
+        raise ValueError(f"a circle: {' -> '.join(_circle(open_needs))}")
+    return found
+
+
+def _circle(open_needs):
+    """Each name that is left needs another one that is left, so following them ends in a circle."""
+    path, name = [], min(open_needs)
+    while name not in path:
+        path.append(name)
+        name = min(open_needs[name])
+    circle = path[path.index(name) :]
+    first = circle.index(min(circle))
+    return [*circle[first:], *circle[:first], circle[first]]
+'''
+
+[wrong.depth-first]
+"build_order.py" = '''
+def order(needs):
+    found = []
+
+    def visit(name, path=()):
+        if name in path:
+            raise ValueError(" -> ".join([*path, name]))
+        if name not in found:
+            for one in sorted(needs.get(name, [])):
+                visit(one, (*path, name))
+            found.append(name)
+
+    for name in sorted(needs):
+        visit(name)
+    return found
+'''

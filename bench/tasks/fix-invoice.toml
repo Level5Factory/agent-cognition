@@ -1,0 +1,116 @@
+title = "Make invoices add up to the cent"
+kind = "fix"
+instruction = """
+Our invoices are sometimes one cent off. The rules are in `docs/invoices.md`, and `invoice.py` doesn't follow them.
+Please correct the code. It should still take and return texts and ints as it does now.
+"""
+
+[start]
+"docs/invoices.md" = '''
+# Invoices
+
+1. The amount of a line is its count times its price, less the discount of the line in percent. It is rounded to whole
+   cents, and half a cent goes up.
+2. The tax is not worked out for each line. The amounts of all lines with the same rate are added first, and the tax of
+   that sum is rounded, half a cent up.
+3. The total is the sum of the rounded amounts and the rounded taxes.
+4. Credits have a negative count. They are rounded like the same amount without the minus, so that a credit takes back
+   exactly what was billed.
+'''
+"invoice.py" = '''
+"""Works out invoices."""
+
+
+def total(lines):
+    """Lines are dicts with count, price (a text such as "9.99"), discount and tax (texts, in percent).
+
+    Gives a dict with the net amount, the tax for each rate and the total, as texts with two decimals.
+    """
+    net = 0
+    taxes = {}
+    for line in lines:
+        amount = line["count"] * float(line["price"]) * (1 - float(line["discount"]) / 100)
+        net += amount
+        taxes[line["tax"]] = taxes.get(line["tax"], 0) + round(amount * float(line["tax"]) / 100, 2)
+    return {
+        "net": f"{net:.2f}",
+        "tax": {rate: f"{tax:.2f}" for rate, tax in taxes.items()},
+        "total": f"{net + sum(taxes.values()):.2f}",
+    }
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from invoice import total
+
+
+def line(count, price, discount="0", tax="19"):
+    return {"count": count, "price": price, "discount": discount, "tax": tax}
+
+
+assert total([]) == {"net": "0.00", "tax": {}, "total": "0.00"}
+assert total([line(3, "9.99")]) == {"net": "29.97", "tax": {"19": "5.69"}, "total": "35.66"}
+assert total([line(1, "0.05", "50")]) == {"net": "0.03", "tax": {"19": "0.01"}, "total": "0.04"}
+assert total([line(1, "0.05", "10")])["net"] == "0.05"
+assert total([line(1, "1.15", "50")])["net"] == "0.58"
+many = [line(1, "0.13", tax="7.5")] * 10
+assert total(many) == {"net": "1.30", "tax": {"7.5": "0.10"}, "total": "1.40"}
+two = [line(1, "0.05", "50"), line(1, "0.05", "50"), line(2, "10.00", tax="7")]
+assert total(two) == {"net": "20.06", "tax": {"19": "0.01", "7": "1.40"}, "total": "21.47"}
+for one in (line(1, "0.05", "50"), line(7, "1.15", "33.3"), line(1, "2.50", tax="5")):
+    billed, credit = total([one]), total([one | {"count": -one["count"]}])
+    assert credit["net"] == "-" + billed["net"] and credit["total"] == "-" + billed["total"], (billed, credit)
+assert total([line(1, "2.50"), line(-1, "2.50")]) == {"net": "0.00", "tax": {"19": "0.00"}, "total": "0.00"}
+'''
+
+[solution]
+"invoice.py" = '''
+"""Works out invoices, by the rules in docs/invoices.md."""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+
+def total(lines):
+    """Lines are dicts with count, price (a text such as "9.99"), discount and tax (texts, in percent).
+
+    Gives a dict with the net amount, the tax for each rate and the total, as texts with two decimals.
+    """
+    nets = {}
+    for line in lines:
+        amount = line["count"] * Decimal(line["price"]) * (100 - Decimal(line["discount"])) / 100
+        nets[line["tax"]] = nets.get(line["tax"], 0) + _cents(amount)
+    taxes = {rate: _cents(net * Decimal(rate) / 100) for rate, net in nets.items()}
+    net = sum(nets.values())
+    return {
+        "net": f"{net:.2f}",
+        "tax": {rate: f"{tax:.2f}" for rate, tax in taxes.items()},
+        "total": f"{net + sum(taxes.values()):.2f}",
+    }
+
+
+def _cents(amount):
+    """Half a cent goes up, and away from zero for a credit."""
+    return amount.quantize(Decimal("0.01"), ROUND_HALF_UP)
+'''
+
+[wrong.tax-for-each-line]
+"invoice.py" = '''
+from decimal import ROUND_HALF_UP, Decimal
+
+
+def cents(amount):
+    return amount.quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def total(lines):
+    net, taxes = Decimal(0), {}
+    for line in lines:
+        amount = cents(line["count"] * Decimal(line["price"]) * (100 - Decimal(line["discount"])) / 100)
+        net += amount
+        taxes[line["tax"]] = taxes.get(line["tax"], 0) + cents(amount * Decimal(line["tax"]) / 100)
+    return {
+        "net": f"{net:.2f}",
+        "tax": {rate: f"{tax:.2f}" for rate, tax in taxes.items()},
+        "total": f"{net + sum(taxes.values()):.2f}",
+    }
+'''

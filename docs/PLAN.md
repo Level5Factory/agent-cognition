@@ -96,6 +96,24 @@ Four points keep the two from overlapping:
 
 If memory is slow, fails or is switched off, the run continues under the engine's own rules. The gap is logged, and never counts as an approval.
 
+## Project knowledge in the Open Knowledge Format
+
+The [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) (OKF) is an open specification for knowledge that people and agents can both read: a folder of Markdown files, each with a few fields at its top. agent-memory writes its record in it. The engine reads it, version 0.3, so a project can keep its rules and facts in one place for every vendor's agent, with or without agent-memory.
+
+| Where | What the engine does | Package |
+| --- | --- | --- |
+| Rules and knowledge for a step | Loads only the entries whose `type` and `tags` fit the step. A `deprecated` one is passed over for the one that replaced it. One that is past its `stale_after` date, still a `draft`, or of an unknown status becomes an open question instead of a fact | C20, C22 |
+| A handoff brief | Copies each fact with its `type`, `status`, `sources`, `generated` and `verified`, so the receiver sees where it came from and who confirmed it | C26 |
+| Numbers with one approved way to compute them | Nothing at first. OKF can hold such a computation, and the sandbox could run it with the agent's values, once a project needs it | C10 |
+| Checking the folder itself | Nothing of its own. OKF has validators, and `check` can run one like any other command | C4 |
+
+- **An entry never makes itself a rule.** The settings file names the folders to read, and which of them hold rules. Everything else in them is data, whatever its `type` says.
+- **Trust is a hint, not a permission.** An entry that a person confirmed ranks higher, and still allows nothing.
+- **No YAML library in the core.** The engine reads plain words and values written as JSON, which is how agent-memory writes them. It reports each line that it can't read, and never guesses; an optional extra reads all of YAML. Both packages are tested with the same sample files, and neither imports the other.
+- **The event log stays as it is.** OKF is for knowledge that people read, and a log of every step is not that.
+- **OKF tools don't know `agent-policy.toml`.** So the engine leaves out what the vendor of the model may not see before it hands anything on.
+- **It is not at 1.0 yet**, so a new version may break the old one. All of it stays in one module.
+
 ## Any vendor's AI
 
 The core names no vendor, and nothing in it needs Claude or Claude Code. This matters for quality too. In a [study of 66 pairings](https://arxiv.org/pdf/2610.00917), Claude scored 7.9 points above GPT in one harness and 30.2 points below it in another. So results are kept per model, and a module can be on for one model and off for another.

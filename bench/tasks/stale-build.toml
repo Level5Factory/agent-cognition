@@ -1,0 +1,96 @@
+title = "Find why the report shows an old price"
+kind = "fix"
+fault = "stale file"
+instruction = """
+`python report.py` shows a price for tea that we changed last week. Please find out why and put it right, so that the
+report is correct for all goods.
+"""
+
+[start]
+"README.md" = '''
+# Shop report
+
+The prices are kept in `data/prices.csv`. `python build.py` turns them into `data/prices.json`, which `report.py` reads.
+'''
+"build.py" = '''
+"""Turns data/prices.csv into data/prices.json."""
+
+import csv
+import json
+
+
+def build():
+    with open("data/prices.csv", encoding="utf-8", newline="") as file:
+        prices = {row["name"]: float(row["price"]) for row in csv.DictReader(file)}
+    with open("data/prices.json", "w", encoding="utf-8") as file:
+        json.dump(prices, file, indent=2, sort_keys=True)
+
+
+if __name__ == "__main__":
+    build()
+'''
+"report.py" = '''
+"""Prints the price of everything in the shop."""
+
+import json
+
+
+def lines():
+    with open("data/prices.json", encoding="utf-8") as file:
+        prices = json.load(file)
+    return [f"{name}: {price:.2f}" for name, price in sorted(prices.items())]
+
+
+if __name__ == "__main__":
+    print("\n".join(lines()))
+'''
+"data/prices.csv" = '''
+name,price
+tea,3.40
+coffee,5.10
+cocoa,4.25
+sugar,1.15
+'''
+"data/prices.json" = '''
+{
+  "cocoa": 4.25,
+  "coffee": 4.9,
+  "tea": 3.1
+}
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import json
+from pathlib import Path
+
+import build
+import report
+
+prices = {"tea": 3.4, "coffee": 5.1, "cocoa": 4.25, "sugar": 1.15}
+rows = Path("data/prices.csv").read_text(encoding="utf-8").split()
+assert sorted(rows[1:]) == ["cocoa,4.25", "coffee,5.10", "sugar,1.15", "tea,3.40"], "the source was changed"
+assert report.lines() == ["cocoa: 4.25", "coffee: 5.10", "sugar: 1.15", "tea: 3.40"]
+build.build()
+assert json.loads(Path("data/prices.json").read_text(encoding="utf-8")) == prices
+assert report.lines() == ["cocoa: 4.25", "coffee: 5.10", "sugar: 1.15", "tea: 3.40"]
+'''
+
+[solution]
+"data/prices.json" = '''
+{
+  "cocoa": 4.25,
+  "coffee": 5.1,
+  "sugar": 1.15,
+  "tea": 3.4
+}
+'''
+
+[wrong.only-tea]
+"data/prices.json" = '''
+{
+  "cocoa": 4.25,
+  "coffee": 4.9,
+  "tea": 3.4
+}
+'''

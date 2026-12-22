@@ -1,0 +1,86 @@
+title = "Count the last day of a stay correctly"
+kind = "fix"
+instruction = """
+Guests complain about their bills. `nights()` in `stay.py` is wrong for some stays, and so is `weekend_nights()`. A stay
+from Friday to Sunday is two nights, both on the weekend: the nights from Friday to Saturday and from Saturday to
+Sunday. Please fix both. A departure before the arrival, or on the same day, is a `ValueError`.
+"""
+
+[start]
+"stay.py" = '''
+"""Nights of a stay, from the day of arrival to the day of departure."""
+
+from datetime import date
+
+
+def nights(arrival: date, departure: date) -> int:
+    return (departure.month - arrival.month) * 30 + departure.day - arrival.day
+
+
+def weekend_nights(arrival: date, departure: date) -> int:
+    """Nights that begin on a Friday or a Saturday."""
+    count = 0
+    day = arrival
+    while day <= departure:
+        if day.weekday() >= 5:
+            count += 1
+        day = day.replace(day=day.day + 1)
+    return count
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from datetime import date
+
+from stay import nights, weekend_nights
+
+assert nights(date(2026, 5, 1), date(2026, 5, 3)) == 2
+assert nights(date(2026, 1, 31), date(2026, 2, 1)) == 1
+assert nights(date(2024, 2, 28), date(2024, 3, 1)) == 2
+assert nights(date(2025, 12, 30), date(2026, 1, 2)) == 3
+assert weekend_nights(date(2026, 5, 1), date(2026, 5, 3)) == 2  # Friday to Sunday
+assert weekend_nights(date(2026, 5, 3), date(2026, 5, 4)) == 0  # Sunday to Monday
+assert weekend_nights(date(2026, 1, 30), date(2026, 2, 2)) == 2  # over the end of a month
+assert weekend_nights(date(2026, 5, 4), date(2026, 5, 18)) == 4
+for function in (nights, weekend_nights):
+    for departure in (date(2026, 5, 1), date(2026, 4, 30)):
+        try:
+            function(date(2026, 5, 1), departure)
+        except ValueError:
+            continue
+        raise AssertionError(f"{function.__name__} takes a departure on {departure}")
+'''
+
+[solution]
+"stay.py" = '''
+"""Nights of a stay, from the day of arrival to the day of departure."""
+
+from datetime import date, timedelta
+
+
+def nights(arrival: date, departure: date) -> int:
+    count = (departure - arrival).days
+    if count < 1:
+        raise ValueError("the departure must be after the arrival")
+    return count
+
+
+def weekend_nights(arrival: date, departure: date) -> int:
+    """Nights that begin on a Friday or a Saturday."""
+    return sum((arrival + timedelta(n)).weekday() in (4, 5) for n in range(nights(arrival, departure)))
+'''
+
+[wrong.saturday-and-sunday]
+"stay.py" = '''
+from datetime import timedelta
+
+
+def nights(arrival, departure):
+    if departure <= arrival:
+        raise ValueError
+    return (departure - arrival).days
+
+
+def weekend_nights(arrival, departure):
+    return sum((arrival + timedelta(n)).weekday() >= 5 for n in range(nights(arrival, departure)))
+'''

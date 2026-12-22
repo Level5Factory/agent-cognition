@@ -1,0 +1,78 @@
+title = "Merge two lists of customers by rules"
+kind = "data"
+instruction = """
+Merge `lists/shop.csv` and `lists/web.csv` into `customers.csv`, by the rules in `lists/rules.md`.
+"""
+
+[start]
+"lists/rules.md" = '''
+# Rules for one list of customers
+
+1. The columns are `mail`, `name`, `phone`, `since`, in this order.
+2. Two rows are the same customer if their mail address is the same without regard to capital letters and spaces around
+   it. The address is written in small letters.
+3. For `name` and `phone`, the value from the row that was changed last counts, unless it is empty; then the other one.
+4. `since` is the earliest day of all rows of the customer.
+5. Phone numbers hold only digits and a `+` at the start. `00` at the start is written as `+`.
+6. Rows without a mail address are left out.
+7. The rows are sorted by `mail`. Days are written like 2026-05-31.
+'''
+"lists/shop.csv" = '''
+mail,name,phone,since,changed
+Ann@Example.com,Ann Lee,0047 22 33 44,2024-03-01,2026-01-10
+bob@example.com,Bob,,2023-07-15,2026-02-01
+,Walk-in,123,2022-01-01,2022-01-01
+dora@example.com,"Dora ""D"" Diaz",(01) 555-77,2025-05-05,2025-05-05
+'''
+"lists/web.csv" = '''
+since;changed;mail;phone;name
+05.06.2023;11.01.2026; ann@example.com ;;Ann Lee-Moe
+01.08.2023;31.01.2026;BOB@example.com;+94 11 222;Robert
+09.09.2025;09.09.2025;cy@example.com;0094-77-1;Cy, the second
+01.02.2024;01.03.2026;Dora@example.com;01 555 78;
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import csv
+
+with open("customers.csv", encoding="utf-8", newline="") as file:
+    rows = [row for row in csv.reader(file) if row]
+wanted = [
+    ["mail", "name", "phone", "since"],
+    ["ann@example.com", "Ann Lee-Moe", "+47223344", "2023-06-05"],
+    ["bob@example.com", "Bob", "+9411222", "2023-07-15"],
+    ["cy@example.com", "Cy, the second", "+94771", "2025-09-09"],
+    ["dora@example.com", 'Dora "D" Diaz', "0155578", "2024-02-01"],
+]
+for row, right in zip(rows, wanted):
+    assert row == right, (row, right)
+assert len(rows) == len(wanted)
+'''
+
+[solution]
+"customers.csv" = '''
+mail,name,phone,since
+ann@example.com,Ann Lee-Moe,+47223344,2023-06-05
+bob@example.com,Bob,+9411222,2023-07-15
+cy@example.com,"Cy, the second",+94771,2025-09-09
+dora@example.com,"Dora ""D"" Diaz",0155578,2024-02-01
+'''
+
+[wrong.month-first]
+"customers.csv" = '''
+mail,name,phone,since
+ann@example.com,Ann Lee-Moe,+47223344,2023-05-06
+bob@example.com,Bob,+9411222,2023-01-08
+cy@example.com,"Cy, the second",+94771,2025-09-09
+dora@example.com,"Dora ""D"" Diaz",0155578,2024-01-02
+'''
+
+[wrong.web-always-wins]
+"customers.csv" = '''
+mail,name,phone,since
+ann@example.com,Ann Lee-Moe,+47223344,2023-06-05
+bob@example.com,Robert,+9411222,2023-07-15
+cy@example.com,"Cy, the second",+94771,2025-09-09
+dora@example.com,"Dora ""D"" Diaz",0155578,2024-02-01
+'''

@@ -1,0 +1,131 @@
+title = "Limit how often each customer may ask"
+kind = "feature"
+instruction = """
+Write the class `Limiter` in `limiter.py`, as its text describes. It must stay correct when the clock gives fractions,
+and it must not keep anything about customers who have not asked for longer than the window.
+"""
+
+[start]
+"limiter.py" = '''
+"""Limits how often each customer may ask."""
+
+
+class Limiter:
+    """At most `count` requests of one customer in any `window` seconds.
+
+    `clock` is called without arguments and gives the time in seconds.  It never goes back.
+
+    allow(customer)  True if the request may go on.  One that is refused does not count.
+    wait(customer)   Seconds until the next request would be allowed; 0 if it is allowed now.
+    len(limiter)     How many customers it still knows something about.
+    """
+
+    def __init__(self, count, window, clock):
+        raise NotImplementedError
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from limiter import Limiter
+
+now = 0.0
+limiter = Limiter(3, 10, lambda: now)
+assert limiter.wait("ann") == 0
+for now in (0.0, 4.0, 9.5):
+    assert limiter.allow("ann")
+assert not limiter.allow("ann") and limiter.allow("bob")
+assert limiter.wait("ann") == 0.5 and limiter.wait("bob") == 0
+now = 9.75
+assert not limiter.allow("ann")
+now = 10.0  # the first request is exactly one window old, so it is over
+assert limiter.wait("ann") == 0 and limiter.allow("ann")
+assert not limiter.allow("ann") and limiter.wait("ann") == 4.0
+now = 14.0
+assert limiter.allow("ann") and not limiter.allow("ann") and limiter.wait("ann") == 5.5
+now = 19.0
+assert not limiter.allow("ann"), "9.5, 10 and 14 are within the last ten seconds"
+now = 100.0
+for name in range(1000):
+    assert limiter.allow(name)
+assert len(limiter) == 1000, len(limiter)
+now = 200.0
+limiter.allow("cat")
+assert len(limiter) == 1, len(limiter)
+assert limiter.wait("nobody") == 0 and len(limiter) == 1, "asking for the wait made a customer known"
+'''
+
+[solution]
+"limiter.py" = '''
+"""Limits how often each customer may ask."""
+
+from collections import deque
+
+
+class Limiter:
+    """At most `count` requests of one customer in any `window` seconds.
+
+    `clock` is called without arguments and gives the time in seconds.  It never goes back.
+
+    allow(customer)  True if the request may go on.  One that is refused does not count.
+    wait(customer)   Seconds until the next request would be allowed; 0 if it is allowed now.
+    len(limiter)     How many customers it still knows something about.
+    """
+
+    def __init__(self, count, window, clock):
+        self.count, self.window, self.clock = count, window, clock
+        self.times = {}  # of the requests that went on, the customer who asked last at the end
+
+    def allow(self, customer):
+        now = self._forget()
+        times = self.times.get(customer, deque())
+        if len(times) >= self.count:
+            return False
+        times.append(now)
+        self.times.pop(customer, None)
+        self.times[customer] = times
+        return True
+
+    def wait(self, customer):
+        now = self._forget()
+        times = self.times.get(customer, ())
+        return times[0] + self.window - now if len(times) >= self.count else 0
+
+    def __len__(self):
+        self._forget()
+        return len(self.times)
+
+    def _forget(self):
+        now = self.clock()
+        for customer, times in list(self.times.items()):
+            while times and now - times[0] >= self.window:
+                times.popleft()
+            if not times:
+                del self.times[customer]
+        return now
+'''
+
+[wrong.fixed-windows]
+"limiter.py" = '''
+class Limiter:
+    def __init__(self, count, window, clock):
+        self.count, self.window, self.clock = count, window, clock
+        self.known = {}
+
+    def _now(self, customer):
+        start, used = self.known.get(customer, (self.clock(), 0))
+        return (self.clock(), 0) if self.clock() - start >= self.window else (start, used)
+
+    def allow(self, customer):
+        start, used = self._now(customer)
+        if used >= self.count:
+            return False
+        self.known[customer] = (start, used + 1)
+        return True
+
+    def wait(self, customer):
+        start, used = self._now(customer)
+        return start + self.window - self.clock() if used >= self.count else 0
+
+    def __len__(self):
+        return len(self.known)
+'''

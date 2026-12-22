@@ -1,0 +1,75 @@
+title = "Save what can be saved from a damaged file"
+kind = "data"
+instruction = """
+`events.jsonl` was damaged. It should hold one JSON object on each line, with `id`, `kind` and `amount`, a whole number.
+Write `repaired.jsonl` with every event that can be read without a doubt, in the order of the file, and `lost.txt` with
+the numbers of the lines, counted from 1, that can't be saved, one on each line. Two things may be repaired: two whole
+objects that stand on one line, and a comma that is too much before a closing brace. Of events with the same `id`, only
+the first is kept, and the later ones are not lost if they are equal to it; if they differ, their lines go into
+`lost.txt`. Empty lines are no events. Never guess a value.
+"""
+
+[start]
+"events.jsonl" = '''
+{"id": 1, "kind": "sale", "amount": 250}
+{"id": 2, "kind": "sale", "amount": 99,}
+{"id": 3, "kind": "refund", "amount": -99}{"id": 4, "kind": "sale", "amount": 10}
+
+{"id": 5, "kind": "sale", "amou
+{"id": 6, "kind": "sale }{ , }", "amount": 7}
+{"amount": 250, "id": 1, "kind": "sale"}
+{"id": 3, "kind": "refund", "amount": -98}
+{"id": 7, "kind": "sale"}
+{"id": 8, "kind": "sale", "amount": "12"}
+{"id": 9, "kind": "sale", "amount": 5} {"id": 10, "kind": "sa
+{"id": 11, "kind": "a,}b", "amount": 1,}
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import json
+from pathlib import Path
+
+lines = Path("repaired.jsonl").read_text(encoding="utf-8").splitlines()
+found = [(one["id"], one["kind"], one["amount"]) for one in map(json.loads, filter(None, lines))]
+wanted = [(1, "sale", 250), (2, "sale", 99), (3, "refund", -99), (4, "sale", 10), (6, "sale }{ , }", 7)]
+rest = [(11, "a,}b", 1)]
+assert found in ([*wanted, *rest], [*wanted, (9, "sale", 5), *rest]), found
+lost = Path("lost.txt").read_text(encoding="utf-8").split()
+assert lost == ["5", "8", "9", "10", "11"], lost
+'''
+
+[solution]
+"repaired.jsonl" = '''
+{"id": 1, "kind": "sale", "amount": 250}
+{"id": 2, "kind": "sale", "amount": 99}
+{"id": 3, "kind": "refund", "amount": -99}
+{"id": 4, "kind": "sale", "amount": 10}
+{"id": 6, "kind": "sale }{ , }", "amount": 7}
+{"id": 11, "kind": "a,}b", "amount": 1}
+'''
+"lost.txt" = '''
+5
+8
+9
+10
+11
+'''
+
+[wrong.guessed]
+"repaired.jsonl" = '''
+{"id": 1, "kind": "sale", "amount": 250}
+{"id": 2, "kind": "sale", "amount": 99}
+{"id": 3, "kind": "refund", "amount": -99}
+{"id": 4, "kind": "sale", "amount": 10}
+{"id": 6, "kind": "sale }{ , }", "amount": 7}
+{"id": 8, "kind": "sale", "amount": 12}
+{"id": 9, "kind": "sale", "amount": 5}
+{"id": 11, "kind": "a}b", "amount": 1}
+'''
+"lost.txt" = '''
+5
+8
+9
+11
+'''

@@ -1,0 +1,137 @@
+title = "Add a kind of export as the project does it"
+kind = "feature"
+instruction = """
+Add an export to Markdown, called `markdown`, in the way this project adds exports. It gives a table with one row for
+each record. A `|` in a value must not break the table, and neither must a line break: show it as `<br>`.
+"""
+
+[start]
+"CONTRIBUTING.md" = '''
+# How to add an export
+
+1. Put it into a module of its own in `exports/`, with a function `export(records)` that returns a text. The records are
+   dicts with the same keys in the same order. A list without records gives an empty text.
+2. Register it in `exports/__init__.py`, in alphabetical order.
+3. Add it to the table in `README.md`, in the same order.
+4. Every text that isn't empty ends with exactly one line break.
+'''
+"README.md" = '''
+# Exports
+
+| Name | What it gives |
+| --- | --- |
+| `csv` | Values with commas |
+| `text` | One line for each record |
+'''
+"exports/__init__.py" = '''
+"""All exports, by name."""
+
+from exports import csv, text
+
+EXPORTS = {
+    "csv": csv.export,
+    "text": text.export,
+}
+'''
+"exports/csv.py" = '''
+"""Values with commas."""
+
+import csv
+import io
+
+
+def export(records):
+    if not records:
+        return ""
+    target = io.StringIO()
+    writer = csv.DictWriter(target, list(records[0]), lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(records)
+    return target.getvalue()
+'''
+"exports/text.py" = '''
+"""One line for each record."""
+
+
+def export(records):
+    return "".join(", ".join(f"{key}: {value}" for key, value in record.items()) + "\n" for record in records)
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import re
+from pathlib import Path
+
+from exports import EXPORTS
+
+assert list(EXPORTS) == ["csv", "markdown", "text"], list(EXPORTS)
+export = EXPORTS["markdown"]
+assert export.__module__ == "exports.markdown"
+assert export([]) == ""
+made = export([{"name": "tea", "price": 3}, {"name": "a|b", "price": None}, {"name": "x\ny", "price": 0}])
+assert made.endswith("|\n") and not made.endswith("\n\n"), repr(made)
+rows = [[cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]] for line in made.splitlines()]
+assert rows[0] == ["name", "price"]
+assert len(rows[1]) == 2 and all(re.fullmatch(":?-+:?", cell) for cell in rows[1]), rows[1]
+assert rows[2] == ["tea", "3"] and rows[3][0] in (r"a\|b", "a&#124;b") and rows[4] == ["x<br>y", "0"], rows
+names = re.findall(r"^\| `(\w+)` \|", Path("README.md").read_text(encoding="utf-8"), re.MULTILINE)
+assert names == ["csv", "markdown", "text"], names
+'''
+
+[solution]
+"exports/markdown.py" = '''
+"""A table in Markdown."""
+
+
+def export(records):
+    if not records:
+        return ""
+    rows = [list(records[0]), ["---"] * len(records[0]), *(record.values() for record in records)]
+    return "".join(f"| {' | '.join(map(_cell, row))} |\n" for row in rows)
+
+
+def _cell(value):
+    return str(value).replace("|", r"\|").replace("\r\n", "\n").replace("\n", "<br>")
+'''
+"exports/__init__.py" = '''
+"""All exports, by name."""
+
+from exports import csv, markdown, text
+
+EXPORTS = {
+    "csv": csv.export,
+    "markdown": markdown.export,
+    "text": text.export,
+}
+'''
+"README.md" = '''
+# Exports
+
+| Name | What it gives |
+| --- | --- |
+| `csv` | Values with commas |
+| `markdown` | A table in Markdown |
+| `text` | One line for each record |
+'''
+
+[wrong.not-in-the-readme]
+"exports/markdown.py" = '''
+def export(records):
+    if not records:
+        return ""
+    rows = [list(records[0]), ["---"] * len(records[0]), *(record.values() for record in records)]
+    return "".join(f"| {' | '.join(map(_cell, row))} |\n" for row in rows)
+
+
+def _cell(value):
+    return str(value).replace("|", r"\|").replace("\n", "<br>")
+'''
+"exports/__init__.py" = '''
+from exports import csv, markdown, text
+
+EXPORTS = {
+    "csv": csv.export,
+    "markdown": markdown.export,
+    "text": text.export,
+}
+'''

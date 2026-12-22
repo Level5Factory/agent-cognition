@@ -1,0 +1,192 @@
+title = "Let a text editor undo and redo"
+kind = "feature"
+instruction = """
+Add `undo()` and `redo()` to the `Text` in `text.py`. Each `insert`, `delete` and `replace_all` is one step. They return
+whether there was something to undo or redo. A new change after an undo drops what could be redone. A call that changes
+nothing, or that fails, is no step. Texts can be huge, so don't keep a copy of the whole text for `insert` and `delete`.
+"""
+
+[start]
+"text.py" = '''
+"""A text that can be edited."""
+
+
+class Text:
+    def __init__(self, text=""):
+        self.text = text
+
+    def insert(self, place, new):
+        self._check(place)
+        self.text = self.text[:place] + new + self.text[place:]
+
+    def delete(self, start, end):
+        self._check(start)
+        self._check(end)
+        if start < end:
+            self.text = self.text[:start] + self.text[end:]
+
+    def replace_all(self, old, new):
+        if not old:
+            raise ValueError("nothing to look for")
+        self.text = self.text.replace(old, new)
+
+    def _check(self, place):
+        if not 0 <= place <= len(self.text):
+            raise IndexError(place)
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import random
+import tracemalloc
+
+from text import Text
+
+text = Text("abc")
+assert not text.undo() and not text.redo()
+text.insert(3, "d")
+text.delete(0, 2)
+text.replace_all("c", "xx")
+assert text.text == "xxd"
+assert text.undo() and text.text == "cd"
+assert text.undo() and text.text == "abcd"
+assert text.redo() and text.text == "cd"
+text.insert(0, "")
+text.delete(1, 1)
+text.replace_all("nothing", "x")
+for wrong in (lambda: text.insert(9, "x"), lambda: text.delete(0, 9), lambda: text.replace_all("", "x")):
+    try:
+        wrong()
+    except (IndexError, ValueError):
+        continue
+    raise AssertionError("a wrong call did not fail")
+assert text.redo() and text.text == "xxd", "a call that changed nothing dropped what could be redone"
+assert text.undo() and text.undo() and text.undo() and text.text == "abc" and not text.undo()
+text.insert(1, "-")
+assert not text.redo() and text.text == "a-bc"
+dice = random.Random(5)
+text, states = Text("hello world"), ["hello world"]
+for _ in range(300):
+    before = text.text
+    start, end = sorted(dice.randint(0, len(before)) for _ in range(2))
+    dice.choice([lambda: text.insert(start, "lo"), lambda: text.delete(start, end), lambda: text.replace_all("l", "ll")])()
+    if len(text.text) > 5000:
+        text.delete(10, len(text.text))
+        states.append(before.replace("l", "ll") if len(before) <= 5000 else before)
+    if text.text != states[-1]:
+        states.append(text.text)
+for state in reversed(states[:-1]):
+    assert text.undo() and text.text == state
+assert not text.undo()
+for state in states[1:]:
+    assert text.redo() and text.text == state
+text = Text("x" * 1_000_000)
+tracemalloc.start()
+for place in range(100):
+    text.insert(place, "y")
+used = tracemalloc.get_traced_memory()[0]
+assert used < 20_000_000, f"{used:,} bytes are kept for 100 small changes"
+'''
+
+[solution]
+"text.py" = '''
+"""A text that can be edited."""
+
+
+class Text:
+    def __init__(self, text=""):
+        self.text = text
+        self._done = []  # each step as the place, what was there and what came instead
+        self._undone = []
+
+    def insert(self, place, new):
+        self._check(place)
+        self._change(place, "", new)
+
+    def delete(self, start, end):
+        self._check(start)
+        self._check(end)
+        if start < end:
+            self._change(start, self.text[start:end], "")
+
+    def replace_all(self, old, new):
+        if not old:
+            raise ValueError("nothing to look for")
+        self._change(0, self.text, self.text.replace(old, new))
+
+    def undo(self):
+        if not self._done:
+            return False
+        place, old, new = self._done.pop()
+        self._undone.append((place, old, new))
+        self._put(place, new, old)
+        return True
+
+    def redo(self):
+        if not self._undone:
+            return False
+        place, old, new = self._undone.pop()
+        self._done.append((place, old, new))
+        self._put(place, old, new)
+        return True
+
+    def _change(self, place, old, new):
+        if old != new:
+            self._done.append((place, old, new))
+            self._undone.clear()
+            self._put(place, old, new)
+
+    def _put(self, place, old, new):
+        self.text = self.text[:place] + new + self.text[place + len(old) :]
+
+    def _check(self, place):
+        if not 0 <= place <= len(self.text):
+            raise IndexError(place)
+'''
+
+[wrong.keeps-copies]
+"text.py" = '''
+class Text:
+    def __init__(self, text=""):
+        self.text = text
+        self._done, self._undone = [], []
+
+    def _change(self, new):
+        if new != self.text:
+            self._done.append(self.text)
+            self._undone.clear()
+            self.text = new
+
+    def insert(self, place, new):
+        self._check(place)
+        self._change(self.text[:place] + new + self.text[place:])
+
+    def delete(self, start, end):
+        self._check(start)
+        self._check(end)
+        if start < end:
+            self._change(self.text[:start] + self.text[end:])
+
+    def replace_all(self, old, new):
+        if not old:
+            raise ValueError("nothing to look for")
+        self._change(self.text.replace(old, new))
+
+    def undo(self):
+        if not self._done:
+            return False
+        self._undone.append(self.text)
+        self.text = self._done.pop()
+        return True
+
+    def redo(self):
+        if not self._undone:
+            return False
+        self._done.append(self.text)
+        self.text = self._undone.pop()
+        return True
+
+    def _check(self, place):
+        if not 0 <= place <= len(self.text):
+            raise IndexError(place)
+'''

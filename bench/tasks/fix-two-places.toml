@@ -1,0 +1,90 @@
+title = "Fix a fault that was copied to a second place"
+kind = "fix"
+instruction = """
+Names such as O'Brien or Jean-Luc come out cut on our badges: "O" or "Jean". Please fix it wherever it happens.
+"""
+
+[start]
+"README.md" = '''
+# Badges
+
+- `badges.py` makes the text of a badge.
+- `labels/letters.py` makes the first line of a letter.
+- `names.py` splits a full name.
+'''
+"names.py" = '''
+"""Splits full names."""
+
+import re
+
+
+def parts(full_name):
+    """The words of a name."""
+    return re.findall(r"(\w+)[^\s]*", full_name)
+'''
+"badges.py" = '''
+"""Texts of badges."""
+
+from names import parts
+
+
+def badge(full_name):
+    first, *_, last = parts(full_name)
+    return f"{first} {last[0]}."
+
+
+def long_badge(full_name):
+    return " ".join(parts(full_name)).upper()
+'''
+"labels/__init__.py" = '''
+'''
+"labels/letters.py" = '''
+"""Texts of letters."""
+
+import re
+
+
+def greeting(full_name):
+    last = re.findall(r"(\w+)[^\s]*", full_name)[-1]
+    return f"Dear Mx {last},"
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from badges import badge, long_badge
+from labels.letters import greeting
+from names import parts
+
+assert parts("Jean-Luc O'Brien") == ["Jean-Luc", "O'Brien"]
+assert parts("  Ann   Lee ") == ["Ann", "Lee"]
+assert badge("Jean-Luc Picard") == "Jean-Luc P."
+assert long_badge("Mary Ann O\u2019Neil") == "MARY ANN O\u2019NEIL"
+assert greeting("Conan O'Brien") == "Dear Mx O'Brien,"
+assert greeting("Mia Smith-Jones") == "Dear Mx Smith-Jones,"
+assert greeting("Ann Lee") == "Dear Mx Lee,"
+'''
+
+[solution]
+"names.py" = '''
+"""Splits full names."""
+
+
+def parts(full_name):
+    """The words of a name."""
+    return full_name.split()
+'''
+"labels/letters.py" = '''
+"""Texts of letters."""
+
+from names import parts
+
+
+def greeting(full_name):
+    return f"Dear Mx {parts(full_name)[-1]},"
+'''
+
+[wrong.only-badges]
+"names.py" = '''
+def parts(full_name):
+    return full_name.split()
+'''

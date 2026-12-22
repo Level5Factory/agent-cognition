@@ -1,0 +1,130 @@
+title = "Show which words of a text have changed"
+kind = "create"
+instruction = """
+Write `changes(old, new)` in a new file `words.py`. It compares two texts word by word and returns the new text with what
+changed: words that are gone as `[-like this-]` and new ones as `{+like this+}`. Neighbouring words of the same sort
+share one pair of marks, and where both are next to each other, the old ones come first. Words are separated by one
+space in the result, whatever separated them before. It must mark as few words as possible. Texts have up to 2,000 words.
+"""
+
+[start]
+"README.md" = '''
+# Changed words
+
+To be written. Only Python's standard library, please.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import random
+import re
+import subprocess
+import sys
+
+from words import changes
+
+if sys.argv[1:] == ["long"]:
+    dice = random.Random(8)
+    old = [dice.choice("abcdefghij") for _ in range(2000)]
+    new = [dice.choice("abcdefghij") for _ in range(2000)]
+    changes(" ".join(old), " ".join(new))
+    sys.exit()
+
+for old, new, wanted in [
+    ("", "", ""),
+    ("a b c", "a  b\nc", "a b c"),
+    ("a b c", "a c", "a [-b-] c"),
+    ("a c", "a b b2 c", "a {+b b2+} c"),
+    ("the old cat", "the new cat", "the [-old-] {+new+} cat"),
+    ("one two three", "four", "[-one two three-] {+four+}"),
+    ("", "x y", "{+x y+}"),
+    ("x y", "", "[-x y-]"),
+]:
+    assert changes(old, new) == wanted, (old, new, changes(old, new))
+
+
+def fewest(old, new):
+    row = list(range(len(new) + 1))
+    for i, one in enumerate(old, 1):
+        last, row = row, [i]
+        for j, two in enumerate(new, 1):
+            row.append(last[j - 1] if one == two else 1 + min(last[j], row[j - 1]))
+    return row[-1]
+
+
+dice = random.Random(4)
+for _ in range(300):
+    old, new = ([dice.choice("abcd") for _ in range(dice.randrange(12))] for _ in range(2))
+    shown = changes(" ".join(old), " ".join(new))
+    marks = re.findall(r"\[-(.*?)-\]|\{\+(.*?)\+\}", shown)
+    assert sum(len((gone or come).split()) for gone, come in marks) == fewest(old, new), (old, new, shown)
+    before = re.sub(r"\{\+.*?\+\}", " ", shown).replace("[-", " ").replace("-]", " ").split()
+    after = re.sub(r"\[-.*?-\]", " ", shown).replace("{+", " ").replace("+}", " ").split()
+    assert (before, after) == (old, new), (old, new, shown)
+    assert not re.search(r"-\] \[-|\+\} \{\+|\+\} \[-", shown), shown
+subprocess.run([sys.executable, "hidden_check.py", "long"], check=True, timeout=30)
+'''
+
+[solution]
+"words.py" = '''
+"""Shows which words of a text have changed."""
+
+
+def changes(old, new):
+    old, new = old.split(), new.split()
+    common = _common(old, new)
+    found, gone, come = [], [], []
+
+    def close():
+        if gone:
+            found.append(f"[-{' '.join(gone)}-]")
+        if come:
+            found.append(f"{{+{' '.join(come)}+}}")
+        gone.clear()
+        come.clear()
+
+    i = j = 0
+    while i < len(old) or j < len(new):
+        if i < len(old) and j < len(new) and old[i] == new[j]:
+            close()
+            found.append(old[i])
+            i, j = i + 1, j + 1
+        elif j == len(new) or (i < len(old) and common[i + 1][j] >= common[i][j + 1]):
+            gone.append(old[i])
+            i += 1
+        else:
+            come.append(new[j])
+            j += 1
+    close()
+    return " ".join(found)
+
+
+def _common(old, new):
+    """At [i][j]: how many words the rest of the old text from i and of the new one from j have in common."""
+    rows = [[0] * (len(new) + 1)]
+    for one in reversed(old):
+        below, row = rows[-1], [0]
+        for j in range(len(new) - 1, -1, -1):
+            row.append(below[j + 1] + 1 if one == new[j] else max(below[j], row[-1]))
+        rows.append(row[::-1])
+    return rows[::-1]
+'''
+
+[wrong.by-difflib]
+"words.py" = '''
+import difflib
+
+
+def changes(old, new):
+    old, new = old.split(), new.split()
+    found = []
+    for kind, a, b, c, d in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if kind == "equal":
+            found += old[a:b]
+            continue
+        if a < b:
+            found.append(f"[-{' '.join(old[a:b])}-]")
+        if c < d:
+            found.append(f"{{+{' '.join(new[c:d])}+}}")
+    return " ".join(found)
+'''

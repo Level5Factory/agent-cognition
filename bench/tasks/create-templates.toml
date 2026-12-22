@@ -1,0 +1,165 @@
+title = "Write a small template language"
+kind = "create"
+instruction = """
+Write `render(template, values)` in a new file `templates.py`.
+
+- `{{ name }}` is replaced with the value, and `{{ user.name }}` looks into nested dicts. Spaces inside the braces don't
+  matter. The value is made safe for HTML: `&`, `<`, `>`, `"` and `'` are escaped. `{{ name | raw }}` leaves it as it is.
+- `{% if name %}`, optionally with `{% else %}`, and `{% end %}` show a part when the value is true in Python's sense. A
+  name that is missing is not true.
+- `{% for item in name %}` and `{% end %}` repeat a part for each entry. Outside the loop, `item` means what it meant
+  before. Both can be nested.
+- A value that is missing in `{{ }}` or in a `for`, an unknown tag, and a missing or superfluous `{% end %}` or
+  `{% else %}` are a `ValueError`. Such a mistake is found even in a part that isn't shown, except for missing values.
+- What stands in a value is never read as a template.
+"""
+
+[start]
+"README.md" = '''
+# Templates
+
+To be written. Only Python's standard library, please.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from templates import render
+
+for template, values, wanted in [
+    ("", {}, ""),
+    ("Hi {{name}}, {{ name }}!", {"name": "Bo"}, "Hi Bo, Bo!"),
+    ("{{ a }}{{ a | raw }}{{a|raw}}", {"a": "<b & 'c' \"d\">"}, None),
+    ("{{ user.home.town }} {{ n }}", {"user": {"home": {"town": "Oslo"}}, "n": 0}, "Oslo 0"),
+    ("{% if a %}A{% else %}B{% end %}", {"a": 1}, "A"),
+    ("{% if a %}A{% else %}B{% end %}", {"a": []}, "B"),
+    ("{% if a %}A{% else %}B{% end %}{% if a.b %}C{% end %}", {}, "B"),
+    ("{% for x in xs %}{{ x }},{% end %}{{ x }}", {"xs": [1, 2], "x": "out"}, "1,2,out"),
+    ("{% for r in rows %}{% for c in r %}{% if c %}{{ c }}{% else %}-{% end %}{% end %}|{% end %}", {"rows": [[1, 0], [2]]}, "1-|2|"),
+    ("{% for p in ps %}{{ p.name }}{% end %}", {"ps": [{"name": "a"}, {"name": "b"}]}, "ab"),
+    ("{% if no %}{{ missing }}{% end %}ok", {}, "ok"),
+    ("{{ a }}", {"a": "{{ b }}{% if %}"}, "{{ b }}{% if %}"),
+    ("a { b } % } {c}\n{{ a }}\n", {"a": 1}, "a { b } % } {c}\n1\n"),
+    ("{% for x in xs %}{{ x | raw }}{% end %}", {"xs": ["{{ y }}"]}, "{{ y }}"),
+]:
+    found = render(template, values)
+    if wanted is None:
+        raw = values["a"]
+        assert found.endswith(raw * 2)
+        for sign in "<>\"'":
+            assert sign not in found[: -2 * len(raw)], found
+        assert found.startswith("&lt;b &amp; ")
+    else:
+        assert found == wanted, (template, found)
+values = {"xs": [1]}
+render("{% for x in xs %}{{ x }}{% end %}", values)
+assert values == {"xs": [1]}, "the values were changed"
+for template in [
+    "{{ missing }}", "{{ a.b }}", "{% for x in missing %}{% end %}", "{% if a %}", "{% end %}", "{% else %}",
+    "{% if a %}{% else %}{% else %}{% end %}", "{% for x in xs %}{% else %}{% end %}", "{% what a %}{% end %}",
+    "{% if no %}{% what %}{% end %}", "{% if no %}{% for x xs %}{% end %}{% end %}", "{{ a | what }}",
+]:
+    try:
+        found = render(template, {"a": 1, "xs": [1]})
+    except ValueError:
+        continue
+    raise AssertionError(f"{template} gives {found!r}")
+'''
+
+[solution]
+"templates.py" = '''
+"""A small template language."""
+
+import html
+import re
+
+TAG = re.compile(r"(\{\{.*?\}\}|\{%.*?%\})", re.DOTALL)
+NAME = r"[A-Za-z_]\w*(?:\.\w+)*"
+MISSING = object()
+
+
+def render(template, values):
+    parts = TAG.split(template)
+    body, rest, end = _parse(parts, 0)
+    if end:
+        raise ValueError(f"{parts[rest]} without a beginning")
+    return _show(body, values)
+
+
+def _parse(parts, place):
+    """Read until an end or an else.  Gives what was read, and where and with which word it stopped."""
+    body = []
+    while place < len(parts):
+        part = parts[place]
+        if place % 2 == 0:  # the text between two tags
+            body.append(("text", part))
+        elif part.startswith("{{"):
+            match = re.fullmatch(rf"\{{\{{\s*({NAME})\s*(\|\s*raw\s*)?\}}\}}", part)
+            if not match:
+                raise ValueError(f"{part} is not known")
+            body.append(("value", match[1], bool(match[2])))
+        else:
+            words = part[2:-2].split()
+            if words in (["end"], ["else"]):
+                return body, place, words[0]
+            if len(words) == 2 and words[0] == "if" and re.fullmatch(NAME, words[1]):
+                yes, place, end = _parse(parts, place + 1)
+                no = []
+                if end == "else":
+                    no, place, end = _parse(parts, place + 1)
+                body.append(("if", words[1], yes, no))
+            elif len(words) == 4 and words[0] == "for" and words[2] == "in" and re.fullmatch(NAME, words[3]):
+                inner, place, end = _parse(parts, place + 1)
+                body.append(("for", words[1], words[3], inner))
+            else:
+                raise ValueError(f"{part} is not known")
+            if end != "end":
+                raise ValueError(f"{part} has no end")
+        place += 1
+    return body, place, None
+
+
+def _show(body, values):
+    found = []
+    for kind, *what in body:
+        if kind == "text":
+            found.append(what[0])
+        elif kind == "value":
+            text = str(_get(values, what[0]))
+            found.append(text if what[1] else html.escape(text))
+        elif kind == "if":
+            value = _get(values, what[0], needed=False)
+            found.append(_show(what[1] if value is not MISSING and value else what[2], values))
+        else:
+            found += [_show(what[2], {**values, what[0]: item}) for item in _get(values, what[1])]
+    return "".join(found)
+
+
+def _get(values, name, needed=True):
+    for part in name.split("."):
+        if not isinstance(values, dict) or part not in values:
+            if needed:
+                raise ValueError(f"there is no value for {name}")
+            return MISSING
+        values = values[part]
+    return values
+'''
+
+[wrong.replace-only]
+"templates.py" = '''
+import html
+import re
+
+
+def render(template, values):
+    def value(match):
+        found = values
+        for part in match[1].split("."):
+            if part not in found:
+                raise ValueError(match[1])
+            found = found[part]
+        return str(found) if match[2] else html.escape(str(found))
+
+    if "{%" in template:
+        raise ValueError("no tags yet")
+    return re.sub(r"\{\{\s*([\w.]+)\s*(\|\s*raw\s*)?\}\}", value, template)
+'''
