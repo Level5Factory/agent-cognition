@@ -399,7 +399,7 @@ def test_a_label_of_a_pull_request_makes_no_fix(project: Project) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows allows no such name")
-@pytest.mark.parametrize("name", ['a "b"', "a\\b", "a\tb", "ä\x01 b", os.fsdecode(b"a\xff")])
+@pytest.mark.parametrize("name", ['a "b"', "a\\b", "a\tb", "ä\x01 b", "a\udcff"])
 def test_a_file_with_an_odd_name(tmp_path: Path, name: str) -> None:
     made = Project(tmp_path)
     made.commit("Start", 50, **{name: "one\n"})
