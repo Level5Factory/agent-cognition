@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:probe-report:1",
+  "title": "Probe report",
+  "description": "How much can be asked of a model at once: the data of an event of the kind probe.",
+  "type": "object",
+  "required": ["v", "tier", "tried"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "tier": {
+      "description": "The last tier in which every answer was right, or null if there is none.",
+      "enum": ["small", "standard", "frontier", null]
+    },
+    "tried": {
+      "description": "The questions, from the easiest. Those after the first tier with a wrong answer are not asked.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["question", "tier", "right", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "question": { "type": "string" },
+          "tier": { "enum": ["small", "standard", "frontier"] },
+          "right": { "type": "boolean" },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  }
+}

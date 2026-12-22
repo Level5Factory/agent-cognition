@@ -8,22 +8,17 @@ import math
 import sys
 import tempfile
 import time
-import tomllib
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 from agent_cognition import process
+from agent_cognition.settings import SettingsError, tables
 
 Answer = Literal["pass", "fail", "not checked"]
-SETTINGS = "cognition.toml"
 TIMEOUT = 600.0  # seconds, unless a check sets its own
 COMPARE = "import sys; sys.path.insert(0, sys.argv.pop(1)); from agent_cognition import files; files.main(sys.argv[1:])"
-
-
-class SettingsError(ValueError):
-    """The settings can't be used, so nothing was checked."""
 
 
 @dataclass(frozen=True)
@@ -64,23 +59,10 @@ class Report:
 
 def load(path: Path) -> tuple[Check, ...]:
     """Read the checks from a settings file.  Every mistake in it is a SettingsError."""
-    try:
-        found = tomllib.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise SettingsError(f"there is no {path}") from None
-    except (OSError, ValueError, RecursionError) as error:
-        raise SettingsError(f"{path} can't be read: {error}") from None
-    for key in found.keys() - {"checks"}:
-        raise SettingsError(f"{path} has {key!r}, which is not known")
-    tables = found.get("checks", {})
-    if not isinstance(tables, dict):
-        raise SettingsError(f"{path}: 'checks' must hold a table for each check")
-    return tuple(_check(name, table, f"{path}: the check {name!r}") for name, table in tables.items())
+    return tuple(_check(name, table, f"{path}: the check {name!r}") for name, table in tables(path, "checks").items())
 
 
-def _check(name: str, table: Any, where: str) -> Check:
-    if not isinstance(table, dict):
-        raise SettingsError(f"{where} must be a table")
+def _check(name: str, table: dict[str, Any], where: str) -> Check:
     if ("run" in table) == ("json" in table):
         raise SettingsError(f"{where} needs either 'run' or 'json'")
     known = {"run", "timeout", "not_checked"} if "run" in table else {"json", "timeout", "schema"}

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:model-call:1",
+  "title": "Model call",
+  "description": "What was given to a model and what came back: the data of an event of the kind model-call.",
+  "type": "object",
+  "required": [
+    "v", "name", "vendor", "model", "served", "sent", "said", "problem", "reason",
+    "input_tokens", "cached_tokens", "written_tokens", "output_tokens", "tries", "seconds"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "name": { "description": "The model's name in the settings.", "type": "string" },
+    "vendor": { "description": "Who received what was sent, or null for a model on the same machine.", "type": ["string", "null"] },
+    "model": { "description": "The model that was asked for, as its server calls it.", "type": "string" },
+    "served": { "description": "The model that answered, as its server says, or null if it did not.", "type": ["string", "null"] },
+    "sent": {
+      "description": "The whole conversation. If the vendor is not allowed, nothing of it was sent.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role", "content"],
+        "additionalProperties": false,
+        "properties": {
+          "role": { "enum": ["user", "assistant"] },
+          "content": { "type": "string" }
+        }
+      }
+    },
+    "said": { "description": "The model's text, unchanged.", "type": "string" },
+    "problem": {
+      "description": "Null if the text is a whole answer. Otherwise it must not be used.",
+      "enum": [null, "not allowed", "refused", "cut off", "failed"]
+    },
+    "reason": { "description": "Why there is a problem.", "type": "string" },
+    "input_tokens": { "description": "All that the model read, also from a cache. Null if its server did not say.", "type": ["integer", "null"], "minimum": 0 },
+    "cached_tokens": { "description": "Those of them that came from a cache.", "type": ["integer", "null"], "minimum": 0 },
+    "written_tokens": { "description": "Those of them that were put into a cache.", "type": ["integer", "null"], "minimum": 0 },
+    "output_tokens": { "description": "All that the model wrote, with its hidden thinking.", "type": ["integer", "null"], "minimum": 0 },
+    "tries": { "description": "How often the request was sent. 0 if it never was.", "type": "integer", "minimum": 0 },
+    "seconds": { "type": "number", "minimum": 0 }
+  }
+}

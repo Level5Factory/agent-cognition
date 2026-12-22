@@ -25,7 +25,7 @@ version = { attr = "agent_cognition.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-agent_cognition = ["py.typed", "schemas/*.json"]
+agent_cognition = ["py.typed", "schemas/*.json", "questions.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

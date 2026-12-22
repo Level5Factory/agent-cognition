@@ -118,7 +118,7 @@ The [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowle
 
 The core names no vendor, and nothing in it needs Claude or Claude Code. This matters for quality too. In a [study of 66 pairings](https://arxiv.org/pdf/2610.00917), Claude scored 7.9 points above GPT in one harness and 30.2 points below it in another. So results are kept per model, and a module can be on for one model and off for another.
 
-The first four rows are the design constraints of the specification.
+The first four rows are design constraints of the specification. The fifth, about caches, is [the next section](#prompts-that-a-server-can-keep).
 
 | Rule | How | Shown by |
 | --- | --- | --- |
@@ -132,6 +132,40 @@ The first four rows are the design constraints of the specification.
 | Data goes only where allowed | `agent-policy.toml` lists the vendors that may receive a project's data. With no list, no hosted model is called | A call to a vendor that isn't listed is refused |
 
 The list prevents mistakes. It can't stop a dishonest agent, because a caller names its own vendor.
+
+## Prompts that a server can keep
+
+A model reads its whole prompt again at every step. Many servers keep what they have read. When a new prompt begins the same way, Anthropic and OpenAI charge 2.5% to 10% of the price for that part on their current models, and a server on your own machine saves the time. So the order of a prompt matters as much as its length.
+
+**How far a prompt has to be the same** differs by vendor. The strictest rule decides, so that one design suits all:
+
+| Server | Finds a beginning again | Has to be asked | Charges more to keep it |
+| --- | --- | --- | --- |
+| [Claude](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) | At the end of a block or message, from 512 to 4,096 tokens on | Yes, `cache_control` | 25% for five minutes, 100% for an hour |
+| [GPT from 5.6 on](https://developers.openai.com/api/docs/guides/prompt-caching) | At the end of what the user said, from 1,024 tokens on | No | 25% |
+| [Gemini](https://ai.google.dev/gemini-api/docs/caching) | From 2,048 or 4,096 tokens on; the page does not say where | No | Not said on that page |
+| [Grok](https://docs.grok.com/developers/advanced-api-usage/prompt-caching/best-practices) | Up to the first message that changed | It wants a name for the conversation | Not said on that page |
+| [DeepSeek](https://api-docs.deepseek.com/guides/kv_cache) | At the end of an earlier prompt or answer | No | Not said on that page |
+
+**The order of a prompt** follows from that:
+
+1. The engine's rules, and how to answer with the list of tools. They are the same for every run of a role.
+2. What agent-memory gives at the start, and the project's rules that always apply. They are read once, and stay as they are for the whole run.
+3. The goal.
+4. What the model said and what came of it, step after step. Whatever is new goes into the newest message: an outcome, a limit that is near, a rule that the next step needs, a memory that was looked up. Nothing before it is changed, not even to correct it; the correction is added.
+
+**Four modules want to change the beginning.** Each may do so only where that pays off. The numbers are for a conversation of 40,000 tokens, with 1,000 new ones and 300 written at each step, at the prices of Claude Opus 5.6 on 22 December 2026: a million tokens cost $4 to read, $0.20 from the cache, $5 to put there and $20 to write.
+
+| Wish | What it costs | So |
+| --- | --- | --- |
+| Pack the working memory anew at each step (module 2) | Reading 40,000 kept tokens costs $0.008. Reading only 2,000 fresh ones costs the same | The conversation grows until its room is used, and is then cut to half at once. The room depends on the model, because small ones lose the thread sooner |
+| Load a rule only for the step that needs it (module 2) | At the top it would make the server read all of it anew, for $0.20. At the end it costs what the rule itself costs | A rule goes into the newest message, and stays there. It isn't given again while it can still be seen |
+| Send an easy step to a cheaper model (module 6) | A cache belongs to one model. The step costs $0.019 on Opus. On Sonnet 5.6, at half of the price for each token, it costs $0.106, because Sonnet has to read everything first. On Haiku 5.5, at a fortieth, it costs $0.005 | The engine works out both from the prices in the settings, and for as many steps as the switch will last. A cheaper model mostly gets a short brief of its own, not the conversation |
+| Give a long tool loop a context of its own (module 2) | It starts without a cache, but it is short, and only its summary comes back | This fits well: the main conversation stays as it is |
+
+**What shows that it works:** each call has its cached, kept and other tokens in the log, with the cost, and so has each run and each agent in the benchmark. A test fails if anything before the newest message changes between two steps. Whether a cheaper prompt also solves as many tasks is measured like everything else.
+
+A cache may forget at any time, and a short prompt is not kept at all. So nothing but the price and the time may depend on it.
 
 ## Design choices and evidence
 

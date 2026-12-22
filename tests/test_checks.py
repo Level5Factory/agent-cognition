@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from agent_cognition import checks, cli, events, process, schema
+from agent_cognition.settings import SettingsError
 
 PYTHON = json.dumps(sys.executable)
 
@@ -230,7 +231,7 @@ def test_what_was_left_out_is_said(tmp_path: Path) -> None:
     ],
 )
 def test_a_mistake_in_the_settings_is_not_a_pass(tmp_path: Path, text: str) -> None:
-    with pytest.raises(checks.SettingsError):
+    with pytest.raises(SettingsError):
         checks.load(settings(tmp_path, text))
     assert cli.main(["check", "--settings", str(tmp_path / "cognition.toml")]) == cli.NOT_CHECKED
 

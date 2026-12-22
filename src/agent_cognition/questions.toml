@@ -1,0 +1,226 @@
+# What `agent-cognition probe` asks a model: three questions for each tier, from the easiest to the hardest.
+# Each has one right answer.  tests/test_probe.py works out the longer ones again.
+
+[[question]]
+name = "pick an action"
+tier = "small"
+prompt = """
+You work on a project. You can read a file, write a file, or run the tests.
+
+The next step is: find out what src/cart.py does.
+
+Which action is that, and on which file?"""
+schema = '''
+{"type": "object", "required": ["action", "path"], "additionalProperties": false,
+ "properties": {"action": {"enum": ["read", "write", "test"]}, "path": {"type": "string"}},
+ "examples": [{"action": "write", "path": "docs/notes.md"}]}'''
+answer = '{"action": "read", "path": "src/cart.py"}'
+
+[[question]]
+name = "read a report"
+tier = "small"
+prompt = """
+This is what a test run printed:
+
+collected 48 items
+tests/test_cart.py ......F...
+tests/test_user.py ......................................
+1 failed, 47 passed in 3.21s
+
+How many tests passed, how many failed, and in which file is the failed one?"""
+schema = '''
+{"type": "object", "required": ["passed", "failed", "file"], "additionalProperties": false,
+ "properties": {"passed": {"type": "integer"}, "failed": {"type": "integer"}, "file": {"type": "string"}},
+ "examples": [{"passed": 5, "failed": 2, "file": "tests/test_login.py"}]}'''
+answer = '{"passed": 47, "failed": 1, "file": "tests/test_cart.py"}'
+
+[[question]]
+name = "keep a limit"
+tier = "small"
+prompt = """
+A run may make 40 calls. It made 26 calls in the morning and 9 calls in the afternoon. The next step needs 6 calls.
+
+How many calls are left before that step, and are they enough for it?"""
+schema = '''
+{"type": "object", "required": ["left", "enough"], "additionalProperties": false,
+ "properties": {"left": {"type": "integer"}, "enough": {"type": "boolean"}},
+ "examples": [{"left": 12, "enough": true}]}'''
+answer = '{"left": 5, "enough": false}'
+
+[[question]]
+name = "list the failures"
+tier = "standard"
+prompt = """
+List the tests that failed for a new reason. Leave out those that passed, those that were skipped, and those whose reason is on the list of known faults. Sort them by file, and within a file by line.
+
+Known faults:
+- KeyError: 'region'
+- timeout in the payment service
+
+Results:
+tests/test_user.py:88 test_rename FAILED ValueError: empty name
+tests/test_cart.py:120 test_total FAILED KeyError: 'price'
+tests/test_cart.py:41 test_region FAILED KeyError: 'region'
+tests/test_pay.py:17 test_refund FAILED timeout in the payment service
+tests/test_cart.py:63 test_empty PASSED
+tests/test_pay.py:52 test_charge FAILED TypeError: amount is None
+tests/test_user.py:12 test_create SKIPPED ValueError: no database
+tests/test_cart.py:97 test_remove FAILED IndexError: list index out of range"""
+schema = '''
+{"type": "object", "required": ["failures"], "additionalProperties": false,
+ "properties": {"failures": {"type": "array", "items": {
+   "type": "object", "required": ["file", "line", "test"], "additionalProperties": false,
+   "properties": {"file": {"type": "string"}, "line": {"type": "integer"}, "test": {"type": "string"}}}}},
+ "examples": [{"failures": [{"file": "tests/test_a.py", "line": 7, "test": "test_one"}]}]}'''
+answer = '''
+{"failures": [
+  {"file": "tests/test_cart.py", "line": 97, "test": "test_remove"},
+  {"file": "tests/test_cart.py", "line": 120, "test": "test_total"},
+  {"file": "tests/test_pay.py", "line": 52, "test": "test_charge"},
+  {"file": "tests/test_user.py", "line": 88, "test": "test_rename"}]}'''
+
+[[question]]
+name = "follow the changes"
+tier = "standard"
+prompt = """
+A folder holds these files, with their number of lines:
+
+a.txt 10
+b.txt 20
+c.txt 30
+
+These commands are run, one after the other:
+
+copy a.txt d.txt
+append 5 lines to a.txt
+delete b.txt
+rename c.txt b.txt
+append 3 lines to d.txt
+copy b.txt c.txt
+delete a.txt
+rename d.txt a.txt
+append 2 lines to b.txt
+
+Which files does the folder hold now, and how many lines has each? Sort them by name."""
+schema = '''
+{"type": "object", "required": ["files"], "additionalProperties": false,
+ "properties": {"files": {"type": "array", "items": {
+   "type": "object", "required": ["name", "lines"], "additionalProperties": false,
+   "properties": {"name": {"type": "string"}, "lines": {"type": "integer"}}}}},
+ "examples": [{"files": [{"name": "x.txt", "lines": 4}]}]}'''
+answer = '''
+{"files": [{"name": "a.txt", "lines": 13}, {"name": "b.txt", "lines": 32}, {"name": "c.txt", "lines": 30}]}'''
+
+[[question]]
+name = "apply the rules"
+tier = "standard"
+prompt = """
+A change may be merged if it breaks none of these rules:
+
+1. All of its checks passed.
+2. Somebody other than its author approved it.
+3. It has at most 300 lines, unless it only changes documents.
+4. It does not touch the folder "deploy", unless Ana approved it.
+
+The changes:
+
+- 11: by Ben, approved by Cem, 120 lines of code in "src", checks passed
+- 12: by Ana, approved by Ana, 40 lines of code in "src", checks passed
+- 13: by Cem, approved by Ben, 900 lines of documents in "docs", checks passed
+- 14: by Ben, approved by Cem, 15 lines of code in "deploy", checks passed
+- 15: by Cem, approved by Ana, 310 lines of code in "src", checks passed
+- 16: by Cem, approved by Ana, 80 lines of code in "deploy", checks passed
+- 17: by Ben, approved by Ana, 12 lines of code in "src", one check failed
+
+Which changes may be merged, and which rule does each of the others break? Keep the order of the list."""
+schema = '''
+{"type": "object", "required": ["merge", "blocked"], "additionalProperties": false,
+ "properties": {
+   "merge": {"type": "array", "items": {"type": "integer"}},
+   "blocked": {"type": "array", "items": {
+     "type": "object", "required": ["change", "rule"], "additionalProperties": false,
+     "properties": {"change": {"type": "integer"}, "rule": {"type": "integer"}}}}},
+ "examples": [{"merge": [1], "blocked": [{"change": 2, "rule": 3}]}]}'''
+answer = '''
+{"merge": [11, 13, 16],
+ "blocked": [{"change": 12, "rule": 2}, {"change": 14, "rule": 4}, {"change": 15, "rule": 3}, {"change": 17, "rule": 1}]}'''
+
+[[question]]
+name = "plan the work"
+tier = "frontier"
+prompt = """
+Two workers share these tasks. A task can start when all tasks that it needs are finished.
+
+| Task | Hours | Needs |
+| --- | --- | --- |
+| A | 3 | |
+| B | 2 | |
+| C | 4 | A |
+| D | 6 | B |
+| E | 2 | A, B |
+| F | 5 | C, E |
+| G | 1 | D |
+| H | 3 | F, G |
+
+The work starts at hour 0. Whenever a worker is free, that worker at once starts the longest task that can start. If two are equally long, the first one in the alphabet is started. A task is never interrupted, and one worker does it alone.
+
+At which hour is each task finished?"""
+schema = '''
+{"type": "object", "required": ["finished"], "additionalProperties": false,
+ "properties": {"finished": {"type": "object", "additionalProperties": {"type": "integer"}}},
+ "examples": [{"finished": {"X": 2, "Y": 5}}]}'''
+answer = '{"finished": {"A": 3, "B": 2, "C": 7, "D": 8, "E": 9, "F": 14, "G": 9, "H": 17}}'
+
+[[question]]
+name = "run a program"
+tier = "frontier"
+prompt = """
+What does this Python program print?
+
+def visit(tree, seen=[]):
+    for name, below in sorted(tree.items(), reverse=True):
+        if name in seen:
+            yield name.upper()
+            continue
+        seen.append(name)
+        yield from visit(below)
+        yield f"{name}{len(seen)}"
+
+
+tree = {"a": {"c": {}, "b": {"c": {}}}, "d": {"a": {"e": {}}}}
+for line in visit(tree):
+    print(line)
+print("".join(visit({"e": {}, "f": {}})))"""
+schema = '''
+{"type": "object", "required": ["lines"], "additionalProperties": false,
+ "properties": {"lines": {"type": "array", "items": {"type": "string"}, "description": "What is printed, line by line."}},
+ "examples": [{"lines": ["x1", "Y"]}]}'''
+answer = '{"lines": ["e3", "a3", "d3", "A", "f4E"]}'
+
+[[question]]
+name = "solve a puzzle"
+tier = "frontier"
+prompt = """
+Five services, api, auth, cart, mail and pay, run on five machines, numbered 1 to 5, one on each. Each is written in another language: C, Go, Java, Python or Rust.
+
+1. The service in Go runs on the machine right after the one of auth.
+2. cart runs on an even number, and it is written neither in Java nor in Go.
+3. The service in Rust runs on machine 1, and it is not auth.
+4. pay runs on a higher number than mail, and on a lower one than the service in Python.
+5. api is written in C or in Java.
+6. The service in Java does not run next to the one in Go.
+
+On which machine does each service run, and in which language is it written?"""
+schema = '''
+{"type": "object", "required": ["services"], "additionalProperties": false,
+ "properties": {"services": {"type": "object", "additionalProperties": {
+   "type": "object", "required": ["machine", "language"], "additionalProperties": false,
+   "properties": {"machine": {"type": "integer"}, "language": {"type": "string"}}}}},
+ "examples": [{"services": {"x": {"machine": 3, "language": "Perl"}}}]}'''
+answer = '''
+{"services": {
+  "api": {"machine": 5, "language": "Java"},
+  "auth": {"machine": 2, "language": "C"},
+  "cart": {"machine": 4, "language": "Python"},
+  "mail": {"machine": 1, "language": "Rust"},
+  "pay": {"machine": 3, "language": "Go"}}}'''
