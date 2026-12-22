@@ -1,0 +1,11 @@
+tag_format = "v{version}"
+
+[[line]]
+tag = "agent-cognition"
+title = "agent-cognition"
+paths = ["src/", "pyproject.toml"]
+version = "src/agent_cognition/__init__.py"
+version_pattern = '^__version__ = "([^"]+)"'
+changelog = "CHANGELOG.md"
+setup = "python3 -m pip install -q build==1.6.1"
+package = "."

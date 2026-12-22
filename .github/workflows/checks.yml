@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [build, types, tests, lint, secrets, security]
+        kind: [build, types, lint, secrets, security]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,3 +29,34 @@ jobs:
       - uses: Level5Factory/common-agent-infrastructure-operations/actions/check@4ef3e51df36372b881d117ee0610b68910119644
         with:
           kind: ${{ matrix.kind }}
+          install: pytest==9.1.1 # so that types can read the tests
+
+  test:
+    name: test on ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -q . pytest==9.1.1
+      - run: python -m pytest -q
+
+  # One name for all of them, so that merging can wait for it.
+  tests:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.test.result }}

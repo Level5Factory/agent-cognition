@@ -56,3 +56,6 @@ jobs:
             lint: lint
             secrets: secrets
             security: security
+          by-hand: |
+            pyproject.toml
+            .github/release-lines.toml

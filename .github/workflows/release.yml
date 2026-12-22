@@ -1,0 +1,42 @@
+# A pull request that changes the package raises its version. When it merges, the release is made.
+name: release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: # for a merge made with GitHub's own token, because that starts no workflow
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: release-check-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: Level5Factory/common-agent-infrastructure-operations/actions/release@4ef3e51df36372b881d117ee0610b68910119644
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: Level5Factory/common-agent-infrastructure-operations/actions/release@4ef3e51df36372b881d117ee0610b68910119644
