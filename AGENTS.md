@@ -10,4 +10,4 @@ The design is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and the work ah
 - **Tests plant a fault.** Each test must be able to fail. Never skip or loosen one to get a pass.
 - **Licences.** Permissive ones only, such as MIT, BSD, Apache-2.0 or ISC. Code without a licence is not used.
 - **Changes.** Each pull request closes its issue. A change under `src/` raises the version and adds a section to `CHANGELOG.md`. The main branch is never rewritten, and nobody pushes a tag by hand.
-- **Before a merge:** `python -m pytest -q` passes.
+- **Before you say that work is done:** `agent-cognition check` passes. It needs `pip install -e . pytest mypy ruff`.

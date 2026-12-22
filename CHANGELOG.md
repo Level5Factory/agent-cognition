@@ -4,4 +4,7 @@ Before 1.0 a minor version may change the interface, so pin the minor version.
 
 ## 0.1.0
 
-The first release.
+The first release. It needs no model.
+
+- `agent-cognition check` runs the tests, compilers and schemas that `cognition.toml` names, and answers pass, fail or not checked.
+- The event log, which is only ever added to, and the formats of its events and of the check report as JSON Schema.

@@ -1,0 +1,11 @@
+# This project checks itself with its own command: agent-cognition check
+[checks.tests]
+run = ["python", "-m", "pytest", "-q"]
+timeout = 300
+not_checked = [5]
+
+[checks.types]
+run = ["python", "-m", "mypy", "src", "tests"]
+
+[checks.lint]
+run = ["python", "-m", "ruff", "check", "."]
