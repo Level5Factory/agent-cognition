@@ -2,6 +2,14 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.11
+
+- `agent-cognition run` runs the project's checks when the model says that the goal is reached, and lets it go on if one fails. `--unproven` leaves them out. If something could not be checked, the exit code is 2.
+- The end of a run names the tests from before the run that it has changed or removed, because a check proves less if it runs them.
+- `proof.Proof` does the same in an agent loop of your own.
+- A run goes on with another role only if that one may use each tool that was used. The log says from where on another model, role, limit or context holds.
+- A run that was cut off in a very long action no longer sends more than the model can read, and neither does one that reads a file full of backticks.
+
 ## 0.1.10
 
 - `agent-cognition run` gives a goal to any model, which works on it one action at a time until it is reached or a limit ends the run. A run that was stopped or cut off can go on, also with another model, if that one may see the same files and has the same tools.

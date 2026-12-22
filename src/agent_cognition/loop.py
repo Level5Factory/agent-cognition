@@ -11,15 +11,17 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
-from agent_cognition import actions, contract, governor, models, policy, roles, sandbox
+from agent_cognition import actions, checks, contract, governor, models, policy, roles, sandbox
 from agent_cognition.actions import TEXT, Action, Approval, Arguments, Tool, Toolbox
 from agent_cognition.contract import Call, Message
 from agent_cognition.events import Event
 from agent_cognition.governor import Governor
 from agent_cognition.models import CallError
 from agent_cognition.points import DONE, Part, Points, Say
+from agent_cognition.proof import Proof
 from agent_cognition.roles import Role
 from agent_cognition.settings import SettingsError
+from agent_cognition.snapshots import SnapshotError
 from agent_cognition.workspace import Refused, Workspace, home
 
 RUN, NOTE, END = "run", "note", "end"  # events in the log
@@ -29,6 +31,9 @@ SPARE = 3000  # and of what else can come after the beginning, such as a note; a
 A_TOKEN = 2.5  # characters; in most texts it has more
 SHORT = 200  # characters of each part of an older action that are left
 THOUGHT = 1000  # characters of what a model says before an action
+TEST = re.compile(  # in the names of tests, whatever the language
+    r"(?i:(?<![a-z])tests?(?![a-z])|[._]spec\.|conftest|__snapshots__)|[a-z0-9]Tests?\."
+)
 Ending = Literal["reached", "not reached", "stopped", "broken off"]
 RULES = """\
 You work on a project, one action at a time. After each one, you are told what came of it.
@@ -45,10 +50,14 @@ class Result:
     ending: Ending
     text: str  # what the agent says of its work, or why the run was stopped or broken off
     used: Mapping[str, float | None] = field(default_factory=dict, compare=False)  # None if nobody can tell
+    proof: Literal["pass", "not checked"] | None = None  # what the checks say of a goal that is reached
+    changed_tests: tuple[str, ...] | None = ()  # of those that were there before; None if nobody can tell
 
     def record(self) -> dict[str, Any]:
         """The result as schemas/run-end.json describes it."""
-        return {"v": 1, "ending": self.ending, "text": self.text, "used": dict(self.used)}
+        tests = None if self.changed_tests is None else list(self.changed_tests)
+        more = {"used": dict(self.used), "proof": self.proof, "changed_tests": tests}
+        return {"v": 1, "ending": self.ending, "text": self.text, **more}
 
 
 @dataclass
@@ -61,7 +70,7 @@ class Step:
     more: str = ""  # what else the model is told then
 
     def size(self) -> int:
-        return _weight(self.said) + _weight(self.came) + _weight(self.more)
+        return _weight(self.said) + _weight(_fenced(self.came)) + _weight(self.more)
 
     def short(self, number: int) -> str:
         """The same in a few lines, for a list."""
@@ -87,8 +96,7 @@ class Story(Part):
     older: list[str] = field(default_factory=list)  # steps before these, in short
     left_out: int = 0  # and before those
     refused: int = 0  # answers in a row that can't be used, up to the last one
-    goal: str = ""
-    shown: list[list[str]] | None = None  # which files the agent may see, as `Workspace.shown` tells it
+    begun: dict[str, Any] = field(default_factory=dict)  # the goal, and with what the run last went on
     tools: set[str] = field(default_factory=set)  # that were used
     note: str = ""  # the last one that the model was given
     result: Result | None = None
@@ -96,12 +104,16 @@ class Story(Part):
     _said: str = ""
     _wrong: tuple[str, list[str]] = ("", [])  # the last answer that can't be used, and why
     _a_token: float = A_TOKEN
+    _proof: Any = None
+    _copies: list[str] = field(default_factory=list)  # of the files, before and after each change; "" is unknown
+    _open: bool = False  # whether a change has begun of which nobody knows yet how it ended
 
     def see(self, event: Event) -> None:
         data = event.data
         if event.kind == RUN:
-            self.goal, self.shown = data["goal"], data.get("shown")
-            self._fit(_weight(self.goal) + SPARE)
+            if not self.begun:
+                self._fit(_weight(data["goal"]) + SPARE)
+            self.begun = data
         elif event.kind == models.KIND:
             sent = [_weight(message["content"]) for message in data["sent"]]
             if data["input_tokens"]:  # in some languages and files, a token has hardly more than one character
@@ -125,16 +137,26 @@ class Story(Part):
             unknown = "Nobody knows whether this was done, because the run broke off. Look first."
             self.steps.append(Step(self._said or _block(action), action, unknown))
             self._said = ""
+            self._proof = None
+            self._copies += [""] if self._open else []  # the run was cut off in that change
+            self._open = data["changes"] != "nothing"
         elif event.kind == actions.OUTCOME:
             self.steps[-1].came = f"{data['answer']}: {data['text']}"
             self._shorten()
+            self._copies += [data["before"], data.get("after", "")] if "before" in data else []
+            self._open = False
+        elif event.kind == checks.KIND:
+            self._proof = data["answer"]
         elif event.kind == actions.UNDO:
             self._add("A person took changes back, so look at the files again.")  # some may be closed to the agent
+            self._copies.append(data["to"])
         elif event.kind == NOTE:
             self.note = data["text"]
             self._add(self.note)
         elif event.kind == END:
-            self.result = Result(data["ending"], data["text"], data["used"])
+            tests = data.get("changed_tests")  # a log of an older version does not say
+            tests = None if tests is None else tuple(tests)
+            self.result = Result(data["ending"], data["text"], data["used"], data.get("proof"), tests)
 
     def told(self) -> list[Message]:
         """The conversation.  Each action is what the model said, and what came of it is the answer to that."""
@@ -157,6 +179,17 @@ class Story(Part):
     def _fit(self, begins: int) -> None:
         if self.tokens is not None:
             self.room = max(SHORT, min(ROOM, int(self.tokens * self._a_token) - begins - SPARE))
+
+    def changed_tests(self, box: Toolbox) -> tuple[str, ...] | None:
+        """The tests from before the run that are not as they were.  A check proves less if it runs them."""
+        copies = [*self._copies, *([""] if self._open else [])]
+        if not copies:
+            return ()
+        try:
+            changed = box.copies.changed(copies[0], copies[-1], made=False)
+        except SnapshotError:
+            return None
+        return tuple(name for name in changed if TEST.search(name))
 
     def _shorten(self) -> None:
         """Cut older actions until half of the room is free, if there is none left."""
@@ -182,41 +215,49 @@ def run(goal: str, call: Call, box: Toolbox, points: Points, about: Mapping[str,
 
     If the log holds a part of this run, it goes on from there, unless the agent has ended it.  The model is shown all
     of that part, so its agent must have the same files and tools.  `about` is kept in the log beside the goal, as
-    schemas/run.json describes it.
+    schemas/run.json describes it, and again if the run goes on with something else.
     """
     story = next(part for part in points.parts if isinstance(part, Story))
-    if not story.goal:
-        points.log.add(RUN, {"v": 1, "goal": goal, "shown": box.workspace.shown(), **(about or {})})
-    elif story.goal != goal:
+    begun = json.loads(json.dumps({"v": 1, "goal": goal, "shown": box.workspace.shown(), **(about or {})}))
+    if story.begun and story.begun["goal"] != goal:
         raise ValueError(f"the run {points.log.run} has another goal")
-    elif story.shown != box.workspace.shown() or not story.tools <= {DONE, *box.tools}:
+    if story.begun and (story.begun.get("shown") != begun["shown"] or not story.tools <= {DONE, *box.known()}):
         why = "it holds what an agent with other 'paths' or tools was shown, which this one or its vendor may not see"
         raise ValueError(f"the run {points.log.run} can't go on with this model and role: {why}. Begin a new run")
     if story.result and story.result.ending in ("stopped", "broken off"):
         story.result = None  # a person may have raised the limit, or brought the model back
+    if story.begun != begun and not story.result:
+        points.log.add(RUN, begun)
     box.tools[DONE] = _done(points)
     wanted = box.contract()
     # What many runs have in common comes first, so that a server may know it from another run.
     begins = f"{RULES}\n\n## How to answer\n\n{wanted.asks()}\n\n## The goal\n\n{goal}"
     story.begins = _joined(begins, story.begins)
+    story._shorten()  # the run may have been cut off before it was done
     while not story.result:
         said = points.before_model()
         if said.stop:
-            _end(points, story, "stopped", said.stop)
+            _end(points, story, box, "stopped", said.stop)
             break
         if said.note and said.note != story.note:
             points.log.add(NOTE, {"v": 1, "text": said.note})
         try:  # only once, because the points are asked before each call
             answer = contract.ask(call, story.told(), wanted, 1, points.log, story.refused)
         except CallError as error:
-            _end(points, story, "broken off", f"the model gave no answer: {error}")
+            _end(points, story, box, "broken off", f"the model gave no answer: {error}")
             break
         if answer.value is None:
             continue
         action = box.action(answer.value)
         outcome = box.act(action, points.log)
         if action.tool == DONE and outcome.answer == "done":
-            _end(points, story, "reached" if action.arguments["reached"] else "not reached", action.arguments["text"])
+            _end(
+                points,
+                story,
+                box,
+                "reached" if action.arguments["reached"] else "not reached",
+                action.arguments["text"],
+            )
     assert story.result
     return story.result
 
@@ -232,8 +273,13 @@ def start(
     approve: Callable[[Action], Approval] | None = None,
     context: Mapping[str, Sequence[str]] | None = None,
     parts: Sequence[Part] = (),
+    prove: bool = True,
 ) -> Result:
-    """Do all that a run needs as the settings of a project say.  Without a role, the agent may only look."""
+    """Do all that a run needs as the settings of a project say.  Without a role, the agent may only look.
+
+    If the settings name checks, none of them may fail at the end.  They are left out if `prove` is off, or if the
+    agent can change nothing.
+    """
     folder = folder or settings.parent
     if not folder.is_dir():
         raise SettingsError(f"there is no folder {folder}")
@@ -248,9 +294,12 @@ def start(
     if any(tool.name == DONE for tool in tools):
         raise SettingsError(f"{settings}: no tool can have the name {DONE!r}, with which an agent ends its run")
     log = log or home(folder) / "log.jsonl"
-    points = Points(log, [Story(tokens=its.reads), Governor(limits), *parts], run_id)
     files = Workspace(folder, vendors[its.vendor].paths if its.vendor in vendors else None, [settings, allowed, log])
+    proof = Proof(checks.load(settings), folder)
+    points = Points(log, [Story(tokens=its.reads), Governor(limits), proof, *parts], run_id)
     box = acts.toolbox(files, tools, approve, [points.guard])
+    if not prove or all(tool.changes == "nothing" for tool in box.usable()):
+        proof.checks = ()
     where = {**({"role": [role]} if role else {}), **{name: list(held) for name, held in (context or {}).items()}}
     about = {"model": model, "limits": asdict(limits), "context": where}
     return run(goal, models.connect(its, vendors, points.log, points.log.run), box, points, about)
@@ -265,8 +314,9 @@ def _named(known: Mapping[str, T], name: str, missing: str) -> T:
     return known[name]
 
 
-def _end(points: Points, story: Story, ending: Ending, text: str) -> None:
-    points.log.add(END, Result(ending, text, story.used).record())
+def _end(points: Points, story: Story, box: Toolbox, ending: Ending, text: str) -> None:
+    proof = story._proof if ending == "reached" else None
+    points.log.add(END, Result(ending, text, story.used, proof, story.changed_tests(box)).record())
 
 
 def _done(points: Points) -> Tool:
@@ -292,9 +342,7 @@ def _joined(*parts: str) -> str:
 
 
 def _fenced(text: str) -> str:
-    fence = "```"
-    while fence in text:
-        fence += "`"
+    fence = "`" * max([3, *(len(row) + 1 for row in re.findall("`+", text))])
     return f"{fence}\n{text}\n{fence}"
 
 

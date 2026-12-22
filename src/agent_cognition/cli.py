@@ -58,7 +58,8 @@ RUN = f"""\
 Give a goal to a model, which works on it one action at a time until it is done or a limit ends the run.
 {settings.FILE} names the models, the tools, the limits and what each role may do.
 Exit code {PASS} means that the model says the goal is reached, {FAIL} that it is not, or that a limit ended the run,
-and {NOT_CHECKED} that there was no run or the model gave no answer.  `agent-cognition check` can prove the work."""
+and {NOT_CHECKED} that there was no run, that the model gave no answer, or that the work could not be checked.
+If the settings name checks, a goal is reached only when none of them fails."""
 RUNS = f"the settings, {settings.FILE} unless given; {policy.FILE} is looked for beside them"
 CONTEXT = "where the run stands in your work, such as stage=build; kept in the log; may be repeated"
 WIDEST = 200  # characters of an action that a person is shown
@@ -141,6 +142,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     worker.add_argument("--log", type=Path, metavar="FILE", help="the event log; .agent-cognition/log.jsonl")
     worker.add_argument("--run", metavar="ID", help="its name in the log; one that was broken off goes on")
     worker.add_argument("--json", action="store_true", help="print the result as JSON")
+    worker.add_argument("--unproven", action="store_true", help="take the model's word instead of running the checks")
     worker.set_defaults(command=_run)
     arguments = parser.parse_args(argv)
     for name in ("SIGTERM", "SIGHUP"):  # when one stops this program, the check that runs is stopped too
@@ -169,10 +171,10 @@ def _check(arguments: argparse.Namespace) -> int:
         report = checks.Report("not checked", str(error))
     if arguments.log:
         try:
-            Writer(arguments.log).add("check", report.record())
+            Writer(arguments.log).add(checks.KIND, report.record())
         except (LogError, OSError) as error:
             print(f"the report is not in the log: {error}", file=sys.stderr)
-    _print(json.dumps(report.record(), indent=2) if arguments.json else _shown(report))
+    _print(json.dumps(report.record(), indent=2) if arguments.json else report.shown())
     return CODES[report.answer]
 
 
@@ -181,17 +183,6 @@ def _print(text: str) -> None:
         print(text, flush=True)
     except OSError:  # nobody reads it, or a disk is full; the exit code still tells the answer
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # or Python fails again when it ends
-
-
-def _shown(report: checks.Report) -> str:
-    width = max((len(result.name) for result in report.checks), default=0)
-    lines = []
-    for result in report.checks:
-        lines.append(f"{result.answer:<11}  {result.name:<{width}}  {result.reason} ({result.seconds:.1f} s)")
-        if result.answer != "pass":
-            lines += [f"    {line}" for line in result.output.splitlines()]
-    left_out = f" Left out: {', '.join(report.left_out)}." if report.left_out else ""
-    return "\n".join([*lines, f"{report.answer}: {report.reason}.{left_out}"])
 
 
 def _answer(arguments: argparse.Namespace) -> int:
@@ -258,12 +249,21 @@ def _run(arguments: argparse.Namespace) -> int:
             _approve if sys.stdin.isatty() else None,
             asked,
             [shown],
+            not arguments.unproven,
         )
     except (ValueError, OSError) as error:
         lost = f"the run was cut off, and goes on with --run {shown.run}: {error}"
         print(lost if shown.live else f"there was no run: {error}", file=sys.stderr)
         return NOT_CHECKED
-    _print(json.dumps(found.record(), indent=2) if arguments.json else _plain(f"{found.ending}: {found.text}"))
+    proof = {"pass": " (the checks passed)", "not checked": " (it could not be checked)"}.get(found.proof or "", "")
+    said = _plain(f"{found.ending}{proof}: {found.text}")
+    _print(json.dumps(found.record(), indent=2) if arguments.json else said)
+    if found.changed_tests is None:
+        print("nobody can tell whether tests were changed", file=sys.stderr)
+    elif found.changed_tests:
+        print(_plain(f"look at the tests that it changed: {', '.join(found.changed_tests)}"), file=sys.stderr)
+    if found.proof == "not checked":
+        return NOT_CHECKED
     endings: dict[loop.Ending, int] = {"reached": PASS, "not reached": FAIL, "stopped": FAIL, "broken off": NOT_CHECKED}
     return endings[found.ending]
 
@@ -283,8 +283,9 @@ class _Shown(Part):
 
     def see(self, event: Event) -> None:
         if event.kind == loop.RUN:
+            if not self.run:
+                print(f"run {event.run}", file=sys.stderr)
             self.run = event.run
-            print(f"run {event.run}", file=sys.stderr)
         elif not self.live:
             self._before += event.kind == actions.ACTION
         elif event.kind == actions.ACTION:

@@ -17,6 +17,7 @@ from agent_cognition import process
 from agent_cognition.settings import SettingsError, tables
 
 Answer = Literal["pass", "fail", "not checked"]
+KIND = "check"  # of an event that holds a report
 TIMEOUT = 600.0  # seconds, unless a check sets its own
 COMPARE = "import sys; sys.path.insert(0, sys.argv.pop(1)); from agent_cognition import files; files.main(sys.argv[1:])"
 
@@ -55,6 +56,17 @@ class Report:
         """The report as schemas/check-report.json describes it."""
         checks = [{k: v for k, v in asdict(result).items() if v is not None} for result in self.checks]
         return {"v": 1, "answer": self.answer, "reason": self.reason, "checks": checks, "left_out": list(self.left_out)}
+
+    def shown(self) -> str:
+        """The report as a person or a model reads it, with the output of what did not pass."""
+        width = max((len(result.name) for result in self.checks), default=0)
+        lines = []
+        for result in self.checks:
+            lines.append(f"{result.answer:<11}  {result.name:<{width}}  {result.reason} ({result.seconds:.1f} s)")
+            if result.answer != "pass":
+                lines += [f"    {line}" for line in result.output.splitlines()]
+        left_out = f" Left out: {', '.join(self.left_out)}." if self.left_out else ""
+        return "\n".join([*lines, f"{self.answer}: {self.reason}.{left_out}"])
 
 
 def load(path: Path) -> tuple[Check, ...]:

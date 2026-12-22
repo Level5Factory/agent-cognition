@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.10
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.11
    ```
 
    `pipx install` takes the same address.
@@ -58,7 +58,7 @@ Good to know:
 **In CI**, one line does the same, here in a step of GitHub Actions. Only exit code 0 is a pass. Use it instead of the steps that run the same commands, not beside them:
 
 ```yaml
-- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.10 agent-cognition check
+- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.11 agent-cognition check
 ```
 
 **To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md` and to CI. It leaves nothing else behind.
@@ -125,7 +125,7 @@ In Python, `actions.Toolbox` offers a model tools to look at a project's files, 
 agent-cognition run "The test in tests/test_dates.py passes." --model here --role builder
 ```
 
-The model picks one action after another, with the tools and within the limits that the settings give its role, until it says that the goal is reached or a limit ends the run. It can be a small one on your own machine. [docs/LOOP.md](docs/LOOP.md) shows how to set it up, and how to put the same rules and limits into an agent loop that you have already.
+The model picks one action after another, with the tools and within the limits that the settings give its role, until the goal is reached or a limit ends the run. If the settings name checks, its word is not enough: the checks run first, and it goes on if one fails. It can be a small one on your own machine. [docs/LOOP.md](docs/LOOP.md) shows how to set it up, and how to put the same rules and limits into an agent loop that you have already.
 
 ## Stop a run that costs too much or goes round in circles
 

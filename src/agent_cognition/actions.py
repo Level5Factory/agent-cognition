@@ -141,9 +141,18 @@ class Toolbox:
         """Whether there is a person who can approve this."""
         return self.approve is not None and CHANGES.index(changes) <= CHANGES.index(self.asks)
 
+    def known(self) -> list[str]:
+        """The names of the tools that it may use, also if a person must approve that and nobody is there now."""
+        most = max(map(CHANGES.index, (self.allowed, self.asks)))
+        return [tool.name for tool in self.tools.values() if CHANGES.index(tool.changes) <= most]
+
+    def usable(self) -> list[Tool]:
+        """The tools that change no more than is allowed, or than somebody can approve."""
+        return [tool for tool in self.tools.values() if self.may(tool.changes) or self.may_ask(tool.changes)]
+
     def contract(self) -> Contract:
         """What to ask a model for, so that it picks one action.  Tools that it may not use are not offered."""
-        usable = [tool for tool in self.tools.values() if self.may(tool.changes) or self.may_ask(tool.changes)]
+        usable = self.usable()
         if not usable:
             raise ValueError(f"no tool changes as little as is allowed here, which is {self.allowed}")
         offered = {tool.name: tool.schema() for tool in usable}

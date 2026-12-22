@@ -60,13 +60,14 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 16 | `agent_cognition.points` | The five points at which the engine has a say in any agent's loop |
 | 17 | `agent_cognition.governor` | The limits of a run, and stopping an agent that goes round in circles |
 | 18 | `agent_cognition.roles` | What an agent in some role may use, see and change, and when a person is asked |
-| 19 | `agent_cognition.loop` | The plain loop, in which a model picks one action after another |
-| 20 | `agent_cognition.checks` | The checks that the settings name, and running them |
-| 21 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 22 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 23 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 24 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 25 | `agent_cognition.cli` | The command line |
+| 19 | `agent_cognition.checks` | The checks that the settings name, and running them |
+| 20 | `agent_cognition.proof` | Running the checks before a run may end |
+| 21 | `agent_cognition.loop` | The loop, in which a model picks one action after another |
+| 22 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 23 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 24 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 25 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 26 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 
