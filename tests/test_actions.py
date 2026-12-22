@@ -115,6 +115,9 @@ def test_a_model_is_offered_only_what_it_may_do(tmp_path: Path) -> None:
     told = toolbox(tmp_path).contract().asks()
     assert '- "read": Shows a file.\n  - "path": a text\n  - "line", may be left out: a whole number. Where' in told
     assert '"path": "README.md"' in told
+    sends = Tool("sends", "Sends.", lambda files, given: "", "permanent")
+    with pytest.raises(ValueError, match="as little as is allowed here, which is nothing"):
+        Toolbox(Workspace(tmp_path), [sends]).contract()
 
 
 def test_a_model_picks_an_action(tmp_path: Path) -> None:
@@ -263,13 +266,15 @@ def test_a_command_gets_no_secrets(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         "PLAIN",
         "DB_PASS",
         "A_PAT",
+        "AUTHORIZATION",
+        "SOME_AUTHOR_NAME",
     ):
         monkeypatch.setenv(name, "a mark")
     monkeypatch.setenv("DATABASE_URL", "postgres://me:pass@host/a mark")
     monkeypatch.setenv("PLAIN_URL", "postgres://me@host:80/a mark")
     text = command("import os; print(*sorted(n.upper() for n in os.environ if 'a mark' in os.environ[n]))")
     box = toolbox(tmp_path, "permanent", *commands(tmp_path, f"{text}keep = ['Kept_Token']"))
-    assert used(box, "go").text == "exit code 0\nKEPT_TOKEN PLAIN PLAIN_URL"
+    assert used(box, "go").text == "exit code 0\nKEPT_TOKEN PLAIN PLAIN_URL SOME_AUTHOR_NAME"
     assert os.environ["SOME_API_KEY"] == "a mark"
 
 

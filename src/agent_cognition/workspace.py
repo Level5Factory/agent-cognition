@@ -1,13 +1,14 @@
 """The files of a project, as far as an agent may see and change them.
 
-Every path is looked at after its links are followed, so that none leads out of the folder.  Nothing outside is even
-looked at, because on Windows that alone can call another machine.  What decides over the agent itself, and what may
-hold a secret, is out of its reach.
+Every path is looked at after its links are followed, so that none leads out of the folder.  If a path names a place
+outside, or a link leads to another machine, nobody even looks there: on Windows, that alone would call the machine.
+What decides over the agent itself, and what may hold a secret, is out of its reach.
 """
 
 import contextlib
 import os
 import re
+import stat
 import sys
 from collections.abc import Iterator, Sequence
 from pathlib import Path, PurePosixPath
@@ -19,6 +20,7 @@ SHOWN = 20_000  # characters of a file that are shown at once
 FOUND = 100  # lines that a search shows
 WIDEST = 300  # characters of each of them
 LINKS = 40  # that are followed one after the other
+JUNCTION = 0xA0000003  # how Windows marks a folder that leads to another one
 OWN = {".git", ".agent-cognition", settings.FILE, policy.FILE}  # say what an agent may do, or what it did
 SECRET = re.compile(
     r"\.env(\.(?!example$|sample$|template$).*)?|\.envrc|(?!(example|sample|template)\.).+\.env"
@@ -118,7 +120,7 @@ class Workspace:
 
     def delete(self, path: str) -> str:
         place, name = self._place(path)
-        if self._given(path).is_symlink():
+        if _is_link(self._given(path)):
             raise Impossible(f"{path} is a link to {name}, and a link can't be deleted")
         self._bytes(place, name)
         place.unlink()
@@ -146,19 +148,28 @@ class Workspace:
 
     def _end(self, place: Path) -> Path | None:
         """Where the links of a path lead in the end, or None if that is outside of the folder."""
-        for _ in range(LINKS):
-            if not place.is_relative_to(self.folder):
+        if not place.is_relative_to(self.folder):
+            return None
+        here, rest, links = self.folder, [*reversed(place.relative_to(self.folder).parts)], 0
+        while rest:
+            part = rest.pop()
+            here = here.parent if part == ".." else here / part
+            if part == ".." or not _is_link(here):
+                continue
+            links += 1
+            if links > LINKS:
+                raise Impossible(f"the links of {place.name} go round in a circle")
+            goal = _goal(here)
+            if goal.drive[2:] and goal.drive.lower() != self.folder.drive.lower():  # another machine, on Windows
                 return None
-            inside = [one for one in (place, *place.parents) if one != self.folder and one.is_relative_to(self.folder)]
-            link = next((one for one in reversed(inside) if os.path.islink(one)), None)
-            if not link:
-                end = place.resolve()  # on Windows, with the letters as the disk has them
-                return end if end.is_relative_to(self.folder) else None
-            goal = os.readlink(link)
-            if sys.platform == "win32" and re.match(r"\\\\\?\\\w:", goal):  # the long form of C:\...
-                goal = goal[4:]
-            place = Path(os.path.normpath(link.parent / goal / place.relative_to(link)))
-        raise Impossible(f"the links of {place.name} go round in a circle")
+            here = here.parent / goal.anchor
+            rest += reversed(goal.parts[1:] if goal.anchor else goal.parts)
+        end = here.resolve()  # on Windows, with the letters as the disk has them
+        for one in (end, *end.parents):  # the folder can have a second name, through a link above it
+            with contextlib.suppress(OSError):
+                if one == self.folder or os.path.samefile(one, self.folder):
+                    return self.folder / end.relative_to(one)
+        return None
 
     def _hidden(self, name: str) -> str:
         """Why an agent may not see a file, or nothing."""
@@ -187,6 +198,7 @@ class Workspace:
         closed: list[OSError] = []
         for folder, folders, files in os.walk(self.folder, onerror=closed.append):
             folders[:] = sorted(one for one in folders if one not in SKIPPED and (one[0] != "." or one == ".github"))
+            folders[:] = [one for one in folders if not _is_link(Path(folder, one))]
             for file in files:
                 name = Path(folder, file).relative_to(self.folder).as_posix()
                 if policy.covers(pattern, name) and not self._hidden(name):
@@ -217,6 +229,22 @@ class Workspace:
         if "\0" in text:
             raise Impossible(f"{name} holds no text")
         return text
+
+
+def _is_link(place: Path) -> bool:
+    """Whether it leads elsewhere.  On Windows a junction does too, which Python 3.11 takes for a plain folder."""
+    try:
+        found = os.lstat(place)
+    except OSError:
+        return False
+    return stat.S_ISLNK(found.st_mode) or getattr(found, "st_reparse_tag", 0) == JUNCTION
+
+
+def _goal(link: Path) -> Path:
+    goal = os.readlink(link)
+    if sys.platform == "win32":  # it tells the long form, such as \\?\C:\... and \\?\UNC\machine\...
+        goal = re.sub(r"^\\\\\?\\(?:(?=\w:)|(UNC\\))", lambda long: r"\\" if long[1] else "", goal)
+    return Path(goal)
 
 
 def _put(place: Path, new: bytes, old: bytes | None) -> None:

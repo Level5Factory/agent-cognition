@@ -1,5 +1,6 @@
 import contextlib
 import os
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -159,11 +160,13 @@ def test_a_project_that_nobody_can_open(files: Workspace, monkeypatch: pytest.Mo
 
 def test_what_is_outside_is_not_even_looked_at(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
     outside = ["//evil.example/share/x", "//./pipe/x", "../outside.txt"]
-    outside += ["\\\\evil.example\\share\\x", "\\\\.\\pipe\\x"] if sys.platform == "win32" else []
-    with contextlib.suppress(OSError):  # some systems make no links
-        for number, path in enumerate(list(outside)):
-            (files.folder / f"{number}.txt").symlink_to(path)
-            outside.append(f"{number}.txt")
+    if sys.platform == "win32":  # there, also through a link
+        far = ["\\\\evil.example\\share\\x", "\\\\.\\pipe\\x", "\\\\?\\UNC\\evil.example\\share\\x"]
+        with contextlib.suppress(OSError):  # not everyone may make links
+            for number, path in enumerate(far):
+                (files.folder / f"{number}.txt").symlink_to(path)
+                outside.append(f"{number}.txt")
+        outside += far
     looked: list[str] = []
 
     def watched(now: Callable[..., Any]) -> Callable[..., Any]:
@@ -173,15 +176,45 @@ def test_what_is_outside_is_not_even_looked_at(files: Workspace, monkeypatch: py
 
         return look
 
-    for place, name in ((os.path, "islink"), (os, "readlink"), (os, "stat"), (os, "lstat"), (Path, "resolve")):
+    for place, name in ((os.path, "samefile"), (os, "readlink"), (os, "stat"), (os, "lstat"), (Path, "resolve")):
         monkeypatch.setattr(place, name, watched(getattr(place, name)))
     for path in outside:
         with pytest.raises(Refused, match="is not a file inside"):
             files.read(path)
     assert files.search("private", "*.txt")[0] == []
     monkeypatch.undo()
-    top = [str(files.folder), *map(str, files.folder.parents)]
-    assert [path for path in looked if not path.startswith(str(files.folder)) and path not in top] == []
+    assert looked and [path for path in looked if not path.startswith(str(files.folder))] == []
+
+
+def test_a_project_with_two_names(tmp_path: Path) -> None:
+    shop = tmp_path / "real/shop"
+    (shop / "config/deep").mkdir(parents=True)
+    for name in ("config/rules.toml", "config/held.txt", "config/plain.txt", "policy.toml", "config/policy.toml"):
+        (shop / name).write_text("sum")
+    try:
+        (tmp_path / "home").symlink_to(tmp_path / "real", target_is_directory=True)
+        (shop / "cognition.toml").symlink_to(tmp_path / "home/shop/config/rules.toml")
+        (shop / ".env").symlink_to(Path("../../home/shop/config/held.txt"))
+        (shop / "deep").symlink_to(Path("config/deep"), target_is_directory=True)
+        (shop / "agent-policy.toml").symlink_to(Path("deep/../policy.toml"))  # the one in config, not the one beside it
+    except OSError:
+        pytest.skip("this system makes no links")
+    for folder in (shop, tmp_path / "home/shop"):
+        files = Workspace(folder)
+        for path in ("config/rules.toml", "config/held.txt", "config/policy.toml"):
+            with pytest.raises(Refused):
+                files.read(path)
+        assert files.names() == ["config/plain.txt", "policy.toml"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows has junctions")
+def test_a_junction_leads_nowhere(files: Workspace) -> None:
+    for name, goal in {"up": files.folder.parent, "same": files.folder / "src"}.items():
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(files.folder / name), str(goal)], check=True)
+    assert not [name for name in files.names() if name.startswith(("up", "same"))]
+    with pytest.raises(Refused):
+        files.read("up/outside.txt")
+    assert files.read("same/cart.py") == files.read("src/cart.py")
 
 
 def test_a_full_disk_costs_no_text(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -305,7 +338,7 @@ def test_a_way_back_hides_no_link(files: Workspace) -> None:
         (files.folder / "in").symlink_to(files.folder / "README.md")
         (files.folder / "loop").symlink_to(files.folder / "loop")
         (files.folder / "out").symlink_to(files.folder.parent / "outside.txt")
-        (files.folder / "far").symlink_to(Path("loop/../out"))
+        (files.folder / "far").symlink_to(Path("src/../out"))
         (files.folder / "one").symlink_to(Path("loop/../two"))
         (files.folder / "two").symlink_to(Path("loop/../one"))
     except OSError:

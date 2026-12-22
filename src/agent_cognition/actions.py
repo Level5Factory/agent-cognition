@@ -28,7 +28,7 @@ LISTED = 500  # names of files that are shown at once
 NAMED = 5  # of those that could not be searched
 HOLE = re.compile(r"\{(\w+)\}", re.ASCII)
 # What tells that a variable holds a secret: its name, or its value, such as the address of a database.
-SECRET = re.compile("KEY|TOKEN|SECRET|PASS|_PWD|_PAT$|CREDENTIAL|AUTH|COOKIE", re.IGNORECASE)
+SECRET = re.compile("KEY|TOKEN|SECRET|PASS|_PWD|_PAT$|CREDENTIAL|AUTH(?!ORS?(_|$))|COOKIE", re.IGNORECASE)
 PASSWORD = re.compile(r"://[^/@\s]*:[^/@\s]+@")
 TEXT, NUMBER = {"type": "string"}, {"type": "integer"}
 Arguments = Mapping[str, Any]
@@ -94,6 +94,8 @@ class Toolbox:
     def contract(self) -> Contract:
         """What to ask a model for, so that it picks one action.  Tools that it may not use are not offered."""
         offered = {name: tool.schema() for name, tool in self.tools.items() if self.may(tool.changes)}
+        if not offered:
+            raise ValueError(f"no tool changes as little as is allowed here, which is {self.allowed}")
         examples = [{"tool": "read", "path": "README.md"}] if offered.get("read") == LOOKING[1].schema() else []
         return Contract("action", {"type": "object", "oneOf": list(offered.values()), "examples": examples})
 
