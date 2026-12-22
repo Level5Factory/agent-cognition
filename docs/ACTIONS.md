@@ -29,12 +29,12 @@ changes = "nothing"
 | `takes` | What each `{name}` is |
 | `changes` | One of the three labels; `permanent` unless you set it. The engine can't check it, so say what is true at worst |
 | `timeout` | Seconds until it is stopped; 600 unless you set it |
-| `keep` | Variables that the command needs although their names look like a secret |
+| `keep` | Variables that the command needs although they look like a secret |
 
 - **No shell reads the command**, so nothing that an agent fills in can start a second one. An argument that begins with a `{name}` can't begin with a dash, because the command would take it for an option.
 - **A command that runs files of the project can do whatever they say.** That includes its tests. An agent that may change files writes what such a command does, so the label is `permanent`, unless all of it happens in a container where nothing can be lost.
 - **The program's own rules still count.** Never give an agent a command that runs whatever it is given, such as `sh -c {line}`, unless it is meant to do anything at all.
-- **Secrets stay behind.** A command does not get the variables whose names hold KEY, TOKEN, SECRET, PASSW, CREDENTIAL or AUTH.
+- **Secrets stay behind.** A command does not get the variables whose names hold KEY, TOKEN, SECRET, PASSW, CREDENTIAL or AUTH, or whose value is an address with a password in it.
 
 ## What an agent can't reach
 

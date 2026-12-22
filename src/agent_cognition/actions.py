@@ -9,7 +9,7 @@ import re
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence, Set
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -27,6 +27,7 @@ TIMEOUT = 600.0  # seconds, unless a tool sets its own
 LISTED = 500  # names of files that are shown at once
 HOLE = re.compile(r"\{(\w+)\}", re.ASCII)
 SECRET = re.compile("KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH", re.IGNORECASE)  # in the name of a variable
+PASSWORD = re.compile(r"://[^/@\s]*:[^/@\s]+@")  # in its value, such as the address of a database
 TEXT, NUMBER = {"type": "string"}, {"type": "integer"}
 Arguments = Mapping[str, Any]
 
@@ -104,6 +105,8 @@ class Toolbox:
 
         The log learns of it before it happens, so that a crash does not hide it.
         """
+        if tool := self.tools.get(action.tool):  # whatever the action says of itself
+            action = replace(action, changes=tool.changes)
         if log:
             log.add(ACTION, action.record())
         begun = time.monotonic()
@@ -126,8 +129,10 @@ class Toolbox:
             return "done", tool.act(self.workspace, action.arguments)
         except Refused as error:
             return "refused", str(error)
-        except (Impossible, OSError) as error:
+        except Impossible as error:
             return "failed", str(error)
+        except OSError as error:  # its own text can hold paths of this machine
+            return "failed", error.strerror or str(error)
 
 
 def _list(files: Workspace, given: Arguments) -> str:
@@ -137,9 +142,10 @@ def _list(files: Workspace, given: Arguments) -> str:
 
 
 def _search(files: Workspace, given: Arguments) -> str:
-    found, count = files.search(given["text"], given.get("files", "**"))
+    found, count, unread = files.search(given["text"], given.get("files", "**"))
     more = [f"({count - len(found)} more lines hold it)"] if count > len(found) else []
-    return "\n".join([*found, *more]) or "no line holds it"
+    more += [f"({unread} file{'s' if unread > 1 else ''} could not be read)"] if unread else []
+    return "\n".join([*(found or ["no line holds it"]), *more])
 
 
 FILES = "Which files, as a pattern: * is any name, and ** any number of folders."
@@ -252,7 +258,8 @@ def _command(run: Sequence[str], timeout: float, keep: Set[str]) -> Callable[[Wo
             raise Impossible(f"there is no command {run[0]!r}")
         if given and program.casefold().endswith((".cmd", ".bat")):
             raise Refused(f"{run[0]} is a batch file, and Windows would read a part of an argument as a command")
-        kept = {name: held for name, held in os.environ.items() if name.upper() in keep or not SECRET.search(name)}
+        secret = {name for name, held in os.environ.items() if SECRET.search(name) or PASSWORD.search(held)}
+        kept = {name: held for name, held in os.environ.items() if name not in secret or name.upper() in keep}
         with tempfile.TemporaryFile() as out:
             end = process.run([program, *filled], files.folder, out, timeout, environment=kept, alone=True)
             text, cut = process.ending(out)

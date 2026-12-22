@@ -292,7 +292,8 @@ def _pause(error: HTTPError, tries: int) -> float | None:
         asked = float(told)
     except ValueError:
         try:
-            asked = (parsedate_to_datetime(told).astimezone(UTC) - datetime.now(UTC)).total_seconds()
+            day = parsedate_to_datetime(told)
+            asked = (day.replace(tzinfo=day.tzinfo or UTC) - datetime.now(UTC)).total_seconds()
         except (ValueError, OverflowError):
             return 2.0 ** (tries - 1)
     return max(asked, 0.0) if asked <= LONGEST_WAIT else None

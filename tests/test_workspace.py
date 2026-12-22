@@ -64,8 +64,8 @@ def test_reading(files: Workspace) -> None:
     assert files.read("src/cart.py", 2) == "(lines 2 to 3 of 3)\n    return sum(prices)\n"
     assert files.names() == [".github/workflows/ci.yml", "README.md", "src/cart.py", "src/user/name.py"]
     assert files.names("src/*") == ["src/cart.py"]
-    assert files.search("sum") == (["src/cart.py:2: return sum(prices)"], 1)
-    assert files.search("sum", "*.md") == ([], 0)
+    assert files.search("sum") == (["src/cart.py:2: return sum(prices)"], 1, 0)
+    assert files.search("sum", "*.md") == ([], 0, 0)
 
 
 def test_a_long_file_is_shown_in_parts(files: Workspace) -> None:
@@ -83,8 +83,42 @@ def test_a_long_file_is_shown_in_parts(files: Workspace) -> None:
 
 def test_a_search_with_many_lines(files: Workspace) -> None:
     files.write("many.txt", "\n".join(["y" * 1000] * 250))
-    found, count = files.search("y")
-    assert (len(found), count, len(found[0])) == (workspace.FOUND, 250, len("many.txt:1: ") + workspace.WIDEST)
+    found, count, _ = files.search("y")
+    assert (len(found), count, found[0]) == (workspace.FOUND, 250, f"many.txt:1: {'y' * workspace.WIDEST}...")
+    files.write("wide.txt", f"{'a' * 1000}here{'b' * 1000}")
+    (line,), _, _ = files.search("here")
+    assert line == f"wide.txt:1: ...{'a' * 100}here{'b' * 196}..."
+
+
+def test_a_file_that_nobody_can_read(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    read = Path.read_bytes
+
+    def closed(path: Path) -> bytes:
+        if path.name == "README.md":
+            raise PermissionError(13, "Permission denied", str(path))
+        return read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", closed)
+    assert files.search("sum") == (["src/cart.py:2: return sum(prices)"], 1, 1)
+
+
+def test_a_full_disk_costs_no_text(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    write = Path.write_bytes
+
+    def full(path: Path, data: bytes) -> int:
+        write(path, data[:5])
+        if len(data) > 10:
+            raise OSError(28, "No space left on device", str(path))
+        return write(path, data)
+
+    monkeypatch.setattr(Path, "write_bytes", full)
+    for path in ("README.md", "new.txt"):
+        with pytest.raises(OSError, match="No space left"):
+            files.write(path, "x" * 99)
+    with pytest.raises(OSError, match="No space left"):
+        files.replace("README.md", "Shop", "x" * 99)
+    assert files.read("README.md") == "# Shop\n"
+    assert files.names("*") == ["README.md"]
 
 
 @pytest.mark.parametrize("line", [0, -1, 4])
@@ -117,6 +151,8 @@ OUT_OF_REACH = [
     ".envrc",
     "config/prod.env",
     "secrets.yaml",
+    "certs/localhost:8443.key",  # a colon is a sign like others, except on Windows
+    ".env:old",
 ]
 
 
@@ -145,7 +181,7 @@ def test_what_only_looks_like_it(files: Workspace, path: str) -> None:
 def test_a_model_sees_only_what_its_vendor_may(files: Workspace) -> None:
     some = Workspace(files.folder, ["src/user/**", "*.md"])
     assert some.names() == ["README.md", "src/user/name.py"]
-    assert some.search("sum") == ([], 0)
+    assert some.search("sum") == ([], 0, 0)
     assert some.read("README.md") == "# Shop\n"
     for path in ("src/cart.py", "src/user/../cart.py"):
         with pytest.raises(Refused, match=r"src/cart\.py may not be shown to this model"):
@@ -176,7 +212,7 @@ def test_links(files: Workspace) -> None:
     with pytest.raises(Impossible, match=r"in is a link to README\.md"):
         files.delete("in")
     assert files.read("in") == "# Shop\n"
-    assert files.search("private") == ([], 0)
+    assert files.search("private") == ([], 0, 0)
     assert not (files.folder.parent / "new.txt").exists()
 
 
@@ -202,7 +238,7 @@ def test_rules_and_secrets_that_are_links(files: Workspace) -> None:
             with pytest.raises(Refused, match=r"belongs to the rules|may hold a secret"):
                 act(path)
     assert files.names("config/**") == ["config/plain.txt"]
-    assert files.search("sum", "config/**") == (["config/plain.txt:1: sum"], 1)
+    assert files.search("sum", "config/**") == (["config/plain.txt:1: sum"], 1, 0)
     assert (files.folder / "config/rules.toml").read_text() == "sum" and not (files.folder / "config/new.toml").exists()
 
 
@@ -250,7 +286,7 @@ def test_new_lines_end_as_those_around_them(files: Workspace, held: bytes, old: 
 
 def test_a_search_counts_lines_as_reading_does(files: Workspace) -> None:
     (files.folder / "some.txt").write_bytes("a\x0cb\u2028c\r\nhere\n".encode())
-    assert files.search("here") == (["some.txt:2: here"], 1)
+    assert files.search("here") == (["some.txt:2: here"], 1, 0)
     assert files.read("some.txt", 2) == "(lines 2 to 3 of 3)\nhere\n"
 
 
@@ -295,7 +331,7 @@ def test_what_can_not_be_done(files: Workspace, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(workspace, "LARGEST", 5)
     with pytest.raises(Impossible, match="larger than 5 bytes"):
         files.read("README.md")
-    assert files.search("Shop") == ([], 0)
+    assert files.search("Shop") == ([], 0, 0)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="there are no such files")

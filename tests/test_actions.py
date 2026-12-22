@@ -144,6 +144,25 @@ def test_the_log_learns_of_an_action_before_it_happens(tmp_path: Path) -> None:
     assert [event.kind for event in events.read(log.path).events] == ["action"]
 
 
+def test_the_log_takes_the_label_of_the_tool(tmp_path: Path) -> None:
+    log = events.Writer(tmp_path / "log")
+    box = toolbox(tmp_path, "permanent", Tool("send", "Sends.", lambda files, given: "sent"))
+    assert box.act(Action("send", {}, "nothing"), log).answer == "done"
+    assert events.read(log.path).events[0].data["changes"] == "permanent"
+
+
+def test_what_could_not_be_read_is_told_without_the_path_of_the_machine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def closed(path: Path) -> bytes:
+        raise PermissionError(13, "Permission denied", str(path))
+
+    box = toolbox(tmp_path)
+    monkeypatch.setattr(Path, "read_bytes", closed)
+    assert used(box, "search", text="one").text == "no line holds it\n(1 file could not be read)"
+    assert used(box, "read", path="a.txt").text == "Permission denied"
+
+
 def test_an_error_of_the_system_is_told(tmp_path: Path) -> None:
     def full(files: Workspace, given: object) -> str:
         raise OSError("the disk is full")
@@ -202,9 +221,11 @@ def test_a_command_that_fails(tmp_path: Path) -> None:
 def test_a_command_gets_no_secrets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("SOME_API_KEY", "Github_Token", "DB_PASSWORD", "SSH_AUTH_SOCK", "KEPT_TOKEN", "PLAIN"):
         monkeypatch.setenv(name, "a mark")
-    text = command("import os; print(*sorted(n.upper() for n in os.environ if os.environ[n] == 'a mark'))")
+    monkeypatch.setenv("DATABASE_URL", "postgres://me:pass@host/a mark")
+    monkeypatch.setenv("PLAIN_URL", "postgres://me@host:80/a mark")
+    text = command("import os; print(*sorted(n.upper() for n in os.environ if 'a mark' in os.environ[n]))")
     box = toolbox(tmp_path, "permanent", *commands(tmp_path, f"{text}keep = ['Kept_Token']"))
-    assert used(box, "go").text == "exit code 0\nKEPT_TOKEN PLAIN"
+    assert used(box, "go").text == "exit code 0\nKEPT_TOKEN PLAIN PLAIN_URL"
     assert os.environ["SOME_API_KEY"] == "a mark"
 
 

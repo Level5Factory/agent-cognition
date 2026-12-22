@@ -63,22 +63,26 @@ class Workspace:
         """The files that a pattern names, without those that an agent may not see."""
         return sorted(name for name in self._all() if policy.covers(pattern, name))
 
-    def search(self, text: str, pattern: str = "**") -> tuple[list[str], int]:
-        """The first lines that hold a text, each with its file and number, and how many there are."""
+    def search(self, text: str, pattern: str = "**") -> tuple[list[str], int, int]:
+        """The first lines that hold a text, each with its file and number.  Then how many there are, and how many files
+        nobody could read."""
         if not text or "\n" in text:
             raise Impossible("the text to look for must be a part of one line")
-        found, count = [], 0
+        found, count, unread = [], 0, 0
         for name in self.names(pattern):
             try:
                 lines = self._text(name).replace("\r\n", "\n").split("\n")  # counted as in read
             except (Refused, Impossible):  # it holds no text, for example
                 continue
+            except OSError:  # it is closed to this account, or gone by now
+                unread += 1
+                continue
             for number, line in enumerate(lines, 1):
                 if text in line:
                     count += 1
                     if count <= FOUND:
-                        found.append(f"{name}:{number}: {line.strip()[:WIDEST]}")
-        return found, count
+                        found.append(f"{name}:{number}: {_around(text, line)}")
+        return found, count, unread
 
     def write(self, path: str, text: str) -> str:
         """Write a whole file, new or not, and say which of the two it was."""
@@ -88,7 +92,7 @@ class Workspace:
             text = text.replace("\r\n", "\n").replace("\n", "\r\n")
         new = _encoded(text)
         place.parent.mkdir(parents=True, exist_ok=True)
-        place.write_bytes(new)
+        _put(place, new, old)
         return f"{name} is {'new' if old is None else 'replaced'}"
 
     def replace(self, path: str, old: str, new: str) -> str:
@@ -104,7 +108,7 @@ class Workspace:
         start, end = found[0].span(1)
         near = re.compile("\r?\n").search(text, start) or re.search("\r?\n", text)
         new = new.replace("\r\n", "\n").replace("\n", near[0] if near else "\n")
-        place.write_bytes(_encoded(text[:start] + new + text[end:]))
+        _put(place, _encoded(text[:start] + new + text[end:]), _encoded(text))
         return f"{name} is changed"
 
     def delete(self, path: str) -> str:
@@ -126,7 +130,8 @@ class Workspace:
         try:
             place = (self.folder / path).resolve()
         except (OSError, RuntimeError) as error:  # a link that leads to itself
-            raise Impossible(f"{path} can't be followed: {error}") from None
+            why = getattr(error, "strerror", None) or "its links go round in a circle"
+            raise Impossible(f"{path} can't be followed: {why}") from None
         if place == self.folder or not place.is_relative_to(self.folder):
             raise Refused(f"{path} is not a file inside the project's folder")
         name = place.relative_to(self.folder).as_posix()
@@ -146,12 +151,12 @@ class Workspace:
         """Why no agent may see a file, or nothing."""
         plain = _plain(name)
         linked = (why for place, why in self._linked.items() if plain[: len(place)] == place)
-        return _reserved(plain) or next(linked, "")
+        return _reserved(name) or next(linked, "")
 
     def _targets(self) -> Iterator[tuple[tuple[str, ...], str]]:
         """Where the rules and secrets at the top of the project really are, because each can be a link."""
         for one in self.folder.iterdir() if self.folder.is_dir() else ():
-            if why := _reserved(_plain(one.name)):
+            if why := _reserved(one.name):
                 with contextlib.suppress(OSError, RuntimeError):  # it leads to itself
                     place = one.resolve()
                     if place != self.folder and place.is_relative_to(self.folder):
@@ -185,15 +190,37 @@ class Workspace:
         return text
 
 
+def _put(place: Path, new: bytes, old: bytes | None) -> None:
+    """Write a file in its place, so that its owner and rights stay.  If the disk is full, the old text comes back."""
+    try:
+        place.write_bytes(new)
+    except OSError:
+        with contextlib.suppress(OSError):
+            place.unlink() if old is None else place.write_bytes(old)
+        raise
+
+
+def _around(text: str, line: str) -> str:
+    """The part of a line around a text."""
+    line = line.strip()
+    if len(line) <= WIDEST:
+        return line
+    start = max(0, min(line.find(text) - WIDEST // 3, len(line) - WIDEST))
+    end = start + WIDEST
+    return f"{'...' if start else ''}{line[start:end]}{'...' if end < len(line) else ''}"
+
+
 def _plain(name: str) -> tuple[str, ...]:
-    """The parts of a name as Windows understands them."""
+    """The parts of a name as Windows understands them, for which a colon ends the name of a file."""
     return tuple(part.casefold().split(":")[0].rstrip(". ") for part in PurePosixPath(name).parts)
 
 
-def _reserved(plain: Sequence[str]) -> str:
-    if not OWN.isdisjoint(plain):
+def _reserved(name: str) -> str:
+    whole = {part.casefold().rstrip(". ") for part in PurePosixPath(name).parts}  # elsewhere it is a sign like others
+    parts = {*whole, *_plain(name)}
+    if not OWN.isdisjoint(parts):
         return RULES
-    return "may hold a secret" if any(SECRET.fullmatch(part) for part in plain) else ""
+    return "may hold a secret" if any(SECRET.fullmatch(part) for part in parts) else ""
 
 
 def encodes(text: str) -> bool:

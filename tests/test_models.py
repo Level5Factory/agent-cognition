@@ -1,6 +1,7 @@
 import contextlib
 import json
 import socket
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -267,6 +268,18 @@ def test_a_busy_server_can_name_a_time(server: Server, seconds: int, least: floa
     server.answers = [error(503, "Later", retry_after=formatdate(time.time() + seconds, usegmt=True)), chat()]
     reply, (waited,) = said(model(server))
     assert (reply.text, least <= waited <= most) == ("Hi", True), waited
+
+
+def test_a_time_without_a_zone_is_that_of_greenwich(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    if sys.platform != "win32":
+        monkeypatch.setenv("TZ", "UTC+9")
+        time.tzset()
+    server.answers = [error(503, "Later", retry_after=time.asctime(time.gmtime(time.time() + 20))), chat()]
+    reply, waited = said(model(server))
+    if sys.platform != "win32":
+        monkeypatch.undo()
+        time.tzset()
+    assert (reply.text, len(waited)) == ("Hi", 1) and 15 <= waited[0] <= 20
 
 
 def test_a_busy_server_is_not_asked_for_ever(server: Server) -> None:
