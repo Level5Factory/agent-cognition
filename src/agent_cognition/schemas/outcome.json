@@ -16,7 +16,7 @@
     "text": { "description": "What the agent is shown.", "type": "string" },
     "seconds": { "type": "number", "minimum": 0 },
     "before": {
-      "description": "The copy of the project's files from before an action that could change them.",
+      "description": "The copy of the project's files from before an action that could change them. The part of its name before the hyphen is the same for the same files.",
       "type": "string"
     },
     "after": {

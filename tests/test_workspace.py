@@ -274,6 +274,8 @@ OUT_OF_REACH = [
     "infra/prod.auto.tfvars.json",
     ".env~",
     "#.env#",
+    ".env~~",
+    "##.env##",
     ".id_rsa.swp",
     "id_rsa.bak.1",
     "server.pem copy",

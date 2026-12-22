@@ -71,7 +71,8 @@ class Writer:
 
     def add(self, kind: str, data: dict[str, Any]) -> Event:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path, "a+b", buffering=0) as file, _locked(file):  # so that nothing is written after the lock
+        # Without a buffer, so that nothing is written after the lock.
+        with open(self.path, "a+b", buffering=0) as file, locked(file, "the log"):
             if file.seek(0, os.SEEK_END) < self._end:
                 raise LogError(f"{self.path} was shortened, and a log is only ever added to")
             file.seek(self._end)
@@ -134,12 +135,12 @@ def _event(line: bytes) -> Event:
 
 
 @contextmanager
-def _locked(file: FileIO) -> Iterator[None]:
+def locked(file: FileIO, name: str) -> Iterator[None]:
     """Let one process at a time write.  A process that ends, however it ends, lets go of the lock."""
     until = time.monotonic() + PATIENCE
     while not _lock(file):
         if time.monotonic() > until:
-            raise LogError(f"another process has held the log for {PATIENCE:.0f} seconds")
+            raise LogError(f"another process has held {name} for {PATIENCE:.0f} seconds")
         time.sleep(0.01)
     try:
         yield

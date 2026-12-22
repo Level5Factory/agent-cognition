@@ -94,7 +94,8 @@ def test_a_change_is_taken_back(tmp_path: Path) -> None:
     box, log = toolbox(tmp_path, "undoable"), events.Writer(tmp_path / ".agent-cognition/log.jsonl")
     first = used(box, "replace", path="./a.txt", old="one", new="1", log=log)  # a file that Git ignores
     second = used(box, "write", path="c.txt", text="c", log=log)
-    assert (first.changed, second.changed, second.before) == (["a.txt"], ["c.txt"], first.after)
+    assert (first.changed, second.changed) == (["a.txt"], ["c.txt"])
+    assert first.after and second.before and first.after.split("-")[0] == second.before.split("-")[0]
     assert first.before and sorted(box.undo(first.before, log)) == ["a.txt", "c.txt"]
     assert (tmp_path / "a.txt").read_text() == "one\ntwo\n" and not (tmp_path / "c.txt").exists()
     last = events.read(log.path).events[-1]
@@ -102,6 +103,18 @@ def test_a_change_is_taken_back(tmp_path: Path) -> None:
     assert schema.problems(last.data, schema.published("undo")) == []
     box.undo(last.data["from"])
     assert (tmp_path / "a.txt").read_text() == "1\ntwo\n" and (tmp_path / "c.txt").read_text() == "c"
+
+
+def test_a_folder_in_place_of_a_file(tmp_path: Path) -> None:
+    box = toolbox(tmp_path, "undoable")
+    (tmp_path / ".gitignore").write_text("out/\n")
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out/log").write_text("not asked for")
+    asked: dict[str, Any] = {"write": {"text": "x"}, "replace": {"old": "x", "new": "y"}, "delete": {}}
+    for tool, given in asked.items():
+        outcome = used(box, tool, path="out", **given)
+        assert outcome.answer == "failed" and "out" in outcome.text and "Git" not in outcome.text
+    assert "out/log" not in box.copies._git("ls-files")
 
 
 def test_nothing_is_changed_without_a_copy(tmp_path: Path) -> None:

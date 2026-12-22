@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from agent_cognition import events
 from agent_cognition.snapshots import SnapshotError, Snapshots
 
 
@@ -88,6 +89,139 @@ def test_a_file_that_git_ignores_comes_back_as_it_was_first_known(folder: Path) 
     assert ((folder / "out/log").read_bytes(), (folder / "out/new").read_bytes()) == (b"2", b"new")
 
 
+def test_a_file_that_was_there_when_the_same_files_were_there_twice(folder: Path) -> None:
+    (folder / "out/other").write_bytes(b"no copy ever holds it")
+    copies = Snapshots(folder)
+    start = copies.take()
+    before = copies.take(["out/log"])
+    (folder / "out/log").unlink()
+    after = copies.take(["out/log"])
+    assert after.split("-")[0] == start.split("-")[0]
+    assert copies.changed(start, after) == copies.changed(before, after) == ["out/log"]
+    for _ in range(2):  # the second time it is gone without a copy that was asked for it
+        now, files = copies.restore(start)
+        assert (files, (folder / "out/log").read_bytes()) == (["out/log"], b"1")
+        assert copies.restore(now)[1] == ["out/log"]
+        assert not (folder / "out/log").exists()
+
+
+@pytest.mark.parametrize("name", ["out/new", "in/new"])
+def test_a_new_file_goes_even_if_no_copy_was_made_after_it(folder: Path, name: str) -> None:
+    (folder / ".gitignore").write_text("out/\nin/\n")
+    copies = Snapshots(folder)
+    start = copies.take()
+    before = copies.take([name])
+    (folder / name).parent.mkdir(exist_ok=True)
+    for copy in (before, start):
+        (folder / name).write_bytes(b"new")
+        now, files = copies.restore(copy)
+        assert (files, (folder / name).exists()) == ([name], False)
+        copies.restore(now)
+        assert (folder / name).read_bytes() == b"new"
+        copies.restore(before)
+        (folder / name).parent.mkdir(exist_ok=True)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows seldom lets anybody make a link")
+def test_a_link_to_a_folder_where_a_file_was_not(folder: Path) -> None:
+    copies = Snapshots(folder)
+    before, first = copies.take(["new/b.bin"]), all_of(folder)
+    (folder / "new").symlink_to("src")
+    assert copies.restore(before)[1] == ["new"]
+    assert not (folder / "new").is_symlink() and all_of(folder) == first
+
+
+def test_an_undo_loses_nothing_that_git_ignores_by_now(folder: Path) -> None:
+    def forget(name: str) -> None:
+        """As with a file that was removed, was ignored from then on, and came back."""
+        (folder / name).unlink()
+        with (folder / ".gitignore").open("a") as file:
+            file.write(f"{name}\n")
+        copies.take()
+
+    (folder / "deep/in").mkdir(parents=True)
+    (folder / "deep/in/x").write_bytes(b"x")
+    copies = Snapshots(folder)
+    start, first = copies.take(["out/log"]), all_of(folder)
+    for name in ("a.txt", "src/b.bin", "deep/in/x", "out/log"):
+        forget(name)
+    (folder / "a.txt").write_bytes(b"has the same name")
+    (folder / "src/b.bin/more").mkdir(parents=True)
+    (folder / "src/b.bin/more/x").write_bytes(b"below a folder with the same name")
+    (folder / "deep/in").rmdir()
+    (folder / "deep/in").write_bytes(b"where a folder was")
+    (folder / "out/log").write_bytes(b"put there again")
+    with (folder / ".gitignore").open("a") as file:
+        file.write("deep/in\n")
+    second = all_of(folder)
+    now, files = copies.restore(start)
+    assert all_of(folder) == first
+    assert files == [".gitignore", "a.txt", "deep/in", "deep/in/x", "out/log", "src/b.bin", "src/b.bin/more/x"]
+    copies.restore(now)
+    assert all_of(folder) == second
+
+
+@pytest.mark.parametrize("name", ["src", "src/b.bin"])
+def test_an_undo_that_would_lose_a_repository_inside_changes_nothing(folder: Path, name: str) -> None:
+    copies = Snapshots(folder)
+    before = copies.take()
+    for file in ("src/b.bin", "src/large.big"):
+        (folder / file).unlink()
+    copies.take()
+    subprocess.run(["git", "init", "-q", str(folder / name)], check=True)
+    (folder / name / ("b.bin" if name == "src" else "own")).write_bytes(b"work")
+    there = all_of(folder)
+    with pytest.raises(SnapshotError, match=name):
+        copies.restore(before)
+    assert all_of(folder) == there
+
+
+def test_a_folder_is_no_file(folder: Path) -> None:
+    copies = Snapshots(folder)
+    before = copies.take()
+    assert copies.take(["out", "src"]) == before
+    (folder / "out/log").write_bytes(b"2")
+    assert copies.take() == before
+
+
+def test_letters_that_are_the_same_to_the_system(folder: Path) -> None:
+    copies = Snapshots(folder)
+    copies.take(["out/log"])
+    copies._git("config", "core.ignorecase", "true")
+    copies._see_kept(["OUT/log"])
+    with pytest.raises(SnapshotError, match="OUT/new"):
+        copies._see_kept(["OUT/log", "OUT/new"])
+
+
+def test_agents_at_the_same_time_lose_no_copy(folder: Path) -> None:
+    script = (
+        "import sys; from pathlib import Path; from agent_cognition.snapshots import Snapshots\n"
+        "copies, name = Snapshots(Path(sys.argv[1])), sys.argv[2]\n"
+        "for number in range(5):\n"
+        "    (copies.folder / name).write_text(str(number)); print(copies.take())"
+    )
+    running = [
+        subprocess.Popen([sys.executable, "-c", script, str(folder), name], stdout=subprocess.PIPE, text=True)
+        for name in ("one", "two", "three")
+    ]
+    taken = {copy for process in running for copy in process.communicate()[0].split()}
+    assert [process.returncode for process in running] == [0, 0, 0]
+    commits = Snapshots(folder)._git("log", "--format=%T-%H", "copies").split()
+    assert taken == set(commits)
+
+
+def test_an_agent_that_waits_too_long(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    copies = Snapshots(folder)
+    before = copies.take()
+    monkeypatch.setattr(events, "PATIENCE", 0.05)
+    with open(copies.store / "in-use", "a+b", buffering=0) as file, events.locked(file, "it"):
+        with pytest.raises(SnapshotError, match="another process has held the copies"):
+            copies.take()
+        with pytest.raises(SnapshotError, match="another process has held the copies"):
+            copies.restore(before)
+    assert copies.take() == before
+
+
 def test_what_was_ignored_until_now_stays(folder: Path) -> None:
     for name in ("sub/.gitignore", "sub/own.txt"):
         (folder / name).parent.mkdir(exist_ok=True)
@@ -96,11 +230,11 @@ def test_what_was_ignored_until_now_stays(folder: Path) -> None:
     before, first = copies.take(), all_of(folder)
     (folder / ".gitignore").unlink()
     (folder / "sub/.gitignore").write_text("")
-    (folder / "sub/own.md").write_text("made later, which nobody can know")
-    (folder / "sub/new.txt").write_text("new")
-    assert sorted(copies.changed(before, copies.take())) == [".gitignore", "sub/.gitignore", "sub/new.txt"]
-    copies.restore(before)
-    assert all_of(folder) == {**first, "sub/own.md": b"made later, which nobody can know"}
+    (folder / "sub/own.md").write_text("new")
+    (folder / "out/later").write_text("nobody can know that it is new")
+    names = [".gitignore", "sub/.gitignore", "sub/own.md"]
+    assert copies.changed(before, copies.take()) == copies.restore(before)[1] == names
+    assert all_of(folder) == {**first, "out/later": b"nobody can know that it is new"}
     (folder / "out/log").write_bytes(b"2")  # it is among the copies from now on
     copies.restore(copies.take())
     assert (folder / "out/log").read_bytes() == b"2"
@@ -164,7 +298,7 @@ def test_folders_that_others_fill_are_left_out(folder: Path) -> None:
     for name in ("node_modules", ".venv", "src/__pycache__"):
         (folder / name).mkdir()
         (folder / name / "x").write_bytes(b"x")
-    assert copies.take() == before
+    assert copies.changed(before, copies.take()) == []
 
 
 def test_the_history_of_the_project_is_not_touched(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -225,8 +359,8 @@ def test_copies_that_can_not_be_made(folder: Path, monkeypatch: pytest.MonkeyPat
 def test_a_copy_that_is_not_there(folder: Path) -> None:
     copies = Snapshots(folder)
     copies.take()
-    with pytest.raises(SnapshotError):
-        copies.restore("0" * 40)
-    with pytest.raises(SnapshotError, match="there is no copy --help"):
-        copies.restore("--help")
+    zeros = "0" * 40
+    for name in (zeros, f"{zeros}-{zeros}", zeros + copies.take()[40:], "--help"):
+        with pytest.raises(SnapshotError, match=f"there is no copy {name}"):
+            copies.restore(name)
     assert (folder / "a.txt").read_bytes() == b"one\r\ntwo\n"

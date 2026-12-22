@@ -5,6 +5,7 @@ Before 1.0 a minor version may change the interface, so pin the minor version.
 ## 0.1.6
 
 - Before an action that can change files, the engine keeps a copy of them, and `Toolbox.undo` brings it back. An outcome names that copy and the files that changed. Git keeps the copies, apart from the project's own history.
+- A path with a name of more than 255 characters is refused, and copies such as `.env~~` count as files that often hold secrets.
 
 ## 0.1.5
 
