@@ -60,11 +60,14 @@ def replay(events: Iterable[Event], step: Callable[[S, Event], S], start: S) -> 
 
 
 class Writer:
-    """Adds the events of one run to a log."""
+    """Adds the events of one run to a log, and shows each one to those who watch."""
 
-    def __init__(self, path: str | os.PathLike[str], run: str | None = None) -> None:
+    def __init__(
+        self, path: str | os.PathLike[str], run: str | None = None, watch: Iterable[Callable[[Event], object]] = ()
+    ) -> None:
         self.path = Path(path)
         self.run = run or secrets.token_hex(8)
+        self.watch = tuple(watch)
         self._end = 0  # how much of the log was read, always whole lines
         self._lines = 0
         self._numbers: dict[str, int] = {}
@@ -72,7 +75,7 @@ class Writer:
     def add(self, kind: str, data: dict[str, Any]) -> Event:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Without a buffer, so that nothing is written after the lock.
-        with open(self.path, "a+b", buffering=0) as file, locked(file, "the log"):
+        with open(self.path, "a+b", buffering=0, opener=_own) as file, locked(file, "the log"):
             if file.seek(0, os.SEEK_END) < self._end:
                 raise LogError(f"{self.path} was shortened, and a log is only ever added to")
             file.seek(self._end)
@@ -90,7 +93,14 @@ class Writer:
             self._end += len(new) + len(added)
             self._lines += len(lines) + added.count(b"\n")
             self._numbers = numbers | {self.run: event.seq}
+        for look in self.watch:
+            look(event)
         return event
+
+
+def _own(path: str, flags: int) -> int:
+    """A new log is for whoever makes it: it holds what an agent read, also from files that others can't open."""
+    return os.open(path, flags, 0o600)
 
 
 def _split(data: bytes) -> tuple[list[bytes], bytes]:

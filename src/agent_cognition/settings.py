@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 FILE = "cognition.toml"
-PARTS = ("checks", "models", "scripts", "tools")
+PARTS = ("checks", "limits", "models", "scripts", "tools")
 
 
 class SettingsError(ValueError):
@@ -22,12 +22,20 @@ def read(path: Path) -> dict[str, Any]:
         raise SettingsError(f"{path} can't be read: {error}") from None
 
 
-def tables(path: Path, part: str) -> dict[str, dict[str, Any]]:
-    """The tables of one part, by name, such as those under "checks"."""
+def table(path: Path, part: str) -> dict[str, Any]:
+    """The table of one part, such as "limits".  It is empty if the project says nothing about it."""
     found = read(path)
     for key in sorted(found.keys() - set(PARTS)):
         raise SettingsError(f"{path} has {key!r}, which is not known")
-    named = found.get(part, {})
-    if not isinstance(named, dict) or not all(isinstance(table, dict) for table in named.values()):
+    held = found.get(part, {})
+    if not isinstance(held, dict):
+        raise SettingsError(f"{path}: {part!r} must be a table")
+    return held
+
+
+def tables(path: Path, part: str) -> dict[str, dict[str, Any]]:
+    """The tables of one part, by name, such as those under "checks"."""
+    named = table(path, part)
+    if not all(isinstance(held, dict) for held in named.values()):
         raise SettingsError(f"{path}: {part!r} must hold a table for each name")
     return named

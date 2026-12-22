@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.7
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.8
    ```
 
    `pipx install` takes the same address.
@@ -58,7 +58,7 @@ Good to know:
 **In CI**, one line does the same, here in a step of GitHub Actions. Only exit code 0 is a pass. Use it instead of the steps that run the same commands, not beside them:
 
 ```yaml
-- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.7 agent-cognition check
+- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.8 agent-cognition check
 ```
 
 **To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md` and to CI. It leaves nothing else behind.
@@ -119,6 +119,10 @@ agent-cognition probe NAME
 
 In Python, `actions.Toolbox` offers a model tools to look at a project's files, to change them, to run the commands that you name, and to write scripts that run in a container without a network. Each says what it can change: nothing, something that can be undone, or something for good. Only looking is allowed until you say more, and a changed file can be brought back. [docs/ACTIONS.md](docs/ACTIONS.md) shows how.
 
+## Stop a run that costs too much or goes round in circles
+
+In Python, `governor.Governor` counts the steps, tokens, cost, time and failures of a run, and refuses an action that was tried again and again while nothing changed. [docs/LIMITS.md](docs/LIMITS.md) shows how, with any agent loop.
+
 ## More
 
 - What it must do: [docs/SPEC.md](docs/SPEC.md)
@@ -126,6 +130,7 @@ In Python, `actions.Toolbox` offers a model tools to look at a project's files, 
 - The design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Models and vendors: [docs/MODELS.md](docs/MODELS.md)
 - Tools for agents: [docs/ACTIONS.md](docs/ACTIONS.md)
+- Limits of a run: [docs/LIMITS.md](docs/LIMITS.md)
 - The work ahead: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Rules for contributors, human or not: [AGENTS.md](AGENTS.md)
 

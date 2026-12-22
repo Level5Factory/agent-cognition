@@ -37,6 +37,7 @@ These are examples. The name after `models.` is yours to choose, and the engine 
 | `tier` | `small`, `standard` or `frontier`: how much can be asked of it at once. `agent-cognition probe` measures it |
 | `tokens` | The most that it may write, with its hidden thinking; 16000 unless you set it |
 | `timeout` | Seconds to wait for an answer; 600 unless you set it |
+| `price` | What a million tokens cost, such as `price = { input = 4, cached = 0.2, written = 5, output = 20 }`. With it the log tells what each call cost, and a run can have a [limit on the cost](LIMITS.md). Tokens that came from [the server's cache](#pay-less-for-what-the-model-has-read-already), or were put there, count as `input` if `cached` or `written` is missing |
 | `extra` | Fields that are sent as they are, for what only this model knows. An older server that does not know `max_completion_tokens` needs `extra = { max_tokens = 4000 }`. Anthropic refuses `temperature`, `top_p` and `top_k` in [the version of its format](https://platform.claude.com/docs/en/api/versioning) that the engine uses, 2026-10-21 |
 | `cache` | [How the server keeps a conversation](#pay-less-for-what-the-model-has-read-already) that goes on. `true` unless you set it, `false` to ask for nothing, or the name of a field |
 

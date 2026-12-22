@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -138,6 +139,13 @@ def test_a_file_in_a_repository_inside(tmp_path: Path) -> None:
     assert outcome.answer == "failed" and "sub/new is in sub, a repository inside" in outcome.text
     assert not (tmp_path / "sub/new").exists()
     assert first.before and box.undo(first.before) == ["b.txt"]
+
+
+def test_a_tool_can_name_its_files_one_by_one(tmp_path: Path) -> None:
+    (tmp_path / ".gitignore").write_text("*.txt")
+    write = replace(actions.CHANGING[0], files=lambda files, given: (name for name in [given["path"]]))
+    box = Toolbox(Workspace(tmp_path), [write], "undoable")
+    assert used(box, "write", path="b.txt", text="b").changed == ["b.txt"]
 
 
 def test_nothing_is_changed_without_a_copy(tmp_path: Path) -> None:

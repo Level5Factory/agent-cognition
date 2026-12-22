@@ -23,6 +23,13 @@ def test_what_is_added_is_read_back(path: Path) -> None:
     assert [(event.run, event.seq) for event in log.events] == [("one", 1), ("two", 1), ("one", 2), ("one", 3)]
 
 
+def test_who_watches_sees_what_is_in_the_log(path: Path) -> None:
+    seen: list[Event] = []
+    log = Writer(path, watch=[seen.append, lambda event: seen.append(read(path).events[-1])])
+    added = [log.add("first", {"a": 1}), log.add("second", {})]
+    assert seen == [added[0], added[0], added[1], added[1]]
+
+
 def test_the_log_is_only_added_to(path: Path) -> None:
     writer = Writer(path)
     writer.add("start", {})
@@ -86,6 +93,15 @@ def test_other_damage_is_an_error(path: Path, damage: Callable[[list[bytes]], li
         read(path)
     with pytest.raises(LogError):
         Writer(path).add("step", {})
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such rights")
+def test_a_new_log_is_for_its_owner_alone(path: Path) -> None:
+    Writer(path).add("start", {})
+    assert path.stat().st_mode & 0o777 == 0o600
+    path.chmod(0o640)  # on purpose
+    Writer(path).add("start", {})
+    assert path.stat().st_mode & 0o777 == 0o640
 
 
 def test_a_shortened_log_is_an_error(path: Path) -> None:

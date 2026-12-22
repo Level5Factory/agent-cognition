@@ -26,6 +26,7 @@ LAYERS = [
     "snapshots",
     "actions",
     "sandbox",
+    "governor",
     "checks",
     "history",
     "chance",

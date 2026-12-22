@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition import contract, events, models, policy, schema
+from agent_cognition import contract, events, governor, models, policy, schema
 from agent_cognition.contract import Contract, Message
 from agent_cognition.models import CallError, Model, Reply, Scripted
 from agent_cognition.policy import Vendor
@@ -248,6 +248,60 @@ def test_a_count_that_can_not_be_one_is_unknown(server: Server) -> None:
     server.answers = [ok({"choices": [choice], "usage": counts})]
     reply, _ = said(model(server))
     assert (reply.text, reply.input_tokens, reply.cached_tokens, reply.output_tokens) == ("Hi", None, None, None)
+
+
+PRICE = {"input": 2.0, "cached": 0.2, "written": 2.5, "output": 10.0}
+
+
+def test_what_a_call_costs(server: Server) -> None:
+    def cost(answer: Answer, **more: Any) -> float | None:
+        server.answers = [answer]
+        return said(model(server, **more))[0].cost
+
+    million = 1_000_000
+    assert cost(chat()) is None  # nobody told what it costs
+    assert cost(chat(), key="", vendor="") == 0  # on this machine
+    assert cost(chat(), price=PRICE) == pytest.approx((3 * 2 + 5 * 0.2 + 4 * 2.5 + 7 * 10) / million)
+    assert cost(chat(), price={"input": 2, "output": 10}) == pytest.approx((12 * 2 + 7 * 10) / million)
+    assert cost(error(400, "No"), price=PRICE) == cost(error(400, "No")) == 0
+    sent = sum(len(message["content"].encode()) + 10 for message in HELLO)
+    uncounted = {"message": {"content": "Hi"}, "finish_reason": "stop"}
+    most = pytest.approx((sent * 2.5 + 99 * 10) / million)
+    assert cost(ok({"choices": [uncounted]}), price=PRICE, tokens=99) == most
+    server.before = lambda handler: handler.connection.shutdown(socket.SHUT_RDWR)
+    assert cost(chat(), price=PRICE, tokens=99) == most  # the connection broke, but it may be paid for
+    assert cost(error(504, "Too late"), price=PRICE, tokens=99) == most
+    assert cost(chat()) is None
+
+
+def test_the_most_that_was_written(server: Server) -> None:
+    def used(answer: Answer, **more: Any) -> tuple[int | None, float]:
+        """The most that was written, and what a governor counts for the call."""
+        server.answers = [answer]
+        called = model(server, tokens=99, **more)
+        reply = said(called)[0]
+        guard = governor.Governor(governor.Limits())
+        guard.see(events.Event(1, "run", 1, "", models.KIND, reply.record(called, HELLO)))
+        return reply.output_most, guard.used["tokens"]
+
+    sent = models.most_tokens(HELLO)
+    uncounted = ok({"choices": [{"message": {"content": "Hi"}, "finish_reason": "stop"}]})
+    assert used(chat()) == (7, 12 + 7)
+    assert used(uncounted) == (99, sent + 99)
+    assert used(uncounted, extra={"max_tokens": 200}) == (200, sent + 200)
+    assert used(ok({})) == (99, sent + 99)  # there was an answer, but in another format
+    assert used(error(400, "No")) == (0, sent)
+    assert used(error(504, "Too late")) == (99, sent + 99)
+    server.before = lambda handler: handler.connection.shutdown(socket.SHUT_RDWR)
+    assert used(chat()) == (99, sent + 99), "the connection broke, but the answer may have been written"
+
+
+def test_what_was_not_sent_costs_nothing(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    reply = models.say(model(server, price=PRICE), {}, HELLO)
+    assert (reply.cost, reply.output_most) == (0, 0)
+    monkeypatch.delenv("SOME_KEY")
+    reply = said(model(server, price=PRICE))[0]
+    assert (reply.cost, reply.output_most) == (0, 0)
 
 
 def test_a_scripted_model_keeps_what_it_was_asked_then() -> None:
@@ -490,6 +544,7 @@ key = "EXAMPLE_KEY"
 tier = "frontier"
 tokens = 500
 timeout = 30
+price = {{ input = 4, output = 20.5 }}
 extra = {{ reasoning_effort = "high" }}
 """
     assert loaded(tmp_path, text) == {
@@ -503,6 +558,7 @@ extra = {{ reasoning_effort = "high" }}
             tier="frontier",
             tokens=500,
             timeout=30,
+            price={"input": 4, "output": 20.5},
             extra={"reasoning_effort": "high"},
         ),
     }
@@ -522,6 +578,8 @@ extra = {{ reasoning_effort = "high" }}
         (f"{LOCAL}vendor = ''", 'vendor: "" is shorter than 1'),
         (f"{LOCAL}key = 'sk-secret-123'", "'key' must be the name of an environment variable, and never the key"),
         (f"{LOCAL}key = ['sk-secret-123']", "'key' must be the name of an environment variable"),
+        (f"{LOCAL}price = {{ input = 4 }}", "price: 'output' is missing"),
+        (f"{LOCAL}price = {{ input = -4, output = 1 }}", "price.input: -4 is less than 0"),
         (f"{LOCAL}extra = {{ day = 2026-12-22 }}", "date is not JSON serializable"),
         (f"{LOCAL}cache = 'key'\nextra = {{ key = 'x' }}", "'extra' can't hold 'key'"),
         (f"{LOCAL}extra = {{ stream = true }}", "'extra' can't hold 'stream'"),

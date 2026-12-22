@@ -94,7 +94,13 @@ class Outcome:
 class Toolbox:
     """The tools that an agent has in a project, and the most that it may change with them."""
 
-    def __init__(self, workspace: Workspace, tools: Iterable[Tool], allowed: Change = "nothing") -> None:
+    def __init__(
+        self,
+        workspace: Workspace,
+        tools: Iterable[Tool],
+        allowed: Change = "nothing",
+        guards: Iterable[Callable[[Action], str]] = (),
+    ) -> None:
         self.workspace = workspace
         self.tools: dict[str, Tool] = {}
         for tool in tools:
@@ -102,6 +108,7 @@ class Toolbox:
                 raise SettingsError(f"two tools have the name {tool.name!r}")
             self.tools[tool.name] = tool
         self.allowed = allowed
+        self.guards = tuple(guards)  # each may say why an action is refused
         self.copies = Snapshots(workspace.folder)
 
     def may(self, changes: Change) -> bool:
@@ -154,10 +161,13 @@ class Toolbox:
         if not self.may(tool.changes):
             what = {"undoable": "files", "permanent": "something for good"}.get(tool.changes)
             return Outcome("refused", f"{tool.name} can change {what}, and that is not allowed here")
+        for guard in self.guards:
+            if why := guard(action):
+                return Outcome("refused", why)
         if tool.changes == "nothing":
             return self._tried(tool, action.arguments)
         try:
-            files = tool.files(self.workspace, action.arguments)
+            files = list(tool.files(self.workspace, action.arguments))
             before = self.copies.take(files)
         except Refused as error:
             return Outcome("refused", str(error))
@@ -166,7 +176,7 @@ class Toolbox:
             return Outcome("failed", text, detail=detail)
         outcome = replace(self._tried(tool, action.arguments), before=before)
         try:
-            now = tool.files(self.workspace, action.arguments)
+            now = list(tool.files(self.workspace, action.arguments))
             after, changed = self.copies.take_again(before, now, set(now).difference(files))
             return replace(outcome, after=after, changed=changed)
         except (Refused, Impossible, SnapshotError, OSError) as error:
