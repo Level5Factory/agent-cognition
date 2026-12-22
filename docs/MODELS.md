@@ -112,6 +112,6 @@ answer = contract.ask(call, "Which file should be read first?", step, log=log)
 
 - **`models.say`** gives back everything about one call: the text, the tokens, the time, and what went wrong. **`models.connect`** gives a function that returns only the text, and raises a `CallError` if there is no whole answer.
 - **What goes wrong has one of four names.** `not allowed`: nothing was sent. `refused`: the model or its server declined. `cut off`: the limit was reached before the answer was whole, so it is never used. `failed`: all else.
-- **A busy server is asked again**, at most twice, and as late as it asks for, up to a minute. A request that broke off while the model was answering is not sent again, because it may be paid for already.
+- **A busy server is asked again**, at most twice, and as late as it asks for, up to a minute. A request that broke off while the model was answering, or that a gateway gave up on, is not sent again, because it may be paid for already.
 - **Every call is in the log**, with what was sent and what came back, in a [published format](../src/agent_cognition/schemas/model-call.json). The key never is. Keep the log out of Git if your prompts hold anything private.
 - **For tests**, `models.Scripted("first answer", "second answer")` stands in for a model, and keeps what it was asked. With the answers from a log, it goes through a run again.
