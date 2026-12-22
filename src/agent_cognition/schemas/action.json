@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:action:1",
+  "title": "Action",
+  "description": "What an agent is about to do: the data of an event of the kind action. Its outcome is the next event.",
+  "type": "object",
+  "required": ["v", "tool", "arguments", "changes"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "tool": { "type": "string" },
+    "arguments": { "description": "What the tool was given, by name.", "type": "object" },
+    "changes": {
+      "description": "What the action can change: nothing, something that can be undone, or something for good.",
+      "enum": ["nothing", "undoable", "permanent"]
+    }
+  }
+}

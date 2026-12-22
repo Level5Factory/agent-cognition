@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 FILE = "cognition.toml"
-PARTS = ("checks", "models")
+PARTS = ("checks", "models", "tools")
 
 
 class SettingsError(ValueError):

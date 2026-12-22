@@ -11,6 +11,8 @@ import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from http.client import HTTPException, HTTPResponse
 from pathlib import Path
 from typing import Any, Literal
@@ -81,14 +83,20 @@ class Model:
         parts = URL.fullmatch(self.url)
         if not parts or not parts[4].endswith(("/chat/completions", "/messages")):
             raise SettingsError("'url' must be a whole address that ends with /chat/completions or /messages")
+        try:
+            (urlsplit(self.url).hostname or "").encode("idna")
+            _ = urlsplit(self.url).port
+        except ValueError:
+            raise SettingsError("'url' has a host or a port that can't exist") from None
         if not self.local and (parts[1] != "https" or not self.vendor):
             raise SettingsError("a model that is not on this machine needs a 'vendor' and an address with https")
         if not re.fullmatch(r"([A-Za-z_]\w*)?", self.key, re.ASCII):
             raise SettingsError("'key' must be the name of an environment variable, and never the key itself")
-        if taken := sorted(self.extra.keys() & self._set):
-            raise SettingsError(f"'extra' can't hold {taken[0]!r}, because the engine sets it")
-        if isinstance(self.cache, str) and (not self.cache.isidentifier() or self.cache in self._set):
+        named = {self.cache} if isinstance(self.cache, str) else set()
+        if not all(name.isidentifier() for name in named) or named & self._set:
             raise SettingsError("'cache' must be true, false or the name of a field, such as 'prompt_cache_key'")
+        if taken := sorted(self.extra.keys() & (self._set | named)):
+            raise SettingsError(f"'extra' can't hold {taken[0]!r}, because the engine sets it")
 
     @property
     def local(self) -> bool:
@@ -279,10 +287,14 @@ def _pause(error: HTTPError, tries: int) -> float | None:
     """How long to wait before the request is sent again, or None if that is of no use."""
     if error.code in PAID or (error.code not in (408, 409, 429) and error.code < 500):
         return None
+    told = error.headers.get("retry-after", "")
     try:
-        asked = float(error.headers.get("retry-after", ""))
+        asked = float(told)
     except ValueError:
-        return 2.0 ** (tries - 1)
+        try:
+            asked = (parsedate_to_datetime(told).astimezone(UTC) - datetime.now(UTC)).total_seconds()
+        except (ValueError, OverflowError):
+            return 2.0 ** (tries - 1)
     return max(asked, 0.0) if asked <= LONGEST_WAIT else None
 
 
@@ -294,9 +306,14 @@ def _told(error: HTTPError, key: str) -> str:
     except (OSError, HTTPException):
         return ""
     try:
-        text = str(json.loads(raw)["error"]["message"])
-    except (ValueError, LookupError, TypeError, RecursionError):
+        found = json.loads(raw)
+    except (ValueError, RecursionError):
         text = raw.decode("utf-8", "replace")
+    else:
+        try:
+            text = str(found["error"]["message"])
+        except (LookupError, TypeError):  # written anew, so that no escaped letter hides the key
+            text = json.dumps(found, ensure_ascii=False)
     text = " ".join("".join(sign if sign.isprintable() else " " for sign in text).split())
     if key:
         text = text.replace(key, "(the key)")

@@ -1,0 +1,219 @@
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from agent_cognition import actions, contract, events, schema
+from agent_cognition.actions import Action, Change, Outcome, Tool, Toolbox
+from agent_cognition.models import Scripted
+from agent_cognition.settings import SettingsError
+from agent_cognition.workspace import Workspace
+
+ALL = (*actions.LOOKING, *actions.CHANGING)
+
+
+def toolbox(folder: Path, allowed: Change = "nothing", *more: Tool) -> Toolbox:
+    (folder / "a.txt").write_text("one\ntwo\n")
+    return Toolbox(Workspace(folder), [*ALL, *more], allowed)
+
+
+def used(box: Toolbox, tool: str, log: events.Writer | None = None, **arguments: Any) -> Outcome:
+    action = Action(tool, arguments, box.tools[tool].changes)
+    outcome = box.act(action, log)
+    assert schema.problems(action.record(), schema.published("action")) == []
+    assert schema.problems(outcome.record(), schema.published("outcome")) == []
+    return outcome
+
+
+def commands(folder: Path, text: str) -> list[Tool]:
+    path = folder / "cognition.toml"
+    path.write_text(text, encoding="utf-8")
+    return actions.load(path)
+
+
+def command(code: str, *more: str) -> str:
+    return f"[tools.go]\ndescription = 'Goes.'\nrun = {json.dumps([sys.executable, '-c', code, *more])}\n"
+
+
+def test_an_agent_may_only_look_at_first(tmp_path: Path) -> None:
+    box = toolbox(tmp_path)
+    assert used(box, "read", path="a.txt").text == "one\ntwo\n"
+    assert used(box, "list").text == "a.txt"
+    assert used(box, "list", files="*.py").text == "no file has such a name"
+    assert used(box, "search", text="two").text == "a.txt:2: two"
+    assert used(box, "search", text="2").text == "no line holds it"
+    for outcome in (
+        used(box, "write", path="a.txt", text=""),
+        used(box, "replace", path="a.txt", old="one", new="1"),
+        used(box, "delete", path="a.txt"),
+    ):
+        assert (outcome.answer, "can change files, and that is not allowed here" in outcome.text) == ("refused", True)
+    assert (tmp_path / "a.txt").read_text() == "one\ntwo\n"
+
+
+def test_an_agent_that_may_change_files(tmp_path: Path) -> None:
+    box = toolbox(tmp_path, "undoable")
+    assert used(box, "write", path="b.txt", text="x").answer == "done"
+    assert used(box, "replace", path="b.txt", old="x", new="y").answer == "done"
+    assert (tmp_path / "b.txt").read_text() == "y"
+    assert used(box, "delete", path="b.txt").answer == "done"
+    assert used(box, "delete", path="b.txt").answer == "failed"
+    assert used(box, "write", path="../b.txt", text="x").answer == "refused"
+    assert not (tmp_path / "b.txt").exists() and not (tmp_path.parent / "b.txt").exists()
+
+
+def test_what_a_tool_does_not_say_counts_as_the_worst(tmp_path: Path) -> None:
+    done: list[int] = []
+
+    def act(files: Workspace, given: object) -> str:
+        done.append(1)
+        return ""
+
+    silent = Tool("silent", "Says nothing.", act)
+    for allowed in actions.CHANGES[:2]:
+        box = toolbox(tmp_path, allowed, silent)
+        assert used(box, "silent").text == "silent can change something for good, and that is not allowed here"
+    assert done == []
+    assert box.act(Action("silent", {}, "nothing")).answer == "refused"  # whatever the action says of itself
+    assert used(toolbox(tmp_path, "permanent", silent), "silent").answer == "done"
+    assert done == [1]
+
+
+def test_a_model_is_offered_only_what_it_may_do(tmp_path: Path) -> None:
+    def offered(box: Toolbox) -> list[str]:
+        return [one["properties"]["tool"]["const"] for one in box.contract().schema["oneOf"]]
+
+    assert offered(toolbox(tmp_path)) == ["list", "read", "search"]
+    assert offered(toolbox(tmp_path, "undoable")) == ["list", "read", "search", "write", "replace", "delete"]
+    told = toolbox(tmp_path).contract().asks()
+    assert '- "read": Shows a file.\n  - "path": a text\n  - "line", may be left out: a whole number. Where' in told
+    assert '"path": "README.md"' in told
+
+
+def test_a_model_picks_an_action(tmp_path: Path) -> None:
+    box = toolbox(tmp_path)
+    model = Scripted('{"tool": "delete", "path": "a.txt"}', "```json\n{'tool': 'read', 'path': 'a.txt',}\n```")
+    log = events.Writer(tmp_path / ".agent-cognition" / "log.jsonl")
+    answer = contract.ask(model, "What is in a.txt?", box.contract(), log=log)
+    assert '$.tool: "delete" is not one of "list", "read", "search"' in model.asked[1][-1]["content"]
+    assert answer.value is not None
+    action = box.action(answer.value)
+    assert (action.tool, action.arguments, action.changes) == ("read", {"path": "a.txt"}, "nothing")
+    outcome = box.act(action, log)
+    found = events.read(log.path).events
+    assert [event.kind for event in found] == ["answer", "answer", "action", "outcome"]
+    assert [event.data for event in found[2:]] == [action.record(), outcome.record()]
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "why"),
+    [
+        ("fly", {}, "there is no tool 'fly'"),
+        ("read", {}, "'path' is missing"),
+        ("read", {"path": 5}, "5 is not of type string"),
+        ("read", {"path": "a.txt", "line": "2"}, '"2" is not of type integer'),
+        ("read", {"path": "a.txt", "force": True}, "'force' is not allowed"),
+    ],
+)
+def test_an_action_that_does_not_fit(tmp_path: Path, tool: str, arguments: dict[str, Any], why: str) -> None:
+    outcome = toolbox(tmp_path).act(Action(tool, arguments, "nothing"))
+    assert (outcome.answer, why in outcome.text) == ("refused", True), outcome
+
+
+def test_the_log_learns_of_an_action_before_it_happens(tmp_path: Path) -> None:
+    log = events.Writer(tmp_path / "log")
+
+    def crash(files: Workspace, given: object) -> str:
+        raise KeyboardInterrupt
+
+    box = toolbox(tmp_path, "permanent", Tool("crash", "Crashes.", crash))
+    with pytest.raises(KeyboardInterrupt):
+        used(box, "crash", log)
+    assert [event.kind for event in events.read(log.path).events] == ["action"]
+
+
+def test_an_error_of_the_system_is_told(tmp_path: Path) -> None:
+    def full(files: Workspace, given: object) -> str:
+        raise OSError("the disk is full")
+
+    box = toolbox(tmp_path, "permanent", Tool("full", "Fills.", full))
+    assert used(box, "full").record() | {"seconds": 0} == {
+        "v": 1,
+        "answer": "failed",
+        "text": "the disk is full",
+        "seconds": 0,
+    }
+
+
+def test_a_command_of_the_project(tmp_path: Path) -> None:
+    code = "import sys, pathlib; print(sys.argv[1:], pathlib.Path('a.txt').read_text().split())"
+    text = (
+        command(code, "--name={name}", "{path}") + "changes = 'nothing'\ntakes = { name = 'Whose.', path = 'Where.' }"
+    )
+    box = toolbox(tmp_path, "nothing", *commands(tmp_path, text))
+    outcome = used(box, "go", name="--x; {path}", path="a b")
+    assert (outcome.answer, outcome.text) == ("done", "exit code 0\n['--name=--x; {path}', 'a b'] ['one', 'two']")
+    assert used(box, "go", name="x").text == "the arguments do not fit: $: 'path' is missing"
+    outcome = used(box, "go", name="x", path="-rf")
+    assert (outcome.answer, "may not begin with a dash" in outcome.text) == ("refused", True)
+    assert used(box, "go", name="x\0", path="x").answer == "failed"
+
+
+def test_a_command_that_fails(tmp_path: Path) -> None:
+    made = commands(tmp_path, command("print('x' * 9000 + 'oh no'); raise SystemExit(3)"))
+    assert [tool.changes for tool in made] == ["permanent"]
+    outcome = used(toolbox(tmp_path, "permanent", *made), "go")
+    assert (outcome.answer, outcome.text[:42], outcome.text[-6:]) == (
+        "failed",
+        "exit code 3\n(only the end is shown)\nxxxxxx",
+        "xoh no",
+    )
+    slow = commands(tmp_path, command("import time; time.sleep(60)") + "timeout = 0.5")
+    assert "it was stopped after 0.5 seconds" in used(toolbox(tmp_path, "permanent", *slow), "go").text
+    gone = commands(tmp_path, "[tools.go]\ndescription = 'Goes.'\nrun = ['no-such-command']")
+    assert used(toolbox(tmp_path, "permanent", *gone), "go").text == "there is no command 'no-such-command'"
+
+
+def test_a_command_gets_no_secrets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("SOME_API_KEY", "Github_Token", "DB_PASSWORD", "SSH_AUTH_SOCK", "KEPT_TOKEN", "PLAIN"):
+        monkeypatch.setenv(name, "a mark")
+    text = command("import os; print(*sorted(n.upper() for n in os.environ if os.environ[n] == 'a mark'))")
+    box = toolbox(tmp_path, "permanent", *commands(tmp_path, f"{text}keep = ['Kept_Token']"))
+    assert used(box, "go").text == "exit code 0\nKEPT_TOKEN PLAIN"
+    assert os.environ["SOME_API_KEY"] == "a mark"
+
+
+def test_a_batch_file_gets_no_argument(tmp_path: Path) -> None:
+    batch = tmp_path / "go.bat"
+    batch.write_text("echo hi\n")
+    batch.chmod(0o755)
+    line = "[tools.go]\ndescription = 'Goes.'\nrun = ['./go.bat', '{x}']\ntakes = { x = 'Any.' }"
+    outcome = used(toolbox(tmp_path, "permanent", *commands(tmp_path, line)), "go", x='" & calc')
+    assert (outcome.answer, "is a batch file" in outcome.text) == ("refused", True)
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        ("[tools.x]\nrun = ['x']", "'description' is missing"),
+        ("[tools.x]\ndescription = 'X.'\nrun = 'x'", "is not of type array"),
+        ("[tools.x]\ndescription = 'X.'\nrun = []", "has fewer items than 1"),
+        ("[tools.x]\ndescription = 'X.'\nrun = ['x']\nchanges = 'little'", '"little" is not one of'),
+        ("[tools.x]\ndescription = 'X.'\nrun = ['x']\nchange = 'nothing'", "'change' is not allowed"),
+        ("[tools.x]\ndescription = 'X.'\nrun = ['x']\ntimeout = 0", "0 is not more than 0"),
+        ("[tools.x]\ndescription = 'X.'\nrun = ['x']\ntimeout = nan", "not JSON compliant"),
+        ("[tools.x]\ndescription = 'X.'\nrun = ['x', '{y}']", "under 'takes'"),
+        ("[tools.x]\ndescription = 'X.'\nrun = ['x']\ntakes = { y = 'Y.' }", "under 'takes'"),
+        ("[tools.x]\ndescription = 'X.'\nrun = ['x', '{tool}']\ntakes = { tool = 'Y.' }", "'tool' is taken"),
+        ("[tools.x]\ndescription = 'X.'\nrun = ['{y}']\ntakes = { y = 'Y.' }", "must name its program itself"),
+        ("[tools.read]\ndescription = 'X.'\nrun = ['x']", "the name of a tool that the engine brings"),
+        ("[tools]\nx = 1", "must hold a table for each name"),
+    ],
+)
+def test_a_mistake_in_the_settings(tmp_path: Path, text: str, why: str) -> None:
+    with pytest.raises(SettingsError) as found:
+        commands(tmp_path, text)
+    assert why in str(found.value)

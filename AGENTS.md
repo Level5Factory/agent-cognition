@@ -4,6 +4,7 @@ What the engine must do is in [`docs/SPEC.md`](docs/SPEC.md), the plan in [`docs
 
 - **These files are the current version.** Work that changes the plan, the design or the order changes the file in the same pull request. Only the owner changes the specification.
 - **Nothing confidential.** This repository is public. No name, content or detail of a private project appears in its files, commit messages, branch names, issues or pull requests. Examples and test data are invented.
+- **Before anything goes out, three separate checks pass:** a guard with a private list of terms, your own reading, and a second reader who looks only for leaks. [This guide](https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/going-public.md) says how. It holds for code, commits, names of branches, and all that is written in issues and pull requests. If one fails or can't run, nothing goes out. Tell the owner in private about a leak that may be out already, and never in public.
 - **The core installs nothing.** Only Python's standard library, from 3.11. Extras are optional installs.
 - **No vendor is built in.** No instruction, prompt or part of the core needs one vendor's model, tool or agent.
 - **"Not checked" is never a pass.** When you cannot tell, say so.

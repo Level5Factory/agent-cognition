@@ -7,6 +7,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from agent_cognition.settings import SettingsError, read
@@ -50,3 +51,18 @@ def load(path: Path) -> Vendors:
             raise SettingsError(f"{where}: 'checked' is a day that is still to come")
         allowed[name] = Vendor(checked, None if paths is None else tuple(paths))
     return allowed
+
+
+def covers(pattern: str, name: str) -> bool:
+    """Whether a pattern names a file: * is any part of one name, ? one sign of it, and ** any number of folders."""
+    parts = name.split("/")
+    reached = {0}  # how many parts of the name the pattern can have used up so far
+    for wanted in pattern.split("/"):
+        if wanted == "**":
+            reached = set(range(min(reached), len(parts) + 1))
+        else:
+            plain = wanted.replace("[", "[[]")  # some projects have it in the names of files
+            reached = {at + 1 for at in reached if at < len(parts) and fnmatchcase(parts[at], plain)}
+        if not reached:
+            return False
+    return len(parts) in reached
