@@ -2,6 +2,11 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.14
+
+- `agent-cognition usage` counts from the log what the calls of models took, for each run, day or model: tokens, what came from a server's cache, and cost. It tells if a server could have kept much more of what it read.
+- `agent-cognition hook` runs the checks again in the next turn if a file changed while they ran.
+
 ## 0.1.13
 
 - `agent-cognition hook` runs the checks whenever Claude Code, Codex, Gemini CLI or Cursor ends its turn, and sends the agent back to work if one fails, three times at most.

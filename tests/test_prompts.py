@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition import actions, events, hooks, loop, mcp
+from agent_cognition import actions, events, hooks, loop, mcp, usage
 from agent_cognition.actions import Toolbox
 from agent_cognition.contract import Message
 from agent_cognition.governor import Governor, Limits
@@ -50,11 +50,7 @@ def size(messages: list[Message]) -> int:
 
 def stable_share(asked: list[list[Message]]) -> float:
     """The part of all prompts but the first that a server may have kept: whole messages that did not change."""
-    same = 0
-    for old, new in pairwise(asked):
-        count = next((at for at, both in enumerate(zip(old, new, strict=False)) if both[0] != both[1]), len(old))
-        same += size(new[:count])
-    return round(same / sum(map(size, asked[1:])), 3)
+    return round(sum(usage.same(old, new) for old, new in pairwise(asked)) / sum(map(size, asked[1:])), 3)
 
 
 def start(folder: Path) -> dict[str, float]:

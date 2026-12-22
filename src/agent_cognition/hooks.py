@@ -108,7 +108,8 @@ def _judge(said: Mapping[str, Any], kind: Kind, file: Path, times: int) -> tuple
     log.add(checks.KIND, report.record())
     idle = sent and _same(files, mine[-1]["files"])  # it was sent back and changed nothing
     back = report.answer == "fail" and sent < times and not idle
-    end = {"answer": report.answer, "sent": sent + 1 if back else 0, "files": _copy(folder), "settings": rules}
+    seen = files if _same(files, _copy(folder)) else None  # or somebody may have changed a file after it was checked
+    end = {"answer": report.answer, "sent": sent + 1 if back else 0, "files": seen, "settings": rules}
     log.add(KIND, {"v": 1, **end})
     told = "" if back or report.answer == "pass" else f"The work is not proven. {report.answer}: {report.reason}."
     if rules != last["settings"]:
@@ -130,10 +131,13 @@ def _same(copy: str | None, other: str | None) -> bool:
 
 def _root(said: Mapping[str, Any], kind: Kind, folder: Path) -> Path:
     """The folder in which the person started the agent.  It may be in another one by now, such as a stranger's."""
-    if place := os.environ.get(kind.root):
-        return Path(place)
+    named = os.environ.get(kind.root)
     if "turn_id" in said:  # Codex names no folder, but it stays in that one
+        if named and _repository(Path(named)) != _repository(folder):  # another agent may have started it
+            raise HookError(f"the agent works in {folder}, but {kind.root} names another project")
         return folder
+    if named:
+        return Path(named)
     raise HookError(f"the agent does not say which project it works on: {kind.root} is not set")
 
 

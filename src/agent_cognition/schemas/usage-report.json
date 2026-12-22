@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:usage-report:1",
+  "title": "Usage report",
+  "description": "What the calls of models in a log took. null means unknown.",
+  "type": "object",
+  "required": ["v", "by", "uses"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "by": { "description": "What each entry stands for.", "enum": ["run", "day", "model"] },
+    "uses": { "type": "array", "items": { "$ref": "#/$defs/use" } }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "tokens": { "description": "Of all these calls.", "type": ["integer", "null"], "minimum": 0 },
+    "share": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "use": {
+      "type": "object",
+      "required": [
+        "name", "calls", "unusable", "input_tokens", "cached_tokens", "written_tokens", "output_tokens", "cost",
+        "seconds", "stable_share", "cached_share"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "description": "The run, the day in UTC, or the model as the settings call it.", "type": "string" },
+        "calls": { "$ref": "#/$defs/count" },
+        "unusable": { "description": "Answers that could not be used.", "$ref": "#/$defs/count" },
+        "input_tokens": { "$ref": "#/$defs/tokens" },
+        "cached_tokens": { "$ref": "#/$defs/tokens" },
+        "written_tokens": { "$ref": "#/$defs/tokens" },
+        "output_tokens": { "$ref": "#/$defs/tokens" },
+        "cost": { "description": "In the currency of the prices in the settings.", "type": ["number", "null"], "minimum": 0 },
+        "seconds": { "type": "number", "minimum": 0 },
+        "stable_share": {
+          "description": "How much of a prompt is the same as in the call before, in characters. null if each run made one call.",
+          "$ref": "#/$defs/share"
+        },
+        "cached_share": { "description": "How many of the tokens that were read came from a cache.", "$ref": "#/$defs/share" }
+      }
+    }
+  }
+}

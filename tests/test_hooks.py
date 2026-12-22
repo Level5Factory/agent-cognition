@@ -118,6 +118,16 @@ def test_nothing_is_checked_after_a_turn_without_a_change(folder: Path) -> None:
     assert (end(folder, {**CLAUDE, "session_id": "another"}), runs(folder)) == (({}, ""), 2)
 
 
+def test_a_change_while_the_checks_run_is_not_taken_for_checked(folder: Path) -> None:
+    (folder / "a.txt").write_text("one\ntwo\nthree\n")
+    slow = "Path('b.txt').write_text('somebody was here')\nsys.exit("
+    (folder / "check.py").write_text(CHECK.replace("sys.exit(", slow))
+    assert end(folder, CLAUDE) == ({}, "")
+    assert turns(folder)[-1]["files"] is None
+    assert [end(folder, CLAUDE) for _ in range(2)] == [({}, "")] * 2
+    assert runs(folder) == 2
+
+
 def test_a_failure_is_not_forgotten_in_a_turn_without_a_change(folder: Path) -> None:
     assert back(end(folder, CLAUDE)[0])
     end(folder, CLAUDE, {"stop_hook_active": True})
@@ -216,6 +226,17 @@ def test_an_agent_that_does_not_name_its_project(folder: Path, monkeypatch: pyte
     assert runs(folder) == 1
 
 
+def test_codex_that_was_started_by_another_agent(
+    folder: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = tmp_path_factory.mktemp("other")
+    (other / ".git").mkdir()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(other))
+    with pytest.raises(hooks.HookError, match="names another project"):
+        end(folder, {**CLAUDE, "turn_id": "7"})
+    assert back(end(folder, {**CLAUDE, "turn_id": "7"}, file=folder / "cognition.toml")[0])
+
+
 @pytest.mark.parametrize("name", ["a/b\\c:d", "x" * 200, "", None, 5, "ü"])
 def test_any_name_of_a_conversation_will_do(folder: Path, name: Any) -> None:
     for number in range(4):
@@ -240,6 +261,16 @@ def test_the_command_never_holds_an_agent_up(
         with pytest.raises(SystemExit) as ended:
             cli.main(["hook", *wrong])
         assert ended.value.code == 1
+
+
+def test_the_command_that_is_stopped(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def stop(*_: Any) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(hooks, "answer", stop)
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"{}")))
+    assert cli.main(["hook"]) == 1
+    assert capsys.readouterr().err == "nothing was checked: stopped\n"
 
 
 def test_the_command(folder: Path) -> None:

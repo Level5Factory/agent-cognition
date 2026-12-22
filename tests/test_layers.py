@@ -38,6 +38,7 @@ LAYERS = [
     "chance",
     "measure",
     "bench",
+    "usage",
     "cli",
     "__main__",
 ]

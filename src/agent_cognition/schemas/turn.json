@@ -15,7 +15,7 @@
       "minimum": 0
     },
     "files": {
-      "description": "A name for the project's files as they were after the checks. Null means that nobody can tell.",
+      "description": "A name for the project's files as the checks saw them. Null means that nobody can tell, such as when a file changed while they ran.",
       "type": ["string", "null"]
     },
     "settings": { "description": "The SHA-256 of cognition.toml, as this turn went by it.", "type": "string" }
