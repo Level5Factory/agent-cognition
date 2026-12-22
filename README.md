@@ -57,6 +57,8 @@ Good to know:
 
 ## More
 
+- What it must do: [docs/SPEC.md](docs/SPEC.md)
+- How and why it is built this way: [docs/PLAN.md](docs/PLAN.md)
 - The design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - The work ahead: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Rules for contributors, human or not: [AGENTS.md](AGENTS.md)
