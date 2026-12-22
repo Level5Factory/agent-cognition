@@ -54,6 +54,20 @@ def test_an_agent_may_only_look_at_first(tmp_path: Path) -> None:
     assert (tmp_path / "a.txt").read_text() == "one\ntwo\n"
 
 
+def test_files_that_were_not_searched_are_named(tmp_path: Path) -> None:
+    for number in range(7):
+        (tmp_path / f"{number}.bin").write_bytes(b"one\xff")
+    text = used(toolbox(tmp_path), "search", text="one").text
+    assert text.startswith("a.txt:1: one\n(not searched, because")
+    assert text.endswith(": 0.bin, 1.bin, 2.bin, 3.bin, 4.bin and 2 more)")
+
+
+def test_a_folder_that_is_closed_is_listed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    box = toolbox(tmp_path)
+    monkeypatch.setattr(box.workspace, "names", lambda pattern: ["a.txt", "b/"])
+    assert used(box, "list").text == "a.txt\nb/\n(a name with / at its end is a folder that can't be opened)"
+
+
 def test_a_long_list_and_a_line_that_a_model_writes_with_a_point(tmp_path: Path) -> None:
     box = toolbox(tmp_path)
     for number in range(actions.LISTED):
@@ -114,7 +128,8 @@ def test_a_model_picks_an_action(tmp_path: Path) -> None:
     outcome = box.act(action, log)
     found = events.read(log.path).events
     assert [event.kind for event in found] == ["answer", "answer", "action", "outcome"]
-    assert [event.data for event in found[2:]] == [action.record(), outcome.record()]
+    assert [event.data for event in found[2:]] == [action.record(), {**outcome.record(), "action": found[2].seq}]
+    assert schema.problems(found[3].data, schema.published("outcome")) == []
 
 
 @pytest.mark.parametrize(
@@ -144,6 +159,20 @@ def test_the_log_learns_of_an_action_before_it_happens(tmp_path: Path) -> None:
     assert [event.kind for event in events.read(log.path).events] == ["action"]
 
 
+def test_an_outcome_names_its_action(tmp_path: Path) -> None:
+    log = events.Writer(tmp_path / "log")
+
+    def calls(files: Workspace, given: object) -> str:
+        log.add("note", {})
+        return used(box, "list", log).text
+
+    box = toolbox(tmp_path, "nothing", Tool("calls", "Calls another.", calls, "nothing"))
+    used(box, "calls", log)
+    found = events.read(log.path).events
+    assert [event.kind for event in found] == ["action", "note", "action", "outcome", "outcome"]
+    assert [event.data["action"] for event in found[3:]] == [3, 1]
+
+
 def test_the_log_takes_the_label_of_the_tool(tmp_path: Path) -> None:
     log = events.Writer(tmp_path / "log")
     box = toolbox(tmp_path, "permanent", Tool("send", "Sends.", lambda files, given: "sent"))
@@ -163,7 +192,8 @@ def test_what_could_not_be_read_is_told_without_the_path_of_the_machine(
         return read(path)
 
     monkeypatch.setattr(Path, "read_bytes", closed)
-    assert used(box, "search", text="one").text == "no line holds it\n(1 file could not be read)"
+    why = "(not searched, because they are too large, closed or not text in UTF-8: a.txt)"
+    assert used(box, "search", text="one").text == f"no line holds it\n{why}"
     assert used(box, "read", path="a.txt").text == "Permission denied"
 
 

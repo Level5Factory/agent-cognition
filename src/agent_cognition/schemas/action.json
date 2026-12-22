@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-cognition:action:1",
   "title": "Action",
-  "description": "What an agent is about to do: the data of an event of the kind action. Its outcome is the next event.",
+  "description": "What an agent is about to do: the data of an event of the kind action. Its outcome is a later event of the same run.",
   "type": "object",
   "required": ["v", "tool", "arguments", "changes"],
   "additionalProperties": false,

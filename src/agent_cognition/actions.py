@@ -25,6 +25,7 @@ Answer = Literal["done", "failed", "refused"]
 ACTION, OUTCOME = "action", "outcome"  # events in the log, before and after
 TIMEOUT = 600.0  # seconds, unless a tool sets its own
 LISTED = 500  # names of files that are shown at once
+NAMED = 5  # of those that could not be searched
 HOLE = re.compile(r"\{(\w+)\}", re.ASCII)
 SECRET = re.compile("KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH", re.IGNORECASE)  # in the name of a variable
 PASSWORD = re.compile(r"://[^/@\s]*:[^/@\s]+@")  # in its value, such as the address of a database
@@ -107,13 +108,12 @@ class Toolbox:
         """
         if tool := self.tools.get(action.tool):  # whatever the action says of itself
             action = replace(action, changes=tool.changes)
-        if log:
-            log.add(ACTION, action.record())
+        begins = log.add(ACTION, action.record()) if log else None
         begun = time.monotonic()
         answer, text = self._done(action)
         outcome = Outcome(answer, text, round(time.monotonic() - begun, 3))
-        if log:
-            log.add(OUTCOME, outcome.record())
+        if log and begins:
+            log.add(OUTCOME, {**outcome.record(), "action": begins.seq})
         return outcome
 
     def _done(self, action: Action) -> tuple[Answer, str]:
@@ -138,13 +138,16 @@ class Toolbox:
 def _list(files: Workspace, given: Arguments) -> str:
     names = files.names(given.get("files", "**"))
     more = [f"(and {len(names) - LISTED} more, so ask for fewer with 'files')"] if len(names) > LISTED else []
+    more += ["(a name with / at its end is a folder that can't be opened)"] if any(n[-1] == "/" for n in names) else []
     return "\n".join([*names[:LISTED], *more]) or "no file has such a name"
 
 
 def _search(files: Workspace, given: Arguments) -> str:
     found, count, unread = files.search(given["text"], given.get("files", "**"))
     more = [f"({count - len(found)} more lines hold it)"] if count > len(found) else []
-    more += [f"({unread} file{'s' if unread > 1 else ''} could not be read)"] if unread else []
+    if unread:
+        names = ", ".join(unread[:NAMED]) + (f" and {len(unread) - NAMED} more" if len(unread) > NAMED else "")
+        more += [f"(not searched, because they are too large, closed or not text in UTF-8: {names})"]
     return "\n".join([*(found or ["no line holds it"]), *more])
 
 
@@ -152,7 +155,7 @@ FILES = "Which files, as a pattern: * is any name, and ** any number of folders.
 LOOKING = (
     Tool(
         "list",
-        "Lists the names of files.",
+        "Lists the names of files, but not those in hidden folders.",
         _list,
         "nothing",
         {"files": {**TEXT, "description": FILES}},
@@ -167,7 +170,7 @@ LOOKING = (
     ),
     Tool(
         "search",
-        "Shows the lines that hold a text.",
+        "Shows the lines that hold a text, but not those in hidden folders.",
         _search,
         "nothing",
         {"text": {**TEXT, "description": "Taken as it is, not as a pattern."}, "files": {**TEXT, "description": FILES}},

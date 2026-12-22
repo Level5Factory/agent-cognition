@@ -64,8 +64,8 @@ def test_reading(files: Workspace) -> None:
     assert files.read("src/cart.py", 2) == "(lines 2 to 3 of 3)\n    return sum(prices)\n"
     assert files.names() == [".github/workflows/ci.yml", "README.md", "src/cart.py", "src/user/name.py"]
     assert files.names("src/*") == ["src/cart.py"]
-    assert files.search("sum") == (["src/cart.py:2: return sum(prices)"], 1, 0)
-    assert files.search("sum", "*.md") == ([], 0, 0)
+    assert files.search("sum") == (["src/cart.py:2: return sum(prices)"], 1, [])
+    assert files.search("sum", "*.md") == ([], 0, [])
 
 
 def test_a_long_file_is_shown_in_parts(files: Workspace) -> None:
@@ -99,7 +99,22 @@ def test_a_file_that_nobody_can_read(files: Workspace, monkeypatch: pytest.Monke
         return read(path)
 
     monkeypatch.setattr(Path, "read_bytes", closed)
-    assert files.search("sum") == (["src/cart.py:2: return sum(prices)"], 1, 1)
+    assert files.search("sum") == (["src/cart.py:2: return sum(prices)"], 1, ["README.md"])
+
+
+def test_a_folder_that_nobody_can_open(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    look = os.scandir
+
+    def closed(path: str) -> object:
+        if Path(path).name in ("user", "docs"):
+            raise PermissionError(13, "Permission denied", path)
+        return look(path)
+
+    (files.folder / "docs").mkdir()
+    monkeypatch.setattr(os, "scandir", closed)
+    assert files.names() == [".github/workflows/ci.yml", "README.md", "docs/", "src/cart.py", "src/user/"]
+    assert files.search("sum", "src/**") == (["src/cart.py:2: return sum(prices)"], 1, ["src/user/"])
+    assert Workspace(files.folder, ["src/**"]).names() == ["src/cart.py", "src/user/"]
 
 
 def test_a_full_disk_costs_no_text(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -153,6 +168,8 @@ OUT_OF_REACH = [
     "secrets.yaml",
     "certs/localhost:8443.key",  # a colon is a sign like others, except on Windows
     ".env:old",
+    ".ssh/config",
+    "infra/prod.tfvars",
 ]
 
 
@@ -171,7 +188,7 @@ def test_what_is_out_of_reach(files: Workspace, path: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", [".env.example", "example.env", "src/keys.py", "secrets.py", ".gitignore", "monkey.txt"]
+    "path", [".env.example", "example.env", "src/keys.py", "secrets.py", ".gitignore", "monkey.txt", "ssh/a.tf"]
 )
 def test_what_only_looks_like_it(files: Workspace, path: str) -> None:
     files.write(path, "x")
@@ -181,7 +198,7 @@ def test_what_only_looks_like_it(files: Workspace, path: str) -> None:
 def test_a_model_sees_only_what_its_vendor_may(files: Workspace) -> None:
     some = Workspace(files.folder, ["src/user/**", "*.md"])
     assert some.names() == ["README.md", "src/user/name.py"]
-    assert some.search("sum") == ([], 0, 0)
+    assert some.search("sum") == ([], 0, [])
     assert some.read("README.md") == "# Shop\n"
     for path in ("src/cart.py", "src/user/../cart.py"):
         with pytest.raises(Refused, match=r"src/cart\.py may not be shown to this model"):
@@ -212,8 +229,29 @@ def test_links(files: Workspace) -> None:
     with pytest.raises(Impossible, match=r"in is a link to README\.md"):
         files.delete("in")
     assert files.read("in") == "# Shop\n"
-    assert files.search("private") == ([], 0, 0)
+    assert files.search("private") == ([], 0, ["gone", "loop", "out", "rules"])
     assert not (files.folder.parent / "new.txt").exists()
+
+
+def test_a_way_back_hides_no_link(files: Workspace) -> None:
+    try:
+        (files.folder / "in").symlink_to(files.folder / "README.md")
+        (files.folder / "loop").symlink_to(files.folder / "loop")
+        (files.folder / "out").symlink_to(files.folder.parent / "outside.txt")
+        (files.folder / "far").symlink_to(Path("loop/../out"))
+        (files.folder / "one").symlink_to(Path("loop/../two"))
+        (files.folder / "two").symlink_to(Path("loop/../one"))
+    except OSError:
+        pytest.skip("this system makes no links")
+    for path in ("in", "missing/../in", "in/../in", "loop/../in", "src/../in/"):
+        with pytest.raises(Impossible, match=r"is a link to README\.md"):
+            files.delete(path)
+    for path in ("out", "loop/../out", "far", "loop/../far"):
+        with pytest.raises(Refused, match="not a file inside"):
+            files.read(path)
+    with pytest.raises(Impossible):
+        files.read("one")
+    assert files.read("in") == "# Shop\n"
 
 
 def test_rules_and_secrets_that_are_links(files: Workspace) -> None:
@@ -238,7 +276,7 @@ def test_rules_and_secrets_that_are_links(files: Workspace) -> None:
             with pytest.raises(Refused, match=r"belongs to the rules|may hold a secret"):
                 act(path)
     assert files.names("config/**") == ["config/plain.txt"]
-    assert files.search("sum", "config/**") == (["config/plain.txt:1: sum"], 1, 0)
+    assert files.search("sum", "config/**") == (["config/plain.txt:1: sum"], 1, [])
     assert (files.folder / "config/rules.toml").read_text() == "sum" and not (files.folder / "config/new.toml").exists()
 
 
@@ -286,7 +324,7 @@ def test_new_lines_end_as_those_around_them(files: Workspace, held: bytes, old: 
 
 def test_a_search_counts_lines_as_reading_does(files: Workspace) -> None:
     (files.folder / "some.txt").write_bytes("a\x0cb\u2028c\r\nhere\n".encode())
-    assert files.search("here") == (["some.txt:2: here"], 1, 0)
+    assert files.search("here") == (["some.txt:2: here"], 1, [])
     assert files.read("some.txt", 2) == "(lines 2 to 3 of 3)\nhere\n"
 
 
@@ -294,6 +332,7 @@ def test_a_search_counts_lines_as_reading_does(files: Workspace) -> None:
 def test_a_name_that_is_no_text(files: Workspace) -> None:
     (files.folder / "src" / os.fsdecode(b"x\xff.py")).write_text("sum")
     assert files.names("src/*") == ["src/cart.py"]
+    assert files.search("sum", "src/*") == (["src/cart.py:2: return sum(prices)"], 1, ["src/x?.py"])
 
 
 @pytest.mark.parametrize(
@@ -322,6 +361,7 @@ def test_what_can_not_be_done(files: Workspace, monkeypatch: pytest.MonkeyPatch)
     for path in ("src", ""):
         with pytest.raises(Impossible):
             files.write(path, "x")
+    assert files.search("Shop") == (["README.md:1: # Shop"], 1, ["data.bin", "zero.bin"])
     with pytest.raises(Impossible, match="no file can hold"):
         files.write("README.md", "\ud800")
     assert files.read("README.md") == "# Shop\n"
@@ -331,7 +371,7 @@ def test_what_can_not_be_done(files: Workspace, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(workspace, "LARGEST", 5)
     with pytest.raises(Impossible, match="larger than 5 bytes"):
         files.read("README.md")
-    assert files.search("Shop") == ([], 0, 0)
+    assert files.search("Shop", "*.md") == ([], 0, ["README.md"])
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="there are no such files")

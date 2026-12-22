@@ -16,10 +16,12 @@ LARGEST = 1_000_000  # bytes of a file that an agent can read or search
 SHOWN = 20_000  # characters of a file that are shown at once
 FOUND = 100  # lines that a search shows
 WIDEST = 300  # characters of each of them
+LINKS = 40  # that are followed one after the other
 OWN = {".git", ".agent-cognition", settings.FILE, policy.FILE}  # say what an agent may do, or what it did
 SECRET = re.compile(
     r"\.env(\.(?!example$|sample$|template$).*)?|\.envrc|(?!(example|sample|template)\.).+\.env"
     r"|.*\.(pem|key|p12|pfx|keystore|jks|ppk|kdbx)|id_(rsa|dsa|ecdsa|ed25519)|secrets?\.(json|toml|ya?ml)"
+    r"|\.(ssh|aws|gnupg|kube)|.*\.(tfstate|tfvars)"  # folders with keys, and what Terraform knows
     r"|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.htpasswd|\.git-credentials|credentials(\.json)?",
     re.IGNORECASE,
 )
@@ -60,22 +62,23 @@ class Workspace:
         return f"(lines {first} to {last} of {len(lines)}{cut})\n{shown}"
 
     def names(self, pattern: str = "**") -> list[str]:
-        """The files that a pattern names, without those that an agent may not see."""
-        return sorted(name for name in self._all() if policy.covers(pattern, name))
+        """The files that a pattern names, without those that an agent may not see.
 
-    def search(self, text: str, pattern: str = "**") -> tuple[list[str], int, int]:
-        """The first lines that hold a text, each with its file and number.  Then how many there are, and how many files
-        nobody could read."""
+        A folder that can't be opened is among them, with a slash at its end.
+        """
+        return sorted(name for name in self._all() if encodes(name) and policy.covers(pattern, name))
+
+    def search(self, text: str, pattern: str = "**") -> tuple[list[str], int, list[str]]:
+        """The first lines that hold a text, each with its file and number.  Then how many there are, and which files
+        could not be searched."""
         if not text or "\n" in text:
             raise Impossible("the text to look for must be a part of one line")
-        found, count, unread = [], 0, 0
-        for name in self.names(pattern):
+        found, count, unread = [], 0, []
+        for name in sorted(name for name in self._all() if policy.covers(pattern, name)):
             try:
                 lines = self._text(name).replace("\r\n", "\n").split("\n")  # counted as in read
-            except (Refused, Impossible):  # it holds no text, for example
-                continue
-            except OSError:  # it is closed to this account, or gone by now
-                unread += 1
+            except (Refused, Impossible, OSError):  # it is too large, holds no text or is closed to this account
+                unread.append(name.encode("utf-8", "replace").decode())
                 continue
             for number, line in enumerate(lines, 1):
                 if text in line:
@@ -113,23 +116,27 @@ class Workspace:
 
     def delete(self, path: str) -> str:
         place, name = self._place(path)
-        if (self.folder / path).is_symlink():
+        if self._given(path).is_symlink():
             raise Impossible(f"{path} is a link to {name}, and a link can't be deleted")
         self._bytes(place, name)
         place.unlink()
         return f"{name} is deleted"
 
+    def _given(self, path: str) -> Path:
+        """A path before its links are followed.  Here 'a/..' is the folder that holds a, whatever a is."""
+        return Path(os.path.normpath(self.folder / path))
+
     def _place(self, path: str) -> tuple[Path, str]:
         """Where a path leads, and its name in the folder.  Its links are followed."""
         if not path or any(sign in path for sign in "\0\n\r") or not encodes(path):
             raise Impossible("the path is empty, or holds a sign that no path has")
-        given = Path(os.path.normpath(self.folder / path))
+        given = self._given(path)
         inside = given.relative_to(self.folder).as_posix() if given.is_relative_to(self.folder) else given.name
         if why := self._kept(inside):
             raise Refused(f"{path} {why}")
         try:
-            place = (self.folder / path).resolve()
-        except (OSError, RuntimeError) as error:  # a link that leads to itself
+            place = _end(given)
+        except (OSError, RuntimeError) as error:
             why = getattr(error, "strerror", None) or "its links go round in a circle"
             raise Impossible(f"{path} can't be followed: {why}") from None
         if place == self.folder or not place.is_relative_to(self.folder):
@@ -158,17 +165,22 @@ class Workspace:
         for one in self.folder.iterdir() if self.folder.is_dir() else ():
             if why := _reserved(one.name):
                 with contextlib.suppress(OSError, RuntimeError):  # it leads to itself
-                    place = one.resolve()
+                    place = _end(one)
                     if place != self.folder and place.is_relative_to(self.folder):
                         yield _plain(place.relative_to(self.folder).as_posix()), why
 
     def _all(self) -> Iterator[str]:
-        for folder, folders, files in os.walk(self.folder):
+        closed: list[OSError] = []
+        for folder, folders, files in os.walk(self.folder, onerror=closed.append):
             folders[:] = sorted(one for one in folders if one not in SKIPPED and (one[0] != "." or one == ".github"))
             for file in files:
                 name = Path(folder, file).relative_to(self.folder).as_posix()
-                if encodes(name) and not self._hidden(name):
+                if not self._hidden(name):
                     yield name
+        for error in closed:
+            name = Path(error.filename).relative_to(self.folder).as_posix()
+            if not self._hidden(name):
+                yield f"{name}/"
 
     def _bytes(self, place: Path, name: str) -> bytes:
         if place.is_dir():
@@ -188,6 +200,16 @@ class Workspace:
         if "\0" in text:
             raise Impossible(f"{name} holds no text")
         return text
+
+
+def _end(place: Path) -> Path:
+    """Where the links of a path lead in the end.  Python stops halfway if one on the way goes round in a circle."""
+    for _ in range(LINKS):
+        after = place.resolve()
+        if after == place:
+            return after  # on Windows, with the letters as the disk has them
+        place = after
+    raise RuntimeError("too many links")
 
 
 def _put(place: Path, new: bytes, old: bytes | None) -> None:

@@ -44,7 +44,9 @@ changes = "nothing"
 - **What a link with such a name leads to**, if the link is at the top of the folder.
 - **Files that its model's vendor may not see**, if [`paths`](MODELS.md#say-who-may-receive-the-projects-data) names those that it may.
 
-This holds for the engine's own tools. A command of yours can open any file that you can, and what it prints is shown to the agent. Until the engine has a sandbox, run an agent that you don't trust in a container.
+`list` and `search` also leave out folders that others fill: those whose names begin with a dot, except `.github`, and `node_modules`, `__pycache__` and `venv`. An agent can still read a file in them by its name. If a file could not be searched, or a folder can't be opened, the agent is told which.
+
+All this holds for the engine's own tools. A command of yours can open any file that you can, and what it prints is shown to the agent. Until the engine has a sandbox, run an agent that you don't trust in a container.
 
 ## In Python
 
@@ -70,4 +72,4 @@ if answer.value is not None:
 
 - **`allowed`** is the most that the agent may change: `nothing` unless you set it. It is not even told about a tool that can do more.
 - **An outcome is `done`, `failed` or `refused`.** Its text is meant for the agent, so that it can go on.
-- **The log holds the action before it happens**, and its outcome afterwards, in two published formats: [action](../src/agent_cognition/schemas/action.json) and [outcome](../src/agent_cognition/schemas/outcome.json). An action without an outcome may have happened or not.
+- **The log holds the action before it happens**, and its outcome afterwards, in two published formats: [action](../src/agent_cognition/schemas/action.json) and [outcome](../src/agent_cognition/schemas/outcome.json). The outcome names the number of its action. An action without an outcome may have happened or not.

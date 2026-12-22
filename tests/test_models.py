@@ -22,6 +22,7 @@ from agent_cognition.settings import SettingsError
 
 HELLO: list[Message] = [{"role": "user", "content": "Hello, wörld"}]
 KEY = "sk-secret-123"
+ESCAPED = "\\u0073k-secret-123"  # the same, as JSON may write it
 VENDORS = {"some": Vendor(date(2026, 12, 22))}
 Answer = tuple[int, dict[str, str], bytes]
 
@@ -305,6 +306,9 @@ def test_a_busy_server_is_not_asked_for_ever(server: Server) -> None:
             'the server answered 400: {"sent": "(the key)"}',
         ),
         ((400, {}, b'{"error": "bad"}'), 'the server answered 400: {"error": "bad"}'),
+        ((400, {}, f'{{"sent": "{ESCAPED}"'.encode()), 'the server answered 400: {"sent": "(the key)"'),  # cut short
+        (error(400, json.dumps({"sent": ESCAPED})), 'the server answered 400: {"sent": "(the key)"}'),  # JSON in JSON
+        ((400, {}, ("\\u005c" + "u005c" * 9).encode()), "the server answered 400"),
     ],
 )
 def test_an_error_that_waiting_does_not_mend(server: Server, answer: Answer, reason: str) -> None:

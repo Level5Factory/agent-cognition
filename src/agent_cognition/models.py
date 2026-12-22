@@ -45,6 +45,7 @@ ENDS: dict[Any, Problem | None] = {  # why a model stopped, in both formats; onl
     "content_filter": "refused",
     "refusal": "refused",
 }
+ESCAPED = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(["\\/]))')  # as JSON writes a sign
 URL = re.compile(r"(https?)://(\[[0-9A-Fa-f:]+\]|[\w.-]+)(:\d{1,5})?(/[\w/.~:@%+-]*)(\?[\w.~%&=+-]*)?", re.ASCII)
 SHAPE = {
     "type": "object",
@@ -313,11 +314,17 @@ def _told(error: HTTPError, key: str) -> str:
     else:
         try:
             text = str(found["error"]["message"])
-        except (LookupError, TypeError):  # written anew, so that no escaped letter hides the key
+        except (LookupError, TypeError):
             text = json.dumps(found, ensure_ascii=False)
+    for _ in range(5):  # letters can be written as numbers, also in JSON within JSON, and hide the key so
+        text = text.replace(key, "(the key)") if key else text
+        plain = ESCAPED.sub(lambda sign: sign[2] or chr(int(sign[1], 16)), text)
+        if plain == text:
+            break
+        text = plain
+    else:
+        return ""
     text = " ".join("".join(sign if sign.isprintable() else " " for sign in text).split())
-    if key:
-        text = text.replace(key, "(the key)")
     return f": {text[:300]}" if text else ""
 
 
