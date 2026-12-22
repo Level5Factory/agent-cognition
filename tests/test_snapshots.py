@@ -514,7 +514,7 @@ def test_a_store_that_came_with_the_project(folder: Path) -> None:
         with pytest.raises(SnapshotError, match=r"undo\.git was not made here"):
             use()
     assert {path: path.is_file() and path.read_bytes() for path in folder.rglob("*")} == there
-    shutil.rmtree(copies.store)
+    copies.store.rename(folder.with_name("gone"))  # on Windows, Python deletes no file that is only for reading
     assert copies.take().split("-")[0] == before.split("-")[0]
 
 
