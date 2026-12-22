@@ -403,18 +403,32 @@ def test_a_private_file_that_was_made_anew_is_private_again(folder: Path, monkey
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such rights")
-@pytest.mark.parametrize("masks", [(0o077, 0o022), (0o022, 0o077)])
-def test_who_may_read_a_file_that_was_gone_does_not_depend_on_who_undoes_it(folder: Path, masks: Sequence[int]) -> None:
+@pytest.mark.parametrize("again", [False, True])
+@pytest.mark.parametrize("masks", [(0o077, 0o022), (0o027, 0o022), (0o022, 0o077)])
+def test_who_may_read_a_file_does_not_depend_on_who_undoes_it(folder: Path, masks: Sequence[int], again: bool) -> None:
+    def make(held: bytes) -> None:
+        (folder / "own").mkdir()
+        for name in ("own/x", "x"):
+            (folder / name).write_bytes(held)
+
     old = os.umask(masks[0])
     try:
-        (folder / "new").write_bytes(b"1")
+        make(b"1")
+        (folder / "open").write_bytes(b"1")
+        (folder / "open").chmod(0o644)  # on purpose
         before = Snapshots(folder).take()
         os.umask(masks[1])
-        (folder / "new").unlink()
-        Snapshots(folder).restore(before)
+        shutil.rmtree(folder / "own")
+        (folder / "x").unlink()
+        (folder / "open").write_bytes(b"2")
+        if again:
+            make(b"2")
+        assert len(Snapshots(folder).restore(before)[1]) == 3
     finally:
         os.umask(old)
-    assert (folder / "new").stat().st_mode & 0o777 == 0o600
+    closed = masks[0] | masks[1]
+    rights = [(folder / name).stat().st_mode & 0o777 for name in ("own", "own/x", "x", "open")]
+    assert rights == [0o777 & ~closed, 0o666 & ~closed, 0o666 & ~closed, 0o644]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows has junctions")

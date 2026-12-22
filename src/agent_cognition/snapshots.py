@@ -28,10 +28,10 @@ LOCK, MADE = "in-use", "made"
 KEPT = {".gitignore", "index", "index.lock", LOCK, MADE, "objects", "refs"}  # all that the engine takes from its store
 NOBODY = {f"GIT_{who}_{what}": "nobody" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
 # Each copy is a commit on the one before.  Its name is that of its tree, which is the same for the same files, and its
-# own.  Its message says which of the files asked for were `missing`, what Git `passed` over, the rights of what was
-# `closed` to some, and the `usual` ones of a new folder.
+# own.  Its message says which of the files asked for were `missing`, what Git `passed` over, and the rights of what was
+# `closed` to some.
 LAST = "refs/heads/copies"
-PARTS = {"missing": list, "passed": list, "closed": dict, "usual": int}
+PARTS = {"missing": list, "passed": list, "closed": dict}
 ID = re.compile("[0-9a-f]{40}(?:[0-9a-f]{24})?")
 REPOSITORY = "160000 "  # how the line of a repository inside begins
 FROM_INPUT = ("--pathspec-from-file=-", "--pathspec-file-nul")
@@ -84,7 +84,7 @@ class Snapshots:
             files, others = self._since(old, self._commit(now))
             held = {name: known for name, known in others.items() if known}
             try:
-                self._write(self._with(old, held) if held else old, files, *self._rights(old, tree))
+                self._write(self._with(old, held) if held else old, files, self._closed_since(old, tree))
             except (SnapshotError, OSError) as error:
                 raise SnapshotError(f"{error} (what was there until now is in the copy {now})") from None
             return now, list(files)
@@ -150,7 +150,7 @@ class Snapshots:
             self._git("--literal-pathspecs", "add", "-f", *FROM_INPUT, given="\0".join(sorted(there)))
             self._see_kept(there)
         missing = sorted({*gone, *(name for name, mode in modes.items() if not mode)})
-        about = {"missing": missing, "closed": self._closed([*files, *there]), "usual": self.usual}
+        about = {"missing": missing, "closed": self._closed([*files, *there])}
         tree = self._git("write-tree").strip()
         # What Git passes over, each file or a whole folder: nobody can tell later what was in it, or that it was not.
         states = self._git("status", *STATES).split("\0")
@@ -177,12 +177,12 @@ class Snapshots:
         return [line.partition("\t")[2] for line in lines if not line.startswith(REPOSITORY)]
 
     def _closed(self, names: Iterable[str]) -> dict[str, int]:
-        """The rights of those files, and of their folders, that fewer can read than new ones."""
+        """The rights of those files, and of their folders, that not everybody can read, whatever is usual here."""
         found = {}
         for name in sorted(_places(names)):
             with suppress(FileNotFoundError):
                 mode = os.lstat(self.folder / name).st_mode
-                if not stat.S_ISLNK(mode) and self.usual & (0o555 if stat.S_ISDIR(mode) else 0o444) & ~mode:
+                if not stat.S_ISLNK(mode) and (0o555 if stat.S_ISDIR(mode) else 0o444) & ~mode:
                     found[name] = stat.S_IMODE(mode)
         return found
 
@@ -265,21 +265,16 @@ class Snapshots:
         changed += [name for name, held in others.items() if held != differ.get(name)]
         return {name: differ.get(name) for name in sorted(changed)}, others
 
-    def _rights(self, old: str, tree: Iterable[str]) -> tuple[dict[str, int], int]:
-        """What was closed in a copy of these files, and in later ones if the old one lacks it.
-
-        And how open a new file is at most, as all these copies say.
-        """
-        about = self._about(old)
+    def _closed_since(self, old: str, tree: Iterable[str]) -> dict[str, int]:
+        """What was closed in a copy of these files, and in later ones if the old one lacks it."""
         closed: dict[str, int] = {}
-        mine, usual, held = about["closed"], self.usual & about["usual"], _places(tree)
         for line in reversed(self._git("log", "--format=%B", f"{old}..{LAST}").splitlines()):
-            if line:
-                later = json.loads(line)
-                closed, usual = later["closed"] | closed, usual & later["usual"]  # what was known first counts
-        return {name: mode for name, mode in closed.items() if name not in held} | mine, usual
+            closed = (json.loads(line)["closed"] if line else {}) | closed  # what was known first counts
+        mine: dict[str, int] = self._about(old)["closed"]
+        held = _places(tree)
+        return {name: mode for name, mode in closed.items() if name not in held} | mine
 
-    def _write(self, copy: str, names: Iterable[str], closed: Mapping[str, int], usual: int) -> None:
+    def _write(self, copy: str, names: Iterable[str], closed: Mapping[str, int]) -> None:
         """Bring back a copy, which changes the files with these names.
 
         Each keeps the rights of the one that is there, or gets those of a new one.  What was closed is so again.
@@ -295,7 +290,7 @@ class Snapshots:
                 if stat.S_IFMT(mode) == stat.S_IFMT(there[place]):
                     rights = there[place] & closed.get(place, ~0)
                 else:
-                    rights = closed.get(place, usual) | mode & 0o7000
+                    rights = closed.get(place, self.usual) | mode & 0o7000
                 if stat.S_ISREG(mode) and (rights ^ mode) & 0o100:  # Git knows whether it is a program
                     rights = rights & 0o666 | ((rights & 0o444) >> 2 if mode & 0o100 else 0)
                 if stat.S_IMODE(rights) != stat.S_IMODE(mode):
