@@ -1,0 +1,32 @@
+# Agents for `agent-cognition bench`.  Copy this file, and put the name of a model where MODEL stands.
+#
+# run            the command.  The agent reads the task as its input, or finds it where {instruction} stands.
+#                {here} stands for the folder of this file.
+# vendor, model  who made it; they are only written into the results.
+# cost, input_tokens, output_tokens
+#                where the JSON that the agent prints tells them: names with dots, and * for every name.  The last one
+#                printed counts, and several are added up.  What is not told is unknown.
+#
+# An agent works with your rights.  Give it a container, or at least the limits that it offers itself.
+
+[agents.claude-code]
+run = [
+    "claude", "--bare", "-p", "--model", "MODEL", "--allowedTools", "Bash,Read,Edit,Write", "--output-format", "json",
+]
+vendor = "Anthropic"
+model = "MODEL"
+cost = "total_cost_usd"
+input_tokens = ["usage.input_tokens", "usage.cache_creation_input_tokens", "usage.cache_read_input_tokens"]
+output_tokens = "usage.output_tokens"
+
+[agents.codex]
+run = [
+    "codex", "exec", "--ephemeral", "--ignore-user-config", "--sandbox", "workspace-write", "--model", "MODEL", "--json",
+]
+vendor = "OpenAI"
+model = "MODEL"
+input_tokens = "usage.input_tokens"
+output_tokens = "usage.output_tokens"
+
+[agents.my-own]
+run = ["python", "{here}/my_agent.py"]

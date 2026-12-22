@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_cognition import history, measure, programs
+from agent_cognition import history, measure, process, programs
 
 ENDING = ".exe" if sys.platform == "win32" else ""
 
@@ -44,6 +44,29 @@ def test_what_is_no_program_is_passed_over(tmp_path: Path, monkeypatch: pytest.M
     if sys.platform != "win32":
         os.chmod(second, 0o644)
         assert programs.find("gh") == third
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows tells programs by their endings")
+def test_the_endings_of_programs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "tool.cmd").write_bytes(b"")
+    (tmp_path / "here.exe").write_bytes(b"")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    for name in ("tool", "tool.cmd"):
+        assert (process.find(name, tmp_path) or "").casefold() == str(tmp_path / "tool.cmd").casefold()
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.chdir(tmp_path)
+    assert process.find("here", tmp_path) is None  # it lies in the current folder
+    assert (process.find("./here", tmp_path) or "").casefold() == str(tmp_path / "here.exe").casefold()
+
+
+def test_a_path_starts_from_the_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = program(tmp_path / "bin", "tool")
+    monkeypatch.setenv("PATH", "")
+    for path in (f"bin/tool{ENDING}", real):
+        assert process.find(path, tmp_path) == real
+    assert process.find("./tool", tmp_path) is None
+    assert process.find("bin/", tmp_path) is None
 
 
 def test_what_is_not_there(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -10,7 +10,7 @@ from agent_cognition import programs
 
 FIX = re.compile(r"\b(fix(e[sd])?|bug(fix)?|hotfix|regression|repairs?|repaired)\b", re.IGNORECASE)
 CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? +#(\d+)\b", re.IGNORECASE)
-REVERTS = re.compile(r"^Reverts (?:[\w.-]+/[\w.-]+)?#(\d+)\b", re.MULTILINE)
+REVERTS = re.compile(r"^Reverts ([\w.-]+/[\w.-]+)?#(\d+)\b", re.MULTILINE)
 REVERT = re.compile(r'Revert "(.*?)(?: \(#(\d+)\))?"(?: \(#\d+\))?')
 VERSION = re.compile(r"\d+(?:\.\d+){2,}")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
@@ -25,7 +25,7 @@ class Commit:
     sha: str
     time: float  # seconds since 1970
     names: tuple[str, ...]  # its subject, and the title of the pull request that brought it
-    text: str
+    text: str  # its message, and those of the commits that it brought if it is a merge
 
 
 class History:
@@ -68,9 +68,14 @@ class History:
 
     def commits(self, *which: str) -> list[Commit]:
         """Commits of the branch itself, the newest first."""
-        parts = self.git("log", "--first-parent", "--format=%H%x00%ct%x00%B%x00", *which).split("\0")
-        found = [(parts[n].strip(), int(parts[n + 1]), parts[n + 2]) for n in range(0, len(parts) - 3, 3)]
-        return [Commit(sha, time, (text.partition("\n")[0],), text) for sha, time, text in found]
+        parts = self.git("log", "--first-parent", "--format=%H%x00%ct%x00%P%x00%B%x00", *which).split("\0")
+        found = []
+        for sha, when, parents, text in zip(*(parts[n:-1:4] for n in range(4)), strict=True):
+            name, brought = sha.strip(), ""
+            if " " in parents:
+                brought = self.git("log", "--format=%n%B", f"{name}^1..{name}")
+            found.append(Commit(name, int(when), (text.partition("\n")[0],), text + brought))
+        return found
 
     def between(self, start: str, end: str) -> frozenset[str]:
         """All commits of the end that the start does not have."""
@@ -98,12 +103,12 @@ class History:
         found: set[str] = set()
         before = f"{fix.sha}^1"
         plain = ["--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all"]
-        plain += ["--src-prefix=a/", "--dst-prefix=b/"]
+        plain += ["--src-prefix=a/", "--dst-prefix=b/", "--inter-hunk-context=0"]
         places: dict[str, list[str]] = {}
         for path, first, count in _replaced(self.git("diff", *plain, "-M", before, fix.sha)):
             places.setdefault(path, []).append(f"-L{first},+{count}")
         for path, ranges in places.items():
-            lines = self.git("blame", "--porcelain", "-w", *ranges, f"{start}..{before}", "--", path)
+            lines = self.git("blame", "--porcelain", "--no-textconv", "-w", *ranges, f"{start}..{before}", "--", path)
             found |= set(re.findall(r"^([0-9a-f]{40,64}) \d+ \d+", lines, re.MULTILINE))
         return frozenset(found)
 
@@ -116,10 +121,11 @@ def is_fix(commit: Commit, bugs: Container[int]) -> bool:
     return any(FIX.search(name) for name in commit.names) or any(int(number) in bugs for number in named)
 
 
-def taken_back(commit: Commit) -> tuple[set[str], set[int], set[str]]:
+def taken_back(commit: Commit, repository: str) -> tuple[set[str], set[int], set[str]]:
     """The commits, the pull requests and the titles that a change says it reverts, as Git and GitHub write it."""
     shas = set(re.findall(r"This reverts commit ([0-9a-f]{40,64})\b", commit.text))
-    numbers = {int(number) for number in REVERTS.findall(commit.text)}
+    named = REVERTS.findall(commit.text)
+    numbers = {int(number) for where, number in named if where.lower() in ("", repository.lower())}
     titles = set()
     for match in filter(None, map(REVERT.fullmatch, commit.names)):
         if match[2]:

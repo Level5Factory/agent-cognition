@@ -84,6 +84,8 @@ class Project:
         if rest == "issues":  # GitHub lists only the open ones, unless it is told otherwise
             assert asked["state"] == ["all"]
             found = [one for one in found if asked["labels"][0] in {label["name"] for label in one["labels"]}]
+        if rest.endswith("/check-runs"):  # GitHub lists only the last try of each, unless it is told otherwise
+            found = found if asked.get("filter") == ["all"] else list({run["name"]: run for run in found}.values())
         size, page = (int(re.findall(rf"\b{name}=(\d+)", query)[0]) for name in ("per_page", "page"))
         part = found[(page - 1) * size : page * size]
         inside = {"check-runs": "check_runs", "status": "statuses"}.get(rest.rpartition("/")[2])
@@ -208,6 +210,40 @@ def test_a_revert_of_an_older_change_with_the_same_title(tmp_path: Path) -> None
     assert made.measured()[1].reverts == 1
 
 
+def test_a_revert_among_the_commits_of_a_merge(tmp_path: Path) -> None:
+    made = Project(tmp_path)
+    made.commit("Start", 50, a="one\n")
+    first = made.commit("Add two (#1)", 40, a="one\ntwo\n")
+    made.pull(1, "Add two", 40)
+    made.git("checkout", "-q", "-b", "side")
+    made.git("revert", "--no-edit", first, days_ago=38)
+    made.git("checkout", "-q", "main")
+    made.git("merge", "-q", "--no-ff", "-m", "Merge pull request #2 from side", "side", days_ago=37)
+    made.pull(2, "Simplify", 37, 'Revert "Add two (#1)"')
+    assert {number: task.reverts for number, task in made.measured().items()} == {2: 0, 1: 1}
+
+
+@pytest.mark.parametrize(("where", "reverts"), [("", 1), ("Some/Thing", 1), ("other/thing", 0)])
+def test_a_revert_in_another_repository(project: Project, where: str, reverts: int) -> None:
+    project.commit(f"Go back\n\nReverts {where}#1", 30, a="one\n")
+    assert project.measured()[1].reverts == reverts
+
+
+def test_the_settings_of_git_change_nothing(project: Project) -> None:
+    (project.folder / ".git/info/attributes").write_text("*.txt diff=odd\n")
+    lines = "".join(f"{n}\n" for n in range(9))
+    project.commit("Lines (#8)", 30, f=lines)
+    project.commit("Middle (#9)", 29, f=lines.replace("4\n", "four\n"))
+    project.pull(9, "Middle", 29)
+    project.commit("Fix the ends", 28, f=lines.replace("4\n", "four\n").replace("3\n", "3!\n").replace("5\n", "5!\n"))
+    for name, value in (
+        ("diff.interHunkContext", "9"),
+        ("diff.odd.textconv", "sed 1d"),
+    ):
+        project.git("config", name, value)
+    assert project.measured()[9].later_fixes == 0
+
+
 def test_a_later_change_counts_whatever_its_clock_said(project: Project) -> None:
     project.commit("Fix the sum again", 45, a="1\ntwo\nthree\n")
     assert project.measured()[4].later_fixes == 1
@@ -282,7 +318,7 @@ def test_a_review_of_a_state_that_github_no_longer_knows(project: Project) -> No
 def test_repeated_failures(project: Project) -> None:
     bad, good = {"name": "tests", "conclusion": "failure"}, {"name": "tests", "conclusion": "success"}
     project.lists["commits/1-0/check-runs"] = [bad, {"name": "lint", "conclusion": "failure"}]
-    project.lists["commits/1-1/check-runs"] = [bad]
+    project.lists["commits/1-1/check-runs"] = [bad, good]
     project.lists["commits/1-2/check-runs"] = [good]
     for commit in ("3-0", "3-1"):
         project.lists[f"commits/{commit}/status"] = [{"context": "tests", "state": "error"}]
@@ -348,6 +384,17 @@ def test_comments_by_people(project: Project) -> None:
 def test_every_page_is_read(project: Project) -> None:
     project.lists["issues/1/comments"] = [comment("Again.")] * 250
     assert project.measured()[1].comments_by_people == 250
+
+
+def test_more_than_can_be_read_is_said(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(measure, "PAGE", 1)
+    for number in range(100, 200):
+        project.lists["issues"].append({"number": number, **labels("bug")})
+    with pytest.raises(measure.MeasureError, match=r"issues.* than can be counted"):
+        project.measured()
+    project.pulls = [{"number": number, "merged_at": None} for number in range(100)]
+    with pytest.raises(measure.MeasureError, match="more pull requests of some/thing"):
+        project.measured()
 
 
 def tasks(labelled: list[int | None], others: list[int | None]) -> list[measure.Task]:

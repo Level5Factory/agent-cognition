@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition import checks, cli, events, schema
+from agent_cognition import checks, cli, events, process, schema
 
 PYTHON = json.dumps(sys.executable)
 
@@ -75,7 +75,7 @@ def test_a_command_finds_nobody_to_ask(tmp_path: Path) -> None:
 def test_the_end_of_the_output_is_kept(tmp_path: Path) -> None:
     code = "import sys; sys.stdout.buffer.write(b'\\xff' + b'x' * 50000 + '\\u0d86 end'.encode()); sys.exit(1)"
     result = report(tmp_path, command(code)).checks[0]
-    assert (len(result.output), result.output_cut, result.output[-5:]) == (checks.SHOWN, True, "\u0d86 end")
+    assert (len(result.output), result.output_cut, result.output[-5:]) == (process.SHOWN, True, "\u0d86 end")
 
 
 def alive(marker: Path) -> bool:
@@ -271,7 +271,7 @@ def test_a_command_from_a_relative_path(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_a_command_that_can_not_be_stopped_is_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(checks, "_stop", lambda process: process.kill() or bool(process.wait() and False))
+    monkeypatch.setattr(process, "_stop", lambda running: running.kill() or bool(running.wait() and False))
     found = report(tmp_path, command("import time; time.sleep(60)", "timeout = 0.5"))
     assert (found.answer, found.checks[0].reason) == ("not checked", "it still runs after 0.5 seconds")
 

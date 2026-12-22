@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:bench-report:1",
+  "title": "Bench report",
+  "description": "What each agent solved, and how the others compare with the first. null means unknown.",
+  "type": "object",
+  "required": ["v", "scores", "differences"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "scores": { "type": "array", "items": { "$ref": "#/$defs/score" } },
+    "differences": { "type": "array", "items": { "$ref": "#/$defs/difference" } }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "average": { "description": "For one try.", "type": ["number", "null"] },
+    "score": {
+      "type": "object",
+      "required": [
+        "agent", "vendor", "model", "tries", "solved", "not_checked", "faults_tried", "faults_solved",
+        "cost", "input_tokens", "output_tokens", "seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "agent": { "type": "string" },
+        "vendor": { "type": ["string", "null"] },
+        "model": { "type": ["string", "null"] },
+        "tries": { "$ref": "#/$defs/count" },
+        "solved": { "$ref": "#/$defs/count" },
+        "not_checked": { "$ref": "#/$defs/count" },
+        "faults_tried": { "description": "Tries of tasks with a planted fault.", "type": "integer", "minimum": 0 },
+        "faults_solved": { "$ref": "#/$defs/count" },
+        "cost": { "$ref": "#/$defs/average" },
+        "input_tokens": { "$ref": "#/$defs/average" },
+        "output_tokens": { "$ref": "#/$defs/average" },
+        "seconds": { "$ref": "#/$defs/average" }
+      }
+    },
+    "difference": {
+      "type": "object",
+      "required": ["measure", "first", "second", "first_average", "second_average", "chance", "says"],
+      "additionalProperties": false,
+      "properties": {
+        "measure": { "enum": ["solved", "cost", "seconds"] },
+        "first": { "description": "The name of the first agent.", "type": "string" },
+        "second": { "type": "string" },
+        "first_average": { "description": "Over the tasks that both did.", "type": ["number", "null"] },
+        "second_average": { "type": ["number", "null"] },
+        "chance": {
+          "description": "How often chance alone makes a difference of this size, from 0 to 1.",
+          "type": ["number", "null"]
+        },
+        "says": { "type": "string" }
+      }
+    }
+  }
+}

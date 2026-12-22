@@ -2,7 +2,7 @@
 
 A light engine that helps AI agents do better work, with any vendor's model. It is built in small parts, and a project uses only those that help it.
 
-**What works today:** `agent-cognition check`, which proves an agent's work, and `agent-cognition measure`, which counts whether anything helps. Neither needs a model. The rest is on the [roadmap](docs/ROADMAP.md).
+**What works today:** `agent-cognition check`, which proves an agent's work, `agent-cognition measure`, which counts whether anything helps in your project, and `agent-cognition bench`, which compares agents on tasks with a known answer. None of them needs a model of its own. The rest is on the [roadmap](docs/ROADMAP.md).
 
 ## Check an agent's work
 
@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.1
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.2
    ```
 
    `pipx install` takes the same address.
@@ -55,6 +55,14 @@ Good to know:
 - **JSON files are checked against a part of JSON Schema.** A schema that uses anything else, such as `format` or `if`, is reported as not checked rather than half checked. The keywords it knows are in [`schema.py`](src/agent_cognition/schema.py).
 - **The formats are published** as JSON Schema: the [report](src/agent_cognition/schemas/check-report.json) and an [event of the log](src/agent_cognition/schemas/event.json).
 
+**In CI**, one line runs the same checks, here in a step of GitHub Actions. Let only exit code 0 pass:
+
+```yaml
+- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.2 agent-cognition check
+```
+
+**To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md` and to CI. It leaves nothing else behind.
+
 ## Find out whether something helps
 
 Before you keep a new tool, rule or model, measure it. This counts, for the last merged pull requests of a project, what tends to fall when work gets better. It needs a clone with its full history, and GitHub's command [`gh`](https://cli.github.com), signed in.
@@ -67,7 +75,7 @@ agent-cognition measure OWNER/NAME --last 40 --compare with-check  # those with 
 | Count | What it means |
 | --- | --- |
 | Review rounds | How many states of the change were reviewed before the merge. If your reviews are comments, `--review-comment` takes a regular expression that finds them. Its first group, if there is one, is the reviewed commit; without one, each such comment is a round |
-| Repeated failures | How often a check failed again, on a later commit of the same pull request. After a forced push it is unknown, because GitHub no longer names the commits from before |
+| Repeated failures | How often a check failed again, on a later commit of the same pull request, even if it passed when it was run again. After a forced push it is unknown, because GitHub no longer names the commits from before |
 | Comments by people | Comments before the merge that no bot wrote, and that no AI signed in a line of its own, such as "Generated with Claude Code". The names it knows are in [`measure.py`](src/agent_cognition/measure.py) |
 | Reverts | Changes within 14 days that take this one back |
 | Later fixes | Changes within 14 days that are called a fix, or close an issue with the label `bug`, and replace lines that this one brought in |
@@ -75,6 +83,16 @@ agent-cognition measure OWNER/NAME --last 40 --compare with-check  # those with 
 For a fair trial, give the label to every other pull request before the work on it starts, and do about 20 of each. The answer says how often chance alone would make a difference of that size, and says "too few tasks to tell" when that is so. What can't be known is shown as unknown, never as 0.
 
 The counts are signs, not proof. A fix that adds lines without replacing any is not seen, for example, and lines where only a version differs are left out. Reverts and later fixes are unknown until the 14 days are over; `--days` sets another number. The [format](src/agent_cognition/schemas/measure-report.json) of `--json` is published.
+
+## Compare agents, models or settings
+
+`bench` gives each agent the same tasks: an invented project, an instruction, and a check that the agent never sees. It counts what each one solves, costs and takes, and says whether chance could explain the difference.
+
+```sh
+agent-cognition bench FOLDER --agents agents.toml --times 3
+```
+
+An agent is a command, so it can come from any vendor. [bench/README.md](bench/README.md) shows how to name agents and how to write tasks of your own.
 
 ## More
 
