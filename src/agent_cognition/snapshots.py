@@ -19,7 +19,7 @@ from typing import Any
 
 from agent_cognition import programs
 from agent_cognition.events import LogError, locked
-from agent_cognition.workspace import SKIPPED, home, is_link
+from agent_cognition.workspace import SKIPPED, home, is_link, walk
 
 OWN = ".agent-cognition"
 PLACE = Path(OWN, "undo.git")
@@ -59,11 +59,14 @@ class Snapshots:
         with self._alone():
             return self._take(names)
 
-    def take_again(self, old: str, names: Iterable[str] = ()) -> tuple[str, list[str]]:
-        """Copy the files once more.  The answer names the new copy, and the files that changed since the old one."""
+    def take_again(self, old: str, names: Iterable[str] = (), new: Iterable[str] = ()) -> tuple[str, list[str]]:
+        """Copy the files once more.  The answer names the new copy, and the files that changed since the old one.
+
+        Those that were not there at that time are given as `new` too, if one knows that.
+        """
         with self._alone():
-            new = self._take(names)
-            return new, list(self._since(self._commit(old), new.partition("-")[2])[0])
+            now = self._take(names, new)
+            return now, list(self._since(self._commit(old), now.partition("-")[2])[0])
 
     def changed(self, old: str, new: str) -> list[str]:
         """The files that changed from one copy to a later one."""
@@ -244,9 +247,8 @@ class Snapshots:
                         yield part
                     break
             else:
-                for place, folders, files in os.walk(self.folder / name, onerror=_fail) if is_file else ():
-                    links = [one for one in folders if os.path.islink(os.path.join(place, one))]
-                    yield from (Path(place, one).relative_to(self.folder).as_posix() for one in (*files, *links))
+                for place, _, files in walk(self.folder / name, _fail) if is_file else ():
+                    yield from ((place / one).relative_to(self.folder).as_posix() for one in files)
 
     def _mode(self, name: str) -> int:
         """What stands at a name, or 0 if nothing does.  What is behind a link has another name."""
@@ -393,7 +395,7 @@ class Snapshots:
         known += [f"unable to index file {line.removesuffix(passing).strip()}" for line in known]
         lost = [line for line in mild if any(one in line for one in LOST)]
         if lost or errors.difference(known) or (done.returncode and not known):
-            for folder in (self.folder, self.folder.as_posix()):  # an agent is shown this
+            for folder in (self.folder, self.folder.as_posix()):  # an agent is shown this, if it may see all files
                 said = said.replace(str(folder), ".")
             raise SnapshotError(f"Git could not keep or bring back the files: {said}")
         return os.fsdecode(done.stdout)

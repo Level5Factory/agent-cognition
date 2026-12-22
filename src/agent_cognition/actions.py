@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from agent_cognition import process, schema
 from agent_cognition.contract import Contract
-from agent_cognition.events import Writer
+from agent_cognition.events import LogError, Writer
 from agent_cognition.settings import SettingsError, tables
 from agent_cognition.snapshots import SnapshotError, Snapshots
 from agent_cognition.workspace import Impossible, Refused, Workspace, encodes
@@ -27,7 +27,7 @@ Answer = Literal["done", "failed", "refused"]
 ACTION, OUTCOME, UNDO = "action", "outcome", "undo"  # events in the log
 TIMEOUT = 600.0  # seconds, unless a tool sets its own
 LISTED = 500  # names of files that are shown at once
-NAMED = 5  # of those that could not be searched
+NAMED = 5  # of those that could not be opened
 HOLE = re.compile(r"\{(\w+)\}", re.ASCII)
 # What tells that a variable holds a secret: its name, or its value, such as the address of a database.
 SECRET = re.compile("KEY|TOKEN|SECRET|PASS|_PWD|_PAT$|CREDENTIAL|AUTH(?!ORS?(_|$))|COOKIE", re.IGNORECASE)
@@ -47,7 +47,7 @@ class Tool:
     changes: Change = "permanent"
     takes: Mapping[str, Any] = field(default_factory=dict)  # the schema of each argument
     needs: Sequence[str] = ()  # the arguments that may not be left out
-    paths: Sequence[str] = ()  # those of them that name the file which it changes
+    files: Callable[[Workspace, Arguments], Iterable[str]] = lambda files, given: ()  # to copy even if Git ignores them
 
     def schema(self) -> dict[str, Any]:
         """What an agent must answer to use it."""
@@ -81,10 +81,12 @@ class Outcome:
     before: str | None = None  # the copy of the files from before, if the action could change them
     after: str | None = None  # the copy from after it, if there could be one
     changed: Sequence[str] = ()  # the files that differ between the two
+    detail: str | None = None  # what only a person is told, because it can name files that the agent may not see
 
     def record(self) -> dict[str, Any]:
         """The outcome as schemas/outcome.json describes it."""
         found: dict[str, Any] = {"v": 1, "answer": self.answer, "text": self.text, "seconds": self.seconds}
+        found |= {} if self.detail is None else {"detail": self.detail}
         found |= {} if self.before is None else {"before": self.before}
         return found | ({} if self.after is None else {"after": self.after, "changed": list(self.changed)})
 
@@ -94,7 +96,11 @@ class Toolbox:
 
     def __init__(self, workspace: Workspace, tools: Iterable[Tool], allowed: Change = "nothing") -> None:
         self.workspace = workspace
-        self.tools = {tool.name: tool for tool in tools}
+        self.tools: dict[str, Tool] = {}
+        for tool in tools:
+            if tool.name in self.tools:
+                raise SettingsError(f"two tools have the name {tool.name!r}")
+            self.tools[tool.name] = tool
         self.allowed = allowed
         self.copies = Snapshots(workspace.folder)
 
@@ -130,8 +136,13 @@ class Toolbox:
     def undo(self, before: str, log: Writer | None = None) -> list[str]:
         """Bring back the files of a copy that an outcome names, and say which.  What was there is kept too."""
         now, files = self.copies.restore(before)
-        if log:
-            log.add(UNDO, {"v": 1, "to": before, "from": now, "changed": files})
+        try:
+            if log:
+                log.add(UNDO, {"v": 1, "to": before, "from": now, "changed": files})
+        except (LogError, OSError) as error:  # such as a log that went back with the files
+            raise SnapshotError(
+                f"the files are back, but the log can't say so: {error} (what was there until now is in the copy {now})"
+            ) from None
         return files
 
     def _done(self, action: Action) -> Outcome:
@@ -146,18 +157,28 @@ class Toolbox:
         if tool.changes == "nothing":
             return self._tried(tool, action.arguments)
         try:
-            files = [self.workspace.name(action.arguments[one]) for one in tool.paths]
+            files = tool.files(self.workspace, action.arguments)
             before = self.copies.take(files)
         except Refused as error:
             return Outcome("refused", str(error))
         except (Impossible, SnapshotError, OSError) as error:
-            return Outcome("failed", _why(error))
+            text, detail = self._told(error)
+            return Outcome("failed", text, detail=detail)
         outcome = replace(self._tried(tool, action.arguments), before=before)
         try:
-            after, changed = self.copies.take_again(before, files)
+            now = tool.files(self.workspace, action.arguments)
+            after, changed = self.copies.take_again(before, now, set(now).difference(files))
             return replace(outcome, after=after, changed=changed)
-        except (SnapshotError, OSError) as error:
-            return replace(outcome, text=f"{outcome.text}\n(which files it changed is not known: {_why(error)})")
+        except (Refused, Impossible, SnapshotError, OSError) as error:
+            text, detail = self._told(error)
+            text = f"{outcome.text}\n(which files it changed is not known: {text})"
+            return replace(outcome, text=text, detail=detail)
+
+    def _told(self, error: Exception) -> tuple[str, str | None]:
+        """What the agent is told of an error, and what only a person is, because it can name any file."""
+        if isinstance(error, SnapshotError) and self.workspace.paths is not None:
+            return "the files could not be copied, and the person who runs this can see why", str(error)
+        return why(error), None
 
     def _tried(self, tool: Tool, arguments: Arguments) -> Outcome:
         begun = time.monotonic()
@@ -167,13 +188,18 @@ class Toolbox:
         except Refused as error:
             answer, text = "refused", str(error)
         except (Impossible, OSError) as error:
-            answer, text = "failed", _why(error)
+            answer, text = "failed", why(error)
         return Outcome(answer, text, round(time.monotonic() - begun, 3))
 
 
-def _why(error: Exception) -> str:
+def why(error: Exception) -> str:
     """What an agent is told of an error.  The system's own text can hold paths of this machine."""
     return (error.strerror if isinstance(error, OSError) else None) or str(error)
+
+
+def some(names: Sequence[str]) -> str:
+    """The first of some names, and how many more there are."""
+    return ", ".join(names[:NAMED]) + (f" and {len(names) - NAMED} more" if len(names) > NAMED else "")
 
 
 def _list(files: Workspace, given: Arguments) -> str:
@@ -191,9 +217,12 @@ def _search(files: Workspace, given: Arguments) -> str:
         found = [f"no line holds it, in {searched} file{'' if searched == 1 else 's'}"]
     more = [f"({count - len(found)} more lines hold it)"] if count > len(found) else []
     if unread:
-        names = ", ".join(unread[:NAMED]) + (f" and {len(unread) - NAMED} more" if len(unread) > NAMED else "")
-        more += [f"(not searched, because they are too large, closed or not text in UTF-8: {names})"]
+        more += [f"(not searched, because they are too large, closed or not text in UTF-8: {some(unread)})"]
     return "\n".join([*found, *more])
+
+
+def _file(files: Workspace, given: Arguments) -> list[str]:
+    return [files.place(given["path"])[1]]
 
 
 FILES = "Which files, as a pattern: * is any name, and ** any number of folders."
@@ -230,7 +259,7 @@ CHANGING = (
         "undoable",
         {"path": TEXT, "text": TEXT},
         ["path", "text"],
-        ["path"],
+        _file,
     ),
     Tool(
         "replace",
@@ -239,7 +268,7 @@ CHANGING = (
         "undoable",
         {"path": TEXT, "old": {**TEXT, "description": "It must stand there exactly once."}, "new": TEXT},
         ["path", "old", "new"],
-        ["path"],
+        _file,
     ),
     Tool(
         "delete",
@@ -248,7 +277,7 @@ CHANGING = (
         "undoable",
         {"path": TEXT},
         ["path"],
-        ["path"],
+        _file,
     ),
 )
 SHAPE = {
@@ -268,20 +297,24 @@ SHAPE = {
 
 def load(path: Path) -> list[Tool]:
     """The commands that a settings file gives to agents."""
-    found = []
-    for name, table in tables(path, "tools").items():
+    return [_checked(name, table, f"{path}: the tool {name!r}") for name, table in named(path, "tools", SHAPE).items()]
+
+
+def named(path: Path, part: str, shape: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The tables of a part of the settings, if all have this shape."""
+    found = tables(path, part)
+    for name, table in found.items():
         try:
             json.dumps(table, allow_nan=False)
-            wrong = schema.problems(table, SHAPE)
+            wrong = schema.problems(table, shape)
         except (TypeError, ValueError) as error:  # a day, or a number that JSON does not have
             wrong = [str(error)]
-        found.append(_checked(name, table, wrong, f"{path}: the tool {name!r}"))
+        if wrong:
+            raise SettingsError(f"{path}: {part}.{name}: {wrong[0].removeprefix('$: ').removeprefix('$.')}")
     return found
 
 
-def _checked(name: str, table: Mapping[str, Any], wrong: Sequence[str], where: str) -> Tool:
-    if wrong:
-        raise SettingsError(f"{where}: {wrong[0].removeprefix('$: ').removeprefix('$.')}")
+def _checked(name: str, table: Mapping[str, Any], where: str) -> Tool:
     if name in {tool.name for tool in (*LOOKING, *CHANGING)}:
         raise SettingsError(f"{where} has the name of a tool that the engine brings")
     run, takes = table["run"], table.get("takes", {})

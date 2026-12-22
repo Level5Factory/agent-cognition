@@ -9,11 +9,15 @@
   "properties": {
     "v": { "description": "The version of this format.", "const": 1 },
     "answer": {
-      "description": "Done, failed after it was tried, or refused before it began.",
+      "description": "Done, failed after it was tried, or refused: before it began, or for a script also after it ran, and then none of its changes was kept.",
       "enum": ["done", "failed", "refused"]
     },
     "action": { "description": "The seq of the action, which is an event of the same run.", "type": "integer", "minimum": 1 },
     "text": { "description": "What the agent is shown.", "type": "string" },
+    "detail": {
+      "description": "What only a person is told, because it can name files that the agent may not see.",
+      "type": "string"
+    },
     "seconds": { "type": "number", "minimum": 0 },
     "before": {
       "description": "The copy of the project's files from before an action that could change them. The part of its name before the hyphen is the same for the same files.",

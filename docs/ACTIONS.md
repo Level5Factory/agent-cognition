@@ -17,9 +17,9 @@ Before each action that can change something, the engine keeps a copy of the pro
 - **The copies count only where they were made.** If `undo.git` came with a clone, or you copied or restored the whole project, or gave all its files other rights, nothing can be changed until you delete `undo.git`. The same holds if it belongs to another user, who could read what is in it.
 - **All files go back, not only those of one action.** What you changed since then goes back too. The undo keeps a copy of that as well, and its entry in the log names it. If it can't keep something that would be lost, it changes nothing.
 - **Give each agent a folder of its own**, such as a Git worktree. What others change at the same time counts as changed by the action, and goes back with it.
-- **What `.gitignore` names is not covered**, nor is a repository inside the project or a folder such as `node_modules`. Only a file that `write`, `replace` or `delete` changes is kept in any case, from before its first change. An undo leaves the others as they are, also if `.gitignore` has changed since. So call a command `undoable` only if it changes no other files.
+- **What `.gitignore` names is not covered**, nor is a repository inside the project or a folder such as `node_modules`. Only a file that `write`, `replace` or `delete` changes, or that a script can see, is kept in any case, from before its first change. An undo leaves the others as they are, also if `.gitignore` has changed since. So call a command `undoable` only if it changes no other files.
 - **Files that the agent may not see are copied too**, such as `.env`, because a command can change them. The copies stay on this machine, and your own Git passes over them, whatever your `.gitignore` says. On Linux and macOS only you can open their folder. On Windows, see to its rights yourself.
-- **Only files go back.** A message that was sent, or a row in a database, does not. On Windows, the files behind a junction go back too.
+- **Only files go back.** A folder that an undo leaves empty goes too, even if it was there before, because Git keeps no folders. A message that was sent, or a row in a database, does not. On Windows, the files behind a junction go back too.
 - **Private files stay private.** What was closed to others is closed again, also if it was deleted or made anew. Else a deleted file gets the rights of a new one. Only an administrator (root) can give a file back to the owner that it had. After an undo by anybody else, a file that Git had to make anew is theirs. The group can no longer read it if the file had another owner or group in between, if the group can't be set again, or if it had an access list on Linux. No program gets back the right to run as its owner. macOS and Windows have access lists that an undo doesn't bring back, so look after such files yourself.
 - **Don't run it as root in a folder of somebody whom you don't trust.** The engine can't guard against what that user changes there at the same moment.
 - **To free the space**, delete the folder `undo.git` between two runs.
@@ -52,24 +52,58 @@ changes = "nothing"
 - **The program's own rules still count.** Never give an agent a command that runs whatever it is given, such as `sh -c {line}`, unless it is meant to do anything at all.
 - **Secrets stay behind.** A command does not get the variables whose names hold KEY, TOKEN, SECRET, PASS, _PWD, CREDENTIAL, AUTH (but not AUTHOR) or COOKIE, or end in _PAT, or whose value is an address with a password in it.
 
+## Let an agent write scripts
+
+A model is bad at exact work, such as adding up a thousand numbers. A script is not. This lets an agent write one, which runs in a container of [Docker](https://docs.docker.com/engine/) or [Podman](https://podman.io):
+
+```toml
+[scripts.python]
+description = "Runs a script in Python 3.13, with its standard library."
+image = "python:3.13-slim"
+run = ["python", "-"]
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `description` | What the agent is told about it. The engine adds what follows from the other settings |
+| `image` | An image that is on this machine. The engine never downloads one, so run `docker pull python:3.13-slim` once |
+| `run` | The command that reads the script from its input |
+| `changes` | `nothing` unless you set `undoable`. Then the changes of a script that ends well are kept |
+| `timeout` | Seconds until it is stopped; 60 unless you set it |
+| `memory` | The most that it may use, such as `512m`; `1g` unless you set it |
+| `program` | `docker` unless you set `podman` |
+
+- **There is no network in the container**, no key and none of your environment variables.
+- **It works on a copy** of the files that the agent may see, so files with secrets are not there. The copy may have 200 MB. Folders such as `node_modules` are left out.
+- **Changes come back only by the rules for an agent.** If one of them is not allowed, such as a new `cognition.toml` or a link, none is kept. What a script writes to a folder that `list` leaves out, such as `__pycache__`, is not kept either, and the agent is told. Nor are the rights of a file.
+- **Only files come back.** An empty folder that a script makes does not, and a folder that it empties or deletes stays as an empty one.
+- **A script does not overwrite what others did meanwhile.** If somebody else changed a file while it ran, and it changed that file too, none of its changes is kept.
+- **It never runs as root.** It runs as you, or as a user without rights (number 65534) if you are root or on Windows. In Docker's rootless mode a script can only look, because its user there is not you; use Podman instead.
+- **A script whose time is over is stopped**, and its container is removed. If Docker or Podman does not do that within 30 seconds, the agent is told the container's name, because it may still run. The copy of the files then stays too, in a folder of that name among the temporary files of your system.
+- **A container shares the kernel of your machine.** That stops mistakes and most attacks, but not every one. For code that you expect to attack you, set up [gVisor](https://gvisor.dev) as Docker's runtime.
+- **Disk space is not limited**, except by the time that a script has. But if it leaves more than 200 MB, or more than 100,000 new files and folders, none of its changes is kept.
+- **A project with a repository inside it** can have scripts that change nothing, but no others.
+- **A script does not see a link to a folder**, and can't write through one, because no copy might hold what it changes there.
+
 ## What an agent can't reach
 
-- **Anything outside the folder**, also through a link. The engine does not even look at a path outside, or follow a link to another machine, because on Windows that alone would call the machine.
+- **Anything outside the folder**, also through a link. `list` names such a link, but nothing behind it. The engine does not even look at a path outside, or follow a link to another machine, because on Windows that alone would call the machine.
 - **What decides over it:** `cognition.toml`, `agent-policy.toml`, `.git` and `.agent-cognition`.
 - **Files that often hold secrets**, such as `.env`, private keys and what Terraform knows, and copies of them such as `.env~`. This goes by the name alone, so a secret in another file is seen.
 - **What a link with such a name leads to**, if the link is at the top of the folder.
+- **A file below more than 100 folders.** `list` and `search` leave it out.
 - **Files that its model's vendor may not see**, if [`paths`](MODELS.md#say-who-may-receive-the-projects-data) names those that it may.
 
 `list` and `search` also leave out folders that others fill: those whose names begin with a dot, except `.github`, and `node_modules`, `__pycache__` and `venv`. An agent can still read a file in them by its name. If a file could not be searched, or a folder can't be opened, the agent is told which.
 
-All this holds for the engine's own tools. A command of yours can open any file that you can, and what it prints is shown to the agent. Until the engine has a sandbox, run an agent that you don't trust in a container.
+All this holds for the engine's own tools. A command of yours can open any file that you can, and what it prints is shown to the agent. For an agent that you don't trust, prefer scripts to commands.
 
 ## In Python
 
 ```python
 from pathlib import Path
 
-from agent_cognition import actions, contract, events, models, policy, workspace
+from agent_cognition import actions, contract, events, models, policy, sandbox, workspace
 
 log = events.Writer(".agent-cognition/log.jsonl")
 model = models.load(Path("cognition.toml"))["deep"]
@@ -77,7 +111,8 @@ vendors = policy.load(Path("agent-policy.toml"))
 call = models.connect(model, vendors, log)
 
 files = workspace.Workspace(Path("."), vendors[model.vendor].paths if model.vendor else None)
-tools = [*actions.LOOKING, *actions.CHANGING, *actions.load(Path("cognition.toml"))]
+settings = Path("cognition.toml")
+tools = [*actions.LOOKING, *actions.CHANGING, *actions.load(settings), *sandbox.load(settings)]
 box = actions.Toolbox(files, tools, allowed="undoable")
 
 answer = contract.ask(call, "The test in tests/test_date.py fails. What do you do first?", box.contract(), log=log)
@@ -89,5 +124,5 @@ if answer.value is not None:
 - **`outcome.before`** and **`outcome.after`** name the copies from before and after a change, and **`outcome.changed`** the files that differ.
 - **`allowed`** is the most that the agent may change: `nothing` unless you set it. It is not even told about a tool that can do more.
 - **An outcome is `done`, `failed` or `refused`.** Its text is meant for the agent, so that it can go on.
-- **The log holds the action before it happens**, and its outcome afterwards. An undo is noted once it is done, so one that did not finish leaves no entry. The formats are published: [action](../src/agent_cognition/schemas/action.json), [outcome](../src/agent_cognition/schemas/outcome.json) and [undo](../src/agent_cognition/schemas/undo.json). The outcome names the number of its action. An action without an outcome may have happened or not.
-- **The log holds private things too:** each text that the agent read or wrote, and what commands printed. So keep it out of Git and to yourself. The best place is `.agent-cognition`, because an undo takes back a log that is elsewhere in the project.
+- **The log holds the action before it happens**, and its outcome afterwards. An undo is noted once it is done, so one that did not finish leaves no entry. The formats are published: [action](../src/agent_cognition/schemas/action.json), [outcome](../src/agent_cognition/schemas/outcome.json) and [undo](../src/agent_cognition/schemas/undo.json). The outcome names the number of its action. Its `detail` is for you alone: it can name a file that the agent may not see. An action without an outcome may have happened or not.
+- **The log holds private things too:** each text that the agent read or wrote, and what commands printed. So keep it out of Git and to yourself. The best place is `.agent-cognition`. An undo takes back a log that is elsewhere in the project, and then ends with an error, because such a log can't be added to any more. The files are back all the same.
