@@ -81,7 +81,8 @@ def answer(line: bytes, folder: Path, file: Path | None = None, times: int = TIM
         back, told = _judge(said, kind, root / file if file else _nearest(root), times)
     except (ValueError, OSError) as error:
         back, told = "", f"not checked: {error}"
-    if not _belongs(folder, root):
+    named = Path(os.environ.get(kind.root) or root)  # with a full path of the settings, it may hold the root
+    if not _belongs(folder, named if _belongs(root, named) else root):
         elsewhere = f"The agent ended its turn in {folder}, which is not part of the project."
         told = f"{told} {elsewhere} Nothing was checked there.".strip()
     return {**(kind.back(back) if back else {}), **(kind.tell(told) if told else {})}, told

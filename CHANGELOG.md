@@ -2,6 +2,11 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.15
+
+- `agent-cognition measure` takes `--branch` to count for another branch than the default one, and `--leave-out` for a check whose failures don't count, such as a review that is a check too.
+- `agent-cognition usage` no longer calls a sum unknown because of one call that lacks it. It shows what the others took, with a `+` behind it, and `--json` has that in `partly`. It also says if a crash has cut off some events of the log.
+
 ## 0.1.14
 
 - `agent-cognition usage` counts from the log what the calls of models took, for each run, day or model: tokens, what came from a server's cache, and cost. It tells if a server could have kept much more of what it read.

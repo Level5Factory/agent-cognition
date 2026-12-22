@@ -1,8 +1,8 @@
 """What the calls of models took, from the log: tokens, what came from a cache, and cost, for each run, day or model."""
 
-from collections.abc import Iterable, Sequence
-from dataclasses import asdict, dataclass, field
-from typing import Any, Literal
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Literal, NamedTuple
 
 from agent_cognition import contract, models
 from agent_cognition.contract import Message
@@ -10,46 +10,73 @@ from agent_cognition.events import Event
 
 By = Literal["run", "day", "model"]
 BY: tuple[By, ...] = ("run", "day", "model")
+COUNTS = (*models.COUNTS, "cost")
 LONG = 4096  # tokens; some servers keep nothing of a shorter prompt
 MUCH = 0.2  # of all that was read.  Less may come from counting letters here and tokens there
 
 
+class Call(NamedTuple):
+    """What one call took."""
+
+    sent: int  # characters
+    repeated: int  # those that the call before had sent, too
+    seconds: float
+    counts: Mapping[str, float | None]  # None is what nobody told
+
+
 @dataclass
 class Use:
-    """What some calls took together.  None is unknown, because one of them did not tell."""
+    """What some calls took together."""
 
     name: str
-    calls: int = 0
+    calls: list[Call] = field(default_factory=list)
     unusable: int = 0  # answers that could not be used, so that the model was asked again
-    input_tokens: int | None = 0
-    cached_tokens: int | None = 0
-    written_tokens: int | None = 0
-    output_tokens: int | None = 0
-    cost: float | None = 0
-    seconds: float = 0
-    sent: int = field(default=0, repr=False)  # characters
-    repeated: int = field(default=0, repr=False)  # those that the call before had sent, too
+
+    def told(self, count: str) -> list[float]:
+        """This number for each call that has one.  A call that was cut off has none, for example."""
+        return [told for call in self.calls if (told := call.counts[count]) is not None]
 
     @property
-    def repeated_share(self) -> float | None:
-        """How much of all that was read the server could have kept from the call before."""
-        return self.repeated / self.sent if self.sent else None
+    def shares(self) -> tuple[float | None, float | None]:
+        """How much of all that was read the server could have kept from the call before, and how much it did keep.
 
-    @property
-    def cached_share(self) -> float | None:
-        """How much of all that was read it did keep."""
-        return self.cached_tokens / self.input_tokens if self.input_tokens and self.cached_tokens is not None else None
+        Both are about the same calls, those that tell the second.  If there is none, the first is about all calls.
+        """
+        told = self._cached()
+        about = told or self.calls
+        sent, read = sum(call.sent for call in about), _sum(told, "input_tokens")
+        could = sum(call.repeated for call in about) / sent if sent else None
+        return could, _sum(told, "cached_tokens") / read if read else None
 
     @property
     def missed(self) -> bool:
         """Whether a server read much again that it could have kept."""
-        if self.cached_share is None or self.repeated_share is None or (self.input_tokens or 0) < LONG * self.calls:
-            return False
-        return self.repeated_share - self.cached_share > MUCH
+        (could, did), told = self.shares, self._cached()
+        long = _sum(told, "input_tokens") >= LONG * len(told)
+        return could is not None and did is not None and long and could - did > MUCH
+
+    def _cached(self) -> list[Call]:
+        """The calls that tell how much of what was read came from a cache."""
+        return [call for call in self.calls if None not in (call.counts["input_tokens"], call.counts["cached_tokens"])]
 
     def record(self) -> dict[str, Any]:
-        shares = {"repeated_share": self.repeated_share, "cached_share": self.cached_share}
-        return {name: held for name, held in asdict(self).items() if name not in ("sent", "repeated")} | shares
+        told = {count: self.told(count) for count in COUNTS}
+        some = {count: found for count, found in told.items() if 0 < len(found) < len(self.calls)}
+        could, did = self.shares
+        return {
+            "name": self.name,
+            "calls": len(self.calls),
+            "unusable": self.unusable,
+            **{count: sum(found) if len(found) == len(self.calls) else None for count, found in told.items()},
+            "partly": {count: {"calls": len(found), "sum": sum(found)} for count, found in some.items()},
+            "seconds": sum(call.seconds for call in self.calls),
+            "repeated_share": could,
+            "cached_share": did,
+        }
+
+
+def _sum(calls: Iterable[Call], count: str) -> float:
+    return sum(call.counts[count] or 0 for call in calls)
 
 
 def uses(log: Iterable[Event], by: By = "run") -> list[Use]:
@@ -65,13 +92,9 @@ def uses(log: Iterable[Event], by: By = "run") -> list[Use]:
             continue
         name = {"run": event.run, "day": event.at[:10], "model": data["name"]}[by]
         use = last[event.run] = found[name] = found.pop(name, Use(name))
-        use.calls += 1
-        use.seconds += data["seconds"]
-        for count in (*models.COUNTS, "cost"):
-            known, now = getattr(use, count), data.get(count)
-            setattr(use, count, None if known is None or now is None else known + now)
-        use.sent += sum(len(message["content"]) for message in data["sent"])
-        use.repeated += same(before.get((event.run, data["name"]), ()), data["sent"])
+        size = sum(len(message["content"]) for message in data["sent"])
+        repeated = same(before.get((event.run, data["name"]), ()), data["sent"])
+        use.calls.append(Call(size, repeated, data["seconds"], {count: data.get(count) for count in COUNTS}))
         before[event.run, data["name"]] = data["sent"]
     return list(found.values())
 

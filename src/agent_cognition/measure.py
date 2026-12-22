@@ -8,7 +8,7 @@ import re
 import subprocess
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -99,13 +99,16 @@ def measure(
     bug_label: str = "bug",
     review: re.Pattern[str] | None = None,
     ask: Ask | None = None,
+    branch: str = "",
+    left_out: Collection[str] = (),
 ) -> Measured:
-    """Count for the last merged pull requests of the default branch.
+    """Count for the last merged pull requests of a branch, which is the default one unless another is named.
 
     A comment that fits the pattern `review` is a review too; its first group, if there is one, is the reviewed commit.
+    The failures of checks that are `left_out` by name don't count, such as a review that is a check too.
     """
     ask = ask or github
-    branch = ask(f"repos/{repository}")["default_branch"]
+    branch = branch or ask(f"repos/{repository}")["default_branch"]
     history = History(folder, branch)
     if not history.holds(ask(f"repos/{repository}/commits/{quote(branch)}")["sha"]):
         raise MeasureError(f"{history.branch} is behind GitHub in this clone; `git fetch` brings the rest")
@@ -115,9 +118,12 @@ def measure(
     if missing := [pull["number"] for pull in pulls if not history.holds(pull["merge_commit_sha"])]:
         raise MeasureError(f"{history.branch} lacks the merge of pull request {missing[0]}; `git fetch` may bring it")
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        asked = list(pool.map(lambda pull: _asked(ask, repository, pull, review), pulls))
+        asked = list(pool.map(lambda pull: _asked(ask, repository, pull, review, left_out), pulls))
         issues = _all(ask, f"repos/{repository}/issues?state=all&labels={quote(bug_label)}")
         bugs = {issue["number"] for issue in issues if "pull_request" not in issue}  # GitHub lists both
+    checks = {name for known in asked for name in known.checks}
+    if checks and (unknown := sorted(set(left_out) - checks)):  # or a slip of the pen would change the count
+        raise MeasureError(f"no check has the name {unknown[0]!r}, only {', '.join(sorted(checks))}")
     starts = [history.start(pull["merge_commit_sha"], known.subjects) for pull, known in zip(pulls, asked, strict=True)]
     held = [history.between(start, pull["merge_commit_sha"]) for start, pull in zip(starts, pulls, strict=True)]
     after = [history.after(pull["merge_commit_sha"]) for pull in pulls]
@@ -221,10 +227,11 @@ class _Known:
     subjects: tuple[str, ...]  # of its commits, without merges
     rounds: int | None
     failures: int | None
+    checks: frozenset[str]  # their names, also of those that are left out
     comments: int
 
 
-def _asked(ask: Ask, repository: str, pull: Any, review: re.Pattern[str] | None) -> _Known:
+def _asked(ask: Ask, repository: str, pull: Any, review: re.Pattern[str] | None, left_out: Collection[str]) -> _Known:
     here = f"repos/{repository}/pulls/{pull['number']}"
     commits = _all(ask, f"{here}/commits")
     inline = _all(ask, f"{here}/comments")
@@ -238,10 +245,13 @@ def _asked(ask: Ask, repository: str, pull: Any, review: re.Pattern[str] | None)
     inline, reviews, talk = (
         [one for one in some if _seconds(one["created_at"]) <= end] for some in (inline, reviews, talk)
     )
+    known = {} if replaced or len(commits) >= MOST else _failures(ask, repository, commits)
+    counted = {name: times for name, times in known.items() if name not in left_out}
     return _Known(
         subjects=tuple(one["commit"]["message"].partition("\n")[0] for one in commits if len(one["parents"]) < 2),
         rounds=_rounds(reviews, inline, talk, review) or None,  # without a review, how it was judged is not known
-        failures=None if replaced or len(commits) >= MOST else _repeated(ask, repository, commits),
+        failures=sum(max(0, times - 1) for times in counted.values()) if counted else None,
+        checks=frozenset(known),
         comments=sum(1 for one in [*talk, *inline, *reviews] if _by_a_person(one)),
     )
 
@@ -266,18 +276,17 @@ def _seconds(when: str) -> float:
     return datetime.fromisoformat(when).timestamp()
 
 
-def _repeated(ask: Ask, repository: str, commits: Sequence[Any]) -> int | None:
-    """How often a check failed on a commit after it had failed on an earlier one, even if it passed when run again."""
+def _failures(ask: Ask, repository: str, commits: Sequence[Any]) -> dict[str, int]:
+    """On how many commits each check failed, even if it passed there when it was run again."""
     failed: Counter[str] = Counter()
-    known = False
     for commit in commits:
         runs = _all(ask, f"repos/{repository}/commits/{commit['sha']}/check-runs?filter=all", "check_runs")
-        bad = {run["name"] for run in runs if run["conclusion"] in ("failure", "timed_out")}
         statuses = _all(ask, f"repos/{repository}/commits/{commit['sha']}/statuses")  # the older way
-        bad |= {status["context"] for status in statuses if status["state"] in ("failure", "error")}
-        known = known or bool(runs or statuses)
-        failed.update(bad)
-    return sum(times - 1 for times in failed.values()) if known else None
+        said = [(run["name"], run["conclusion"]) for run in runs]
+        said += [(status["context"], status["state"]) for status in statuses]
+        failed.update({name: 0 for name, _ in said})
+        failed.update({name for name, how in said if how in ("failure", "timed_out", "error")})
+    return dict(failed)
 
 
 def _by_a_person(comment: Any) -> bool:

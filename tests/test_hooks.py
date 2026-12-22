@@ -281,6 +281,12 @@ def test_an_agent_that_leaves_a_project_without_git(
     assert end(folder / "src", CLAUDE) == ({}, "")
     elsewhere = tmp_path_factory.mktemp("elsewhere")
     assert "which is not part of the project. Nothing was checked there." in end(elsewhere, CLAUDE)[1]
+    part = folder / "part"
+    part.mkdir()
+    (part / "cognition.toml").write_text(SETTINGS)
+    (part / "check.py").write_text("")
+    assert end(folder, CLAUDE, file=part / "cognition.toml") == ({}, "")  # the project is still the whole folder
+    assert "which is not part of the project." in end(elsewhere, CLAUDE, file=part / "cognition.toml")[1]
 
 
 @pytest.mark.parametrize("name", ["a/b\\c:d", "x" * 200, "", None, 5, "ü"])

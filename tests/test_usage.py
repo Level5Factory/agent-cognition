@@ -22,32 +22,41 @@ def call(sent: Sequence[str], run: str = "one", at: str = "2026-12-22T10:00:00Z"
     return events.Event(1, run, 1, at, models.KIND, data)
 
 
+def record(use: usage.Use) -> dict[str, Any]:
+    assert schema.problems(usage.report("run", [use]), schema.published("usage-report")) == []
+    return use.record()
+
+
 def test_what_each_run_took() -> None:
     log = [call([GOAL]), call(["Another goal."], "two"), call([GOAL, "a" * 500, "b" * 500])]
     two, one = usage.uses(log)  # the one with the latest call is the last, so that `--last` finds it
-    assert (one.name, one.calls, one.input_tokens, one.output_tokens, one.cost, one.seconds) == (
-        "one",
-        2,
-        20_000,
-        60,
-        1,
-        4,
-    )
-    assert (one.repeated_share, one.cached_share) == (9000 / 19_000, 0.6)  # of both calls
-    assert (two.name, two.repeated_share) == ("two", 0)
-    assert schema.problems(usage.report("run", [one, two]), schema.published("usage-report")) == []
+    assert record(one) == {
+        "name": "one",
+        "calls": 2,
+        "unusable": 0,
+        "input_tokens": 20_000,
+        "cached_tokens": 12_000,
+        "written_tokens": 2000,
+        "output_tokens": 60,
+        "cost": 1,
+        "partly": {},
+        "seconds": 4,
+        "repeated_share": 9000 / 19_000,  # of both calls
+        "cached_share": 0.6,
+    }
+    assert (two.name, two.shares) == ("two", (0, 0.6))
 
 
 def test_only_whole_messages_from_the_beginning_count_as_the_same() -> None:
     (use,) = usage.uses([call(["a" * 50, "b" * 25, "c" * 25]), call(["a" * 50, "B" + "b" * 24, "c" * 25])])
-    assert use.repeated_share == 0.25
+    assert use.shares[0] == 0.25
 
 
 def test_a_day_and_a_model_add_up_runs() -> None:
     late = "2026-12-23T00:00:01Z"
     log = [call([GOAL]), call([GOAL], "two", late), call([GOAL], "two", late, name="small")]
-    assert [(use.name, use.calls) for use in usage.uses(log, "day")] == [("2026-12-22", 1), ("2026-12-23", 2)]
-    assert [(use.name, use.calls, use.repeated_share) for use in usage.uses(log, "model")] == [
+    assert [(use.name, len(use.calls)) for use in usage.uses(log, "day")] == [("2026-12-22", 1), ("2026-12-23", 2)]
+    assert [(use.name, len(use.calls), use.shares[0]) for use in usage.uses(log, "model")] == [
         ("deep", 2, 0),  # each run has its own conversation, and each model its own cache
         ("small", 1, 0),
     ]
@@ -57,9 +66,20 @@ def test_a_day_and_a_model_add_up_runs() -> None:
 def test_a_sum_without_one_of_its_parts_is_unknown(count: str) -> None:
     untold: dict[str, Any] = {count: None}
     (use,) = usage.uses([call([GOAL], **untold), call([GOAL])])
-    assert getattr(use, count) is None
+    found = record(use)
+    assert found[count] is None
+    assert found["partly"] == {count: {"calls": 1, "sum": call([GOAL]).data[count]}}
+    (use,) = usage.uses([call([GOAL], **untold), call([GOAL], **untold)])
+    assert (record(use)[count], record(use)["partly"]) == (None, {})
     if count in ("input_tokens", "cached_tokens"):
-        assert use.cached_share is None and not use.missed
+        assert use.shares == (0.5, None) and not use.missed
+
+
+def test_a_call_that_was_cut_off_hides_no_cache_that_does_not_work() -> None:
+    untold: dict[str, Any] = dict.fromkeys(usage.COUNTS)
+    log = [call([GOAL], cached_tokens=0) for _ in range(10)] + [call([GOAL, "a", "b"], **untold)]
+    (use,) = usage.uses(log, "model")
+    assert (use.shares, use.missed) == ((0.9, 0), True)  # both are about the ten calls that were counted
 
 
 def test_what_was_not_sent_took_nothing() -> None:
@@ -89,7 +109,7 @@ def test_answers_that_can_not_be_used_are_counted() -> None:
 def test_a_cache_that_does_not_work_is_told(calls: int, cached: float, tokens: int, missed: bool) -> None:
     log = [call([GOAL], cached_tokens=round(cached * tokens), input_tokens=tokens) for _ in range(calls)]
     (use,) = usage.uses(log)
-    assert (use.repeated_share, use.cached_share) == (1 - 1 / calls, cached)
+    assert use.shares == (1 - 1 / calls, cached)
     assert use.missed == missed
 
 
@@ -110,3 +130,10 @@ def test_the_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsy
     assert cli.main(["usage", str(cli.LOG), "--by", "model", "--json"]) == 0
     found = json.loads(capsys.readouterr().out)
     assert (found["by"], found["uses"][0]["calls"]) == ("model", 6)
+    writers[2].add(models.KIND, call([GOAL], output_tokens=None, cached_tokens=9000).data)
+    with cli.LOG.open("ab") as log:
+        log.write(b'{"v": 1, "run": "th')
+    assert cli.main(["usage", "--last", "1"]) == 0
+    out, err = capsys.readouterr()
+    assert out.splitlines()[1].split() == ["three", "3", "0", "30,000", "67%", "30%", "60+", "0.5000+", "6"]
+    assert err == "not counted, because a crash cut them short: 1 lines of the log\n"

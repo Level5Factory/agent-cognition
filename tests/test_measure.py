@@ -74,13 +74,13 @@ class Project:
         rest, _, query = path.removeprefix("repos/some/thing").removeprefix("/").partition("?")
         if not rest:
             return {"default_branch": "main"}
-        if rest == "commits/main":
-            return {"sha": self.head or self.git("rev-parse", "main")}
+        if rest.startswith("commits/") and rest.count("/") == 1:
+            return {"sha": self.head or self.git("rev-parse", rest.removeprefix("commits/"))}
         found = self.lists.get(rest, [])
         asked = parse_qs(query)
         if rest == "pulls":
-            assert (asked["state"], asked["base"]) == (["closed"], ["main"])
-            found = self.pulls
+            assert asked["state"] == ["closed"]
+            found = [pull for pull in self.pulls if [pull.get("base", "main")] == asked["base"]]
         if rest == "issues":  # GitHub lists only the open ones, unless it is told otherwise
             assert asked["state"] == ["all"]
             found = [one for one in found if asked["labels"][0] in {label["name"] for label in one["labels"]}]
@@ -325,6 +325,41 @@ def test_repeated_failures(project: Project) -> None:
     assert {n: task.repeated_failures for n, task in project.measured().items() if n < 4} == {1: 1, 2: None, 3: 1}
 
 
+def test_a_check_can_be_left_out(project: Project) -> None:
+    tests, look = {"name": "tests", "conclusion": "failure"}, {"name": "call / review", "conclusion": "failure"}
+    for commit in ("1-0", "1-1", "1-2"):
+        project.lists[f"commits/{commit}/check-runs"] = [look] if commit == "1-2" else [tests, look]
+    for commit in ("3-0", "3-1"):
+        project.lists[f"commits/{commit}/check-runs"] = [look]
+
+    def failures(*left_out: str) -> list[int | None]:
+        found = project.measured(left_out=left_out)
+        return [found[1].repeated_failures, found[3].repeated_failures]
+
+    assert failures() == [3, 1]
+    assert failures("call / review") == [1, None]  # nobody knows of a check that is left out, so not 0
+    with pytest.raises(measure.MeasureError, match="no check has the name 'review', only call / review, tests"):
+        failures("tests", "review")
+    project.lists = {}
+    assert failures("review") == [None, None]  # nobody can say that this name is wrong
+
+
+def test_another_branch(project: Project) -> None:
+    project.git("checkout", "-q", "-b", "next")
+    project.commit("Yellow (#8)", 30, c="yellow\n")
+    project.pull(8, "Yellow", 30)
+    project.commit("Fix the yellow (#9)", 29, c="light yellow\n")
+    project.pull(9, "Fix the yellow", 29)
+    for pull in project.pulls:
+        pull["base"] = "next" if pull["number"] > 7 else "main"
+    project.git("checkout", "-q", "main")
+    found = project.measured(branch="next")
+    assert {number: task.later_fixes for number, task in found.items()} == {8: 1, 9: 0}
+    assert len(project.measured()) == 7
+    with pytest.raises(HistoryError, match="no branch later"):
+        project.measured(branch="later")
+
+
 def test_failures_are_unknown_after_a_forced_push(project: Project) -> None:
     for number, days_ago in ((1, 41), (3, 36.5)):
         project.lists[f"issues/{number}/timeline"] = [
@@ -496,6 +531,7 @@ def test_the_options_of_the_command_line(
     assert list(told("--last", "2")) == [7, 6]
     assert (told("--days", "3")[1]["later_fixes"], told()[1]["later_fixes"]) == (0, 1)
     assert (told("--bug-label", "idea")[2]["later_fixes"], told()[2]["later_fixes"]) == (0, 1)
+    assert (list(told("--branch", "main")), len(told("--leave-out", "tests"))) == ([7, 6, 5, 4, 3, 2, 1], 7)
     assert (told("--review-comment", "Verdict")[2]["review_rounds"], told()[2]["review_rounds"]) == (1, None)
 
 

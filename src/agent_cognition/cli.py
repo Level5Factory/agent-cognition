@@ -44,6 +44,7 @@ SETTINGS = f"the settings, {settings.FILE} unless given; the checks run in the f
 HELD = "read the settings from the input, so that nobody can change them meanwhile; FILE only names their folder"
 
 MEASURE = "Count review rounds, repeated failures, people's comments, reverts and later fixes. Less is better."
+LEFT_OUT = "a check whose failures don't count, such as a review that is a check too; may be repeated"
 BENCH = f"""Let agents try tasks with a known answer, and count what each one solves, costs and takes.
 Every try is added to the log.  What the log knows already is not tried again.
 Exit code {PASS} means that every try got an answer, and {NOT_CHECKED} that some did not."""
@@ -118,6 +119,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     count.add_argument("--last", type=_above_zero, default=20, metavar="N", help="how many merged pull requests; 20")
     count.add_argument("--days", type=_above_zero, default=14, metavar="N", help="how long later fixes count; 14")
     count.add_argument("--compare", metavar="LABEL", help="compare the pull requests with this label with the others")
+    count.add_argument("--branch", default="", metavar="NAME", help="into which they were merged; the default one")
+    count.add_argument("--leave-out", action="append", default=[], metavar="CHECK", help=LEFT_OUT)
     count.add_argument("--bug-label", default="bug", metavar="LABEL", help="the label of issues that are bugs; bug")
     count.add_argument("--review-comment", type=_pattern, metavar="PATTERN", help=REVIEW)
     count.add_argument("--json", action="store_true", help="print the report as JSON")
@@ -385,6 +388,8 @@ def _measure(arguments: argparse.Namespace) -> int:
             label=arguments.compare,
             bug_label=arguments.bug_label,
             review=arguments.review_comment,
+            branch=arguments.branch,
+            left_out=arguments.leave_out,
         )
     except (measure.MeasureError, HistoryError) as error:
         print(f"nothing was counted: {error}", file=sys.stderr)
@@ -395,13 +400,16 @@ def _measure(arguments: argparse.Namespace) -> int:
 
 def _usage(arguments: argparse.Namespace) -> int:
     try:
-        found = usage.uses(read(arguments.log).events, arguments.by)[-arguments.last :]
+        log = read(arguments.log)
     except (LogError, OSError) as error:
         print(f"nothing was counted: {error}", file=sys.stderr)
         return NOT_CHECKED
+    found = usage.uses(log.events, arguments.by)[-arguments.last :]
     if not found:
         print(f"nothing was counted: {arguments.log} holds no call of a model", file=sys.stderr)
         return NOT_CHECKED
+    if log.cut:
+        print(f"not counted, because a crash cut them short: {len(log.cut)} lines of the log", file=sys.stderr)
     _print(json.dumps(usage.report(arguments.by, found), indent=2) if arguments.json else _used(arguments.by, found))
     return PASS
 
@@ -410,14 +418,19 @@ def _used(by: usage.By, found: Sequence[usage.Use]) -> str:
     heads = ["calls", "unusable", "tokens in", "sent before", "from a cache", "tokens out", "cost", "seconds"]
     rows = [[by, *heads]]
     for one in found:
-        shares = (_cell(one.repeated_share, ".0%"), _cell(one.cached_share, ".0%"))
-        tokens = (_cell(one.input_tokens, ",d"), *shares, _cell(one.output_tokens, ",d"))
-        rows.append(
-            [one.name, f"{one.calls}", f"{one.unusable}", *tokens, _cell(one.cost, ".4f"), f"{one.seconds:.0f}"]
-        )
+        tokens = [_sum(one, "input_tokens", ",d"), *(_cell(share, ".0%") for share in one.shares)]
+        tokens += [_sum(one, "output_tokens", ",d"), _sum(one, "cost", ".4f")]
+        seconds = sum(call.seconds for call in one.calls)
+        rows.append([one.name, f"{len(one.calls)}", f"{one.unusable}", *tokens, f"{seconds:.0f}"])
     missed = ", ".join(one.name for one in found if one.missed)
     advice = "the server could have kept much more of what it read; docs/MODELS.md says what each one needs"
     return "\n".join([*_table(rows), *([f"{missed}: {advice}"] if missed else [])])
+
+
+def _sum(use: usage.Use, count: str, form: str) -> str:
+    """A sum, with a + if some of the calls did not tell their part."""
+    told = use.told(count)
+    return _cell(sum(told) if told else None, form) + "+" * (0 < len(told) < len(use.calls))
 
 
 def _cell(value: float | None, form: str) -> str:
