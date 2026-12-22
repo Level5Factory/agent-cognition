@@ -25,6 +25,7 @@ LAYERS = [
     "workspace",
     "snapshots",
     "actions",
+    "sandbox",
     "checks",
     "history",
     "chance",

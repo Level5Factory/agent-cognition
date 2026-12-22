@@ -56,12 +56,13 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 12 | `agent_cognition.workspace` | The files that an agent may see and change |
 | 13 | `agent_cognition.snapshots` | Copies of the files from before a change, and bringing them back |
 | 14 | `agent_cognition.actions` | The tools of an agent, each labelled by what it can change |
-| 15 | `agent_cognition.checks` | The checks that the settings name, and running them |
-| 16 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 17 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 18 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 19 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 20 | `agent_cognition.cli` | The command line |
+| 15 | `agent_cognition.sandbox` | Running an agent's script in a container without a network |
+| 16 | `agent_cognition.checks` | The checks that the settings name, and running them |
+| 17 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 18 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 19 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 20 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 21 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 

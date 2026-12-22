@@ -11,6 +11,7 @@ from agent_cognition import actions, contract, events, schema
 from agent_cognition.actions import Action, Change, Outcome, Tool, Toolbox
 from agent_cognition.models import Scripted
 from agent_cognition.settings import SettingsError
+from agent_cognition.snapshots import SnapshotError
 from agent_cognition.workspace import Workspace
 
 ALL = (*actions.LOOKING, *actions.CHANGING)
@@ -146,6 +147,33 @@ def test_nothing_is_changed_without_a_copy(tmp_path: Path) -> None:
     outcome = used(box, "locks")
     assert (outcome.answer, outcome.before, outcome.after) == ("done", first.after, None)
     assert "which files it changed is not known" in outcome.text
+
+
+def test_an_agent_is_not_told_which_file_git_could_not_copy(tmp_path: Path) -> None:
+    box = toolbox(tmp_path, "undoable")
+
+    def locks(files: Workspace, given: object) -> str:
+        (box.copies.store / "index.lock").write_text("")
+        return "Done."
+
+    box.tools["locks"] = Tool("locks", "Locks.", locks, "undoable")
+    for paths, told in ((None, True), (["*.txt"], False)):
+        box.workspace.paths = paths
+        (box.copies.store / "index.lock").unlink(missing_ok=True)
+        assert used(box, "write", path="b.txt", text="b").detail is None
+        for outcome in (used(box, "locks"), used(box, "write", path="b.txt", text="x")):  # after it, and before it
+            assert ("index.lock" in outcome.text) is told and "index.lock" in (outcome.detail or outcome.text)
+
+
+def test_a_log_that_goes_back_with_the_files(tmp_path: Path) -> None:
+    box, log = toolbox(tmp_path, "undoable"), events.Writer(tmp_path / "log.jsonl")
+    outcome = box.act(Action("write", {"path": "a.txt", "text": "new"}, "undoable"), log)
+    assert outcome.before
+    with pytest.raises(SnapshotError, match="the files are back, but the log can't say so") as failed:
+        box.undo(outcome.before, log)
+    assert (tmp_path / "a.txt").read_text() != "new"
+    box.undo(str(failed.value).split()[-1].strip(")"))
+    assert (tmp_path / "a.txt").read_text() == "new"
 
 
 def test_looking_needs_no_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -67,9 +67,23 @@ class Workspace:
         self.paths = paths
         self._linked = dict(self._targets())
 
-    def name(self, path: str) -> str:
-        """The name in the folder of the file to which a path leads."""
-        return self._place(path)[1]
+    def place(self, path: str) -> tuple[Path, str]:
+        """Where a path leads, and its name in the folder.  Its links are followed."""
+        if not path or len(path) > LONGEST or any(sign in path for sign in "\0\n\r") or not encodes(path):
+            raise Impossible("the path is empty, too long, or holds a sign that no path has")
+        given = self._given(path)
+        if any(len(part) > NAME for part in given.parts):
+            raise Impossible("a name in the path is too long")
+        inside = given.relative_to(self.folder).as_posix() if given.is_relative_to(self.folder) else given.name
+        if why := self._kept(inside):
+            raise Refused(f"{path} {why}")
+        place = self._end(given)
+        if not place or place == self.folder:
+            raise Refused(f"{path} is not a file inside the project's folder")
+        name = place.relative_to(self.folder).as_posix()
+        if why := self._hidden(name):
+            raise Refused(why)
+        return place, name
 
     def read(self, path: str, first: int = 1) -> str:
         """The lines of a file from the first one on, as many as can be shown at once."""
@@ -115,18 +129,16 @@ class Workspace:
 
     def write(self, path: str, text: str) -> str:
         """Write a whole file, new or not, and say which of the two it was."""
-        place, name = self._place(path)
+        place, name = self.place(path)
         old = self._bytes(place, name) if place.exists() else None
         if old and b"\r\n" in old and old.count(b"\n") == old.count(b"\r\n"):
             text = text.replace("\r\n", "\n").replace("\n", "\r\n")
-        new = _encoded(text)
-        place.parent.mkdir(parents=True, exist_ok=True)
-        _put(place, new, old)
+        self.put(path, _encoded(text))
         return f"{name} is {'new' if old is None else 'replaced'}"
 
     def replace(self, path: str, old: str, new: str) -> str:
         """Replace a text that stands in a file exactly once, and nothing else in it."""
-        place, name = self._place(path)
+        place, name = self.place(path)
         text = self._text(path)
         lines = "\r?\n".join(map(re.escape, old.replace("\r\n", "\n").split("\n")))  # an agent is shown plain line ends
         found = list(re.finditer(f"(?!(?<=\r)\n)(?=({lines}))", text)) if old else []  # also those that overlap
@@ -140,35 +152,24 @@ class Workspace:
         _put(place, _encoded(text[:start] + new + text[end:]), _encoded(text))
         return f"{name} is changed"
 
+    def put(self, path: str, held: bytes) -> None:
+        """Write a whole file as it is."""
+        place, _ = self.place(path)
+        old = place.read_bytes() if place.is_file() else None
+        place.parent.mkdir(parents=True, exist_ok=True)
+        _put(place, held, old)
+
     def delete(self, path: str) -> str:
-        place, name = self._place(path)
+        place, name = self.place(path)
         if is_link(self._given(path)):
             raise Impossible(f"{path} is a link to {name}, and a link can't be deleted")
-        self._bytes(place, name)
+        _there(place, name)
         place.unlink()
         return f"{name} is deleted"
 
     def _given(self, path: str) -> Path:
         """A path before its links are followed.  Here 'a/..' is the folder that holds a, whatever a is."""
         return Path(os.path.normpath(self.folder / path))
-
-    def _place(self, path: str) -> tuple[Path, str]:
-        """Where a path leads, and its name in the folder.  Its links are followed."""
-        if not path or len(path) > LONGEST or any(sign in path for sign in "\0\n\r") or not encodes(path):
-            raise Impossible("the path is empty, too long, or holds a sign that no path has")
-        given = self._given(path)
-        if any(len(part) > NAME for part in given.parts):
-            raise Impossible("a name in the path is too long")
-        inside = given.relative_to(self.folder).as_posix() if given.is_relative_to(self.folder) else given.name
-        if why := self._kept(inside):
-            raise Refused(f"{path} {why}")
-        place = self._end(given)
-        if not place or place == self.folder:
-            raise Refused(f"{path} is not a file inside the project's folder")
-        name = place.relative_to(self.folder).as_posix()
-        if why := self._hidden(name):
-            raise Refused(why)
-        return place, name
 
     def _end(self, place: Path) -> Path | None:
         """Where the links of a path lead in the end, or None if that is outside of the folder."""
@@ -221,7 +222,7 @@ class Workspace:
         """What a pattern names, and the closed folders that it leads into, with a slash at their end."""
         closed: list[OSError] = []
         for folder, folders, files in os.walk(self.folder, onerror=closed.append):
-            folders[:] = sorted(one for one in folders if one not in SKIPPED and (one[0] != "." or one == ".github"))
+            folders[:] = sorted(one for one in folders if not left_out(one))
             folders[:] = [one for one in folders if not is_link(Path(folder, one))]
             for file in files:
                 name = Path(folder, file).relative_to(self.folder).as_posix()
@@ -236,16 +237,13 @@ class Workspace:
                 yield f"{name}/"
 
     def _bytes(self, place: Path, name: str) -> bytes:
-        if place.is_dir():
-            raise Impossible(f"{name} is a folder")
-        if not place.is_file():
-            raise Impossible(f"there is no file {name}")
+        _there(place, name)
         if place.stat().st_size > LARGEST:
             raise Impossible(f"{name} is larger than {LARGEST} bytes")
         return place.read_bytes()
 
     def _text(self, path: str) -> str:
-        place, name = self._place(path)
+        place, name = self.place(path)
         try:
             text = self._bytes(place, name).decode("utf-8")
         except UnicodeDecodeError:
@@ -253,6 +251,18 @@ class Workspace:
         if "\0" in text:
             raise Impossible(f"{name} holds no text")
         return text
+
+
+def left_out(folder: str) -> bool:
+    """Whether an agent is not shown a folder, because others fill it."""
+    return folder in SKIPPED or (folder[0] == "." and folder != ".github")
+
+
+def _there(place: Path, name: str) -> None:
+    if place.is_dir():
+        raise Impossible(f"{name} is a folder")
+    if not place.is_file():
+        raise Impossible(f"there is no file {name}")
 
 
 def is_link(place: Path) -> bool:

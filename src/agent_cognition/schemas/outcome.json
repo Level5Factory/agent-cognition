@@ -14,6 +14,10 @@
     },
     "action": { "description": "The seq of the action, which is an event of the same run.", "type": "integer", "minimum": 1 },
     "text": { "description": "What the agent is shown.", "type": "string" },
+    "detail": {
+      "description": "What only a person is told, because it can name files that the agent may not see.",
+      "type": "string"
+    },
     "seconds": { "type": "number", "minimum": 0 },
     "before": {
       "description": "The copy of the project's files from before an action that could change them. The part of its name before the hyphen is the same for the same files.",

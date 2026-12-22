@@ -45,6 +45,10 @@ class SnapshotError(ValueError):
     """There is no copy, so nothing should be changed."""
 
 
+class GitError(SnapshotError):
+    """What Git says of it, which can name any file of the project."""
+
+
 class Snapshots:
     """Copies of all that Git would keep: neither what .gitignore names, nor what is in a repository inside."""
 
@@ -59,11 +63,14 @@ class Snapshots:
         with self._alone():
             return self._take(names)
 
-    def take_again(self, old: str, names: Iterable[str] = ()) -> tuple[str, list[str]]:
-        """Copy the files once more.  The answer names the new copy, and the files that changed since the old one."""
+    def take_again(self, old: str, names: Iterable[str] = (), new: Iterable[str] = ()) -> tuple[str, list[str]]:
+        """Copy the files once more.  The answer names the new copy, and the files that changed since the old one.
+
+        Those that were not there at that time are given as `new` too, if one knows that.
+        """
         with self._alone():
-            new = self._take(names)
-            return new, list(self._since(self._commit(old), new.partition("-")[2])[0])
+            now = self._take(names, new)
+            return now, list(self._since(self._commit(old), now.partition("-")[2])[0])
 
     def changed(self, old: str, new: str) -> list[str]:
         """The files that changed from one copy to a later one."""
@@ -393,9 +400,9 @@ class Snapshots:
         known += [f"unable to index file {line.removesuffix(passing).strip()}" for line in known]
         lost = [line for line in mild if any(one in line for one in LOST)]
         if lost or errors.difference(known) or (done.returncode and not known):
-            for folder in (self.folder, self.folder.as_posix()):  # an agent is shown this
+            for folder in (self.folder, self.folder.as_posix()):  # an agent is shown this, if it may see all files
                 said = said.replace(str(folder), ".")
-            raise SnapshotError(f"Git could not keep or bring back the files: {said}")
+            raise GitError(f"Git could not keep or bring back the files: {said}")
         return os.fsdecode(done.stdout)
 
 

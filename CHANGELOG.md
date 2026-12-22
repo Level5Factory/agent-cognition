@@ -2,6 +2,12 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.7
+
+- `sandbox.load` lets an agent write scripts of the kinds that `cognition.toml` names under `[scripts.NAME]`. They run in a container of Docker or Podman, without a network and on a copy of the project's files.
+- Two tools with one name are refused.
+- If Git can't copy the files, an agent that may see only some of them is no longer told which file it was. `Outcome.detail` tells the person who runs it.
+
 ## 0.1.6
 
 - Before an action that can change files, the engine keeps a copy of them, and `Toolbox.undo` brings it back. An outcome names that copy and the files that changed. Git keeps the copies, apart from the project's own history.
