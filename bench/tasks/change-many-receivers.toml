@@ -58,36 +58,36 @@ def report(address, count):
 
 [hidden]
 "hidden_check.py" = '''
+import inspect
+import sys
+
 import mail.send
 from mail import jobs, office, orders
 
 calls = []
-real = mail.send.send
+send, outbox = mail.send.send, mail.send.outbox
 
 
-def watched(message, receivers):
-    assert isinstance(receivers, (list, tuple)), receivers
-    calls.append(list(receivers))
-    return real(message, receivers)
+def watch(frame, event, _):  # sees each call, however a module has imported the function
+    if event == "call" and frame.f_code is inspect.unwrap(send).__code__:
+        calls.append(dict(frame.f_locals))
 
 
-outbox = mail.send.outbox
-real("Hi", ["a@x.com", "B@x.com", "A@X.com", "b@x.com", "c@x.com"])
+send("Hi", ["a@x.com", "B@x.com", "A@X.com", "b@x.com", "c@x.com"])
 assert outbox == [("a@x.com", "Hi"), ("B@x.com", "Hi"), ("c@x.com", "Hi")], outbox
 outbox.clear()
 try:
-    real("Hi", [])
+    send("Hi", [])
 except ValueError:
     pass
 else:
     raise AssertionError("an empty list is taken")
-mail.send.send = watched
-if hasattr(office, "send"):
-    office.send = watched
+sys.setprofile(watch)
 orders.confirm({"number": 7, "mail": "c@x.com"})
 jobs.report("d@x.com", 3)
 office.alarm("fire")
 office.alarm_with("water", "Ann@Example.com", "e@x.com")
+sys.setprofile(None)
 assert outbox == [
     ("c@x.com", "Order 7 is on its way."),
     ("d@x.com", "3 orders today."),
@@ -98,6 +98,7 @@ assert outbox == [
     ("e@x.com", "ALARM: water"),
 ], outbox
 assert len(calls) == 4, calls
+assert all(isinstance(call["receivers"], (list, tuple)) for call in calls), calls
 '''
 
 [solution]
@@ -170,6 +171,35 @@ from mail import send as post
 
 def confirm(order):
     post.send(f"Order {order['number']} is on its way.", [order["mail"]])
+'''
+"mail/office.py" = '''
+from mail.send import send
+
+PEOPLE = ["ann@example.com", "bob@example.com"]
+
+
+def alarm(text):
+    send(f"ALARM: {text}", PEOPLE)
+
+
+def alarm_with(text, *others):
+    send(f"ALARM: {text}", [*PEOPLE, *others])
+'''
+
+[wrong.takes-one-address-too]
+"mail/send.py" = '''
+outbox = []
+
+
+def send(message, receivers):
+    if isinstance(receivers, str):
+        receivers = [receivers]
+    if not receivers:
+        raise ValueError("a message needs a receiver")
+    first = {}
+    for address in receivers:
+        first.setdefault(address.lower(), address)
+    outbox.extend((address, message) for address in first.values())
 '''
 "mail/office.py" = '''
 from mail.send import send

@@ -73,16 +73,13 @@ class Limiter:
 
     def __init__(self, count, window, clock):
         self.count, self.window, self.clock = count, window, clock
-        self.times = {}  # of the requests that went on, the customer who asked last at the end
+        self.times = {}  # of the requests that went on, by customer
 
     def allow(self, customer):
         now = self._forget()
-        times = self.times.get(customer, deque())
-        if len(times) >= self.count:
+        if len(self.times.get(customer, ())) >= self.count:
             return False
-        times.append(now)
-        self.times.pop(customer, None)
-        self.times[customer] = times
+        self.times.setdefault(customer, deque()).append(now)
         return True
 
     def wait(self, customer):

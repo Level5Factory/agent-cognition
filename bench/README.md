@@ -13,7 +13,7 @@ It answers one question: does an agent do better with this model, this setting o
    ```
 
 - **Each try starts afresh**, in a new folder with a clean Git repository. Afterwards the hidden check runs on a copy of the result.
-- **Every try is added to a log**, `bench.jsonl` unless `--log` names another, as [this format](../src/agent_cognition/schemas/bench-result.json) says. If it is interrupted, the same command goes on where it stopped. A task or an agent that has changed starts again.
+- **Every try is added to a log**, `bench.jsonl` unless `--log` names another, as [this format](../src/agent_cognition/schemas/bench-result.json) says. If it is interrupted, the same command goes on where it stopped. A task that has changed starts again, and so does an agent whose entry in `agents.toml` has. If you change a script that an entry only names, give the agent a new name or use a new log.
 - **Several at once:** start the command more than once with the same log, each with other tasks (`--only`) or another agent (`--agent`).
 - **The answer of a try** is solved, not solved or not checked. An agent that takes longer than the limit of the task, 15 minutes unless it says otherwise, has not solved it. Not checked means that the try says nothing about the agent, because it did not start, or broke off without a change, such as for a missing key. Those are tried again the next time, and are left out of the comparison.
 - **`--json`** prints the counts as [this format](../src/agent_cognition/schemas/bench-report.json) says.
@@ -21,7 +21,7 @@ It answers one question: does an agent do better with this model, this setting o
 Good to know:
 
 - **It costs money.** Try one task first (`--only stale-limit`), and multiply.
-- **An agent works with your rights**, and the hidden check runs what the agent wrote. Use a container without secrets for an agent that you don't trust. What an agent leaves running is stopped, but not on Windows.
+- **An agent works with your rights**, and the hidden check runs what the agent wrote. Use a container without secrets for an agent that you don't trust. What an agent leaves running is stopped, but not on Windows, and not if it runs in a session of its own.
 - **These tasks are public**, so a model may have seen them, and an agent that looks for the answers can find them. Use them while you build. For a decision, keep other tasks in a private place, and give their folder to `bench` instead.
 - **A small difference needs many tries.** 40 tasks with three tries each can show about 12 percentage points.
 

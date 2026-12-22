@@ -273,7 +273,7 @@ def _repeated(ask: Ask, repository: str, commits: Sequence[Any]) -> int | None:
     for commit in commits:
         runs = _all(ask, f"repos/{repository}/commits/{commit['sha']}/check-runs?filter=all", "check_runs")
         bad = {run["name"] for run in runs if run["conclusion"] in ("failure", "timed_out")}
-        statuses = _all(ask, f"repos/{repository}/commits/{commit['sha']}/status", "statuses")  # the older way
+        statuses = _all(ask, f"repos/{repository}/commits/{commit['sha']}/statuses")  # the older way
         bad |= {status["context"] for status in statuses if status["state"] in ("failure", "error")}
         known = known or bool(runs or statuses)
         failed.update(bad)

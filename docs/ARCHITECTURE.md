@@ -45,15 +45,16 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 1 | `agent_cognition.pattern` | Regular expressions with the meaning that JSON Schema gives them |
 | 2 | `agent_cognition.schema` | The validator for a stated part of JSON Schema, and the published schemas |
 | 3 | `agent_cognition.events` | The event log: adding, reading and replaying |
-| 4 | `agent_cognition.files` | Comparing JSON files with a schema |
-| 5 | `agent_cognition.programs` | Finding a program of the system, never one that lies in the project |
-| 6 | `agent_cognition.process` | Running a command to its end, and stopping it with all that it started |
-| 7 | `agent_cognition.checks` | The settings of the checks, and running them |
-| 8 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 9 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 10 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 11 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 12 | `agent_cognition.cli` | The command line |
+| 4 | `agent_cognition.contract` | What a model is asked for, reading its answer, and asking again |
+| 5 | `agent_cognition.files` | Comparing JSON files with a schema |
+| 6 | `agent_cognition.programs` | Finding a program of the system, never one that lies in the project |
+| 7 | `agent_cognition.process` | Running a command to its end, and stopping it with all that it started |
+| 8 | `agent_cognition.checks` | The settings of the checks, and running them |
+| 9 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 10 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 11 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 12 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 13 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 
@@ -65,6 +66,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | --- | --- | --- |
 | Event | One entry of the log: run, number, time, kind and data | C3 |
 | Check result | What was checked, the evidence, and the answer: pass, fail or not checked | C3 |
+| Answer | What a model said, how it was understood, and each repair of its format | C7 |
 | Action | The tool, its arguments, what it can change, and the expected result | C9 |
 | Diagnosis | The cause, the evidence, the repair that was tried and whether it worked | C16 |
 | Observation | One input, with its source, time and type, and a link to the original | C18 |
