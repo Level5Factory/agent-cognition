@@ -280,17 +280,24 @@ class Snapshots:
     def _write(self, copy: str, names: Iterable[str], closed: Mapping[str, list[int]]) -> None:
         """Bring back a copy, which changes the files with these names.
 
-        Git makes them anew.  So each gets the owner and the rights of the one that is there, or those of a new one, and
-        what was closed is so again.
+        Git makes them anew.  So each gets the rights of the one that is there, or those of a new one, and what was
+        closed is so again.
         """
-        there = {place: self._rights(place) for place in _places(names) | set(closed)}
+        changed = _places(names)
+        failed: list[str] = []
+        there = {place: self._rights(place) for place in changed | set(closed)}
         try:
             self._git("read-tree", "--reset", "-u", copy, umask=0o077)  # so that nobody reads one before it is closed
         finally:
             for place in sorted(there):  # a folder is closed before anything in it is opened
-                if now := self._rights(place):
-                    known = [one for one in (there[place], closed.get(place)) if one]
-                    self._give(place, now, [one for one in known if stat.S_IFMT(one[0]) == stat.S_IFMT(now[0])])
+                if place in changed and any(place.startswith(f"{folder}/") for folder in failed):
+                    continue  # who can open the folder may be somebody who may not read this, so it stays closed
+                try:
+                    self._give(place, self._rights(place), there[place], closed.get(place, []), place in changed)
+                except OSError:
+                    failed.append(place)
+        if failed:
+            raise SnapshotError(f"the files are back, but the rights of these could not be set: {', '.join(failed)}")
 
     def _rights(self, name: str) -> list[int]:
         """The mode of a file or folder, its owner, its group, and 1 if a list says who else can read it."""
@@ -299,24 +306,31 @@ class Snapshots:
         found = os.lstat(self.folder / name)
         return [mode, found.st_uid, found.st_gid, int(_has_list(self.folder / name))]
 
-    def _give(self, name: str, now: list[int], known: list[list[int]]) -> None:
-        """Let nobody read a file or folder who could not at each of the known times."""
-        if known and all(one == now for one in known):
+    def _give(self, name: str, now: list[int], there: list[int], closed: list[int], changed: bool) -> None:
+        """Let nobody read a file or folder who could not when it was closed, or just before the undo.
+
+        Only a file with its old text goes back to the owner that it had then, whoever owned it since.
+        """
+        known = [one for one in (closed, there) if one and now and stat.S_IFMT(one[0]) == stat.S_IFMT(now[0])]
+        if not now or (known and all(one == now for one in known)):
             return
-        rights = stat.S_IMODE(known[0][0]) if known else self.usual | now[0] & 0o7000
+        rights = known[0][0] if known else self.usual | now[0] & 0o7000
         for one in known[1:]:
             rights &= one[0]
-        if len({one[2] for one in known}) > 1 or any(one[3] for one in (now, *known)):
-            rights = _shut(rights)
-        if stat.S_ISREG(now[0]) and (rights ^ now[0]) & 0o100:  # Git knows whether it is a program
-            rights = rights & 0o666 | ((rights & 0o444) >> 2 if now[0] & 0o100 else 0)
-        place, (owner, group) = self.folder / name, known[0][1:3] if known else now[1:3]
+        owner, group = known[0][1:3] if known else now[1:3]  # those in the copy, if it was closed
+        sure = all(one[1:3] == [owner, group] for one in known) and not any(one[3] for one in (now, *known))
+        if known and known[-1][1] != owner and not (changed and stat.S_ISREG(now[0])):
+            owner = os.geteuid() if changed else now[1]  # a folder can hold what one owner could see, and the other not
         if [owner, group] != now[1:3]:
             try:
-                os.chown(place, owner if os.geteuid() == 0 else -1, group)
+                os.chown(self.folder / name, owner if os.geteuid() == 0 else -1, group)
             except OSError:
-                rights = _shut(rights)
-        place.chmod(rights)
+                sure = False
+        if stat.S_ISREG(now[0]):  # never one that runs with the rights of its owner, who can be another by now
+            rights &= 0o777
+            if (rights ^ now[0]) & 0o100:  # Git knows whether it is a program
+                rights = rights & 0o666 | ((rights & 0o444) >> 2 if now[0] & 0o100 else 0)
+        (self.folder / name).chmod(stat.S_IMODE(rights) if sure else _shut(rights))
 
     def _with(self, copy: str, files: Mapping[str, str]) -> str:
         """The files of a copy, and some more."""
@@ -339,6 +353,7 @@ class Snapshots:
         own = {name: held for name, held in os.environ.items() if not name.upper().startswith("GIT_")}
         own |= {"GIT_DIR": str(self.store), "GIT_WORK_TREE": str(self.folder), "GIT_CONFIG_NOSYSTEM": "1"}
         own |= {"GIT_CONFIG_GLOBAL": os.devnull, "HOME": str(self.store), "XDG_CONFIG_HOME": str(self.store)}
+        own |= {"GIT_DEFAULT_REF_FORMAT": "files", "GIT_DEFAULT_HASH": "sha1"}  # whatever a newer Git prefers
         own |= {"GIT_NO_REPLACE_OBJECTS": "1", "LC_ALL": "C", **NOBODY, **(where or {})}
         settings = ["core.autocrlf=false", "core.longpaths=true", "gc.auto=0", "advice.addEmbeddedRepo=false"]
         settings.append(f"core.excludesFile={os.devnull}")  # only the project says what is passed over

@@ -1,5 +1,6 @@
 import os
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -469,11 +470,92 @@ def test_a_file_for_one_group_is_not_given_to_another(
     copies.restore(before)
     if allowed and there:
         assert rights() == first
+        assert (folder / "team/x").read_bytes() == b"1"
     elif allowed:  # what everybody could read comes back like a new file
         assert rights() == [*first[:2], (own, 0o644), first[3], (own, 0o644)]
     else:
         folders = (others[0], 0o750) if there else (own, 0o700)
         assert rights() == [folders, (own, 0o600), (own, 0o644), (own, 0o600), (own, 0o644)]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such owners")
+@pytest.mark.parametrize(
+    ("there", "closed", "owner", "rights"),
+    [
+        ((0o640, 2, 7), (0o640, 1, 7), 1, 0o600),  # it was closed, and then somebody else put one there
+        ((0o644, 2, 7), (0o600, 1, 7), 1, 0o600),
+        ((0o644, 2, 7), None, 2, 0o644),
+        (None, (0o640, 1, 7), 1, 0o640),
+        (None, (0o4750, 1, 7), 1, 0o640),  # it is no program that runs with the rights of its owner
+        ((0o6755, 1, 7), None, 1, 0o644),
+    ],
+)
+def test_who_gets_a_file(
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    there: tuple[int, ...] | None,
+    closed: tuple[int, ...] | None,
+    owner: int,
+    rights: int,
+) -> None:
+    def known(one: tuple[int, ...] | None) -> list[int]:
+        return [stat.S_IFREG | one[0], *one[1:], 0] if one else []
+
+    given: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "chown", lambda _, *who: given.append(who))
+    for user, first in ((0, owner), (5, -1)):  # only an administrator can give a file to somebody else
+        monkeypatch.setattr(os, "geteuid", lambda user=user: user)
+        (folder / "a.txt").chmod(0o600)
+        now = [stat.S_IFREG | 0o600, user, 5, 0]
+        Snapshots(folder)._give("a.txt", now, known(there), known(closed), changed=True)
+        assert given.pop() == (first, 7)
+        assert (folder / "a.txt").stat().st_mode & 0o7777 == rights
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such owners")
+@pytest.mark.parametrize(("changed", "owner"), [(True, 0), (False, 2)])
+def test_a_folder_that_had_two_owners(folder: Path, monkeypatch: pytest.MonkeyPatch, changed: bool, owner: int) -> None:
+    given: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "chown", lambda _, *who: given.append(who))
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    now, closed = ([stat.S_IFDIR | 0o750, who, 7, 0] for who in (2, 1))
+    (folder / "src").chmod(0o750)
+    Snapshots(folder)._give("src", now, now, closed, changed)
+    assert given == ([(owner, 7)] if changed else [])  # neither sees what came back, or what is new since
+    assert (folder / "src").stat().st_mode & 0o7777 == 0o700
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such rights")
+@pytest.mark.parametrize(
+    ("refused", "rights"),
+    [("own", [0o600, 0o600, 0o600, 0o644]), ("own/a", [0o600, 0o640, 0o644, 0o644])],
+)
+def test_rights_that_can_not_be_set(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, refused: str, rights: list[int]
+) -> None:
+    def closed(path: Path, mode: int) -> None:
+        if path == folder / refused:
+            raise PermissionError(1, "Operation not permitted")
+        chmod(path, mode)
+
+    names, chmod = ("own/a", "own/b", "own/c", "x"), Path.chmod
+    (folder / "own").mkdir(mode=0o700)
+    for name in names:
+        (folder / name).write_bytes(b"1")
+        (folder / name).chmod(0o640 if name == "own/b" else 0o644)
+    copies = Snapshots(folder)
+    before = copies.take()
+    (folder / "own").chmod(0o755)
+    for name in names:
+        (folder / name).write_bytes(b"2")
+    monkeypatch.setattr(Path, "chmod", closed)
+    with pytest.raises(SnapshotError, match=f"the rights of these could not be set: {refused} ") as failed:
+        copies.restore(before)
+    monkeypatch.undo()
+    assert [(folder / name).stat().st_mode & 0o777 for name in names] == rights  # closed, where the folder is open
+    assert {(folder / name).read_bytes() for name in names} == {b"1"}
+    copies.restore(str(failed.value).split()[-1].strip(")"))
+    assert {(folder / name).read_bytes() for name in names} == {b"2"}
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="only Linux has these access lists")
@@ -692,6 +774,7 @@ def test_what_the_engine_takes_from_its_store(folder: Path) -> None:
         (place / "config").write_text(config)
         (place / "info/attributes").write_text("* filter=x\n")
     (store / "commondir").write_text("other")
+    assert (store / "refs/heads/copies").is_file() and len(before) == 81  # Git 3 would keep both in another way
     (folder / "a.txt").write_bytes(b"x")
     if sys.platform != "win32":  # what a Git that trusts it would do
         own = {**os.environ, "GIT_DIR": str(store), "GIT_WORK_TREE": str(folder), "GIT_INDEX_FILE": f"{ran}-index"}
