@@ -48,6 +48,7 @@ class Tool:
     takes: Mapping[str, Any] = field(default_factory=dict)  # the schema of each argument
     needs: Sequence[str] = ()  # the arguments that may not be left out
     files: Callable[[Workspace, Arguments], Iterable[str]] = lambda files, given: ()  # to copy even if Git ignores them
+    obeys: bool = False  # it changes files only through the workspace, so what that forbids is somebody else's change
 
     def schema(self) -> dict[str, Any]:
         """What an agent must answer to use it."""
@@ -207,20 +208,19 @@ class Toolbox:
             text, detail = self._told(error)
             return Outcome("failed", text, detail=detail)
         outcome = replace(self._tried(tool, action.arguments), before=before)
+        judged = tool.changes == "undoable" and not tool.obeys  # what is done for good stays, so its files stay too
         try:
             now = list(tool.files(self.workspace, action.arguments))
             after, changed = self.copies.take_again(before, now, set(now).difference(files))
         except (Refused, Impossible, SnapshotError, OSError) as error:
             text, detail = self._told(error)
             unknown = f"which files it changed is not known: {text}"
-            if tool.changes == "undoable":  # it may have changed what it may not
+            if judged:  # it may have changed what it may not
                 return self._taken_back(replace(outcome, detail=detail), before, unknown)
             return replace(outcome, text=f"{outcome.text}\n({unknown})", detail=detail)
         outcome = replace(outcome, after=after, changed=changed)
-        wrong = [why for name in changed if (why := self.workspace.fixed(name))]
-        if not wrong or tool.changes != "undoable":  # what is done for good stays, so its files stay too
-            return outcome
-        return self._taken_back(outcome, before, wrong[0])
+        wrong = [why for name in changed if (why := self.workspace.fixed(name))] if judged else []
+        return self._taken_back(outcome, before, wrong[0]) if wrong else outcome
 
     def _taken_back(self, outcome: Outcome, before: str, why: str) -> Outcome:
         """The files as they were before an action that changed what it may not, or may have.
@@ -326,6 +326,7 @@ CHANGING = (
         {"path": TEXT, "text": TEXT},
         ["path", "text"],
         _file,
+        obeys=True,
     ),
     Tool(
         "replace",
@@ -335,6 +336,7 @@ CHANGING = (
         {"path": TEXT, "old": {**TEXT, "description": "It must stand there exactly once."}, "new": TEXT},
         ["path", "old", "new"],
         _file,
+        obeys=True,
     ),
     Tool(
         "delete",
@@ -344,6 +346,7 @@ CHANGING = (
         {"path": TEXT},
         ["path"],
         _file,
+        obeys=True,
     ),
 )
 SHAPE = {

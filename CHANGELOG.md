@@ -6,7 +6,7 @@ Before 1.0 a minor version may change the interface, so pin the minor version.
 
 - `cognition.toml` can give each agent a role under `[roles.NAME]`: its tools, the files that it may see and change, how much it may do at once, and what needs a person's approval.
 - `Toolbox` asks a person through `approve`, and the log keeps the answer.
-- If an action that counts as `undoable` changes the project's rules, a file that may hold a secret, or one that its role may not change, all its changes are taken back. So they are if nobody can tell what it changed, which left them in place before. The outcome names the copy that holds what was there.
+- If a command that counts as `undoable` changes the project's rules, a file that may hold a secret, or one that its role may not change, all its changes are taken back. So they are if nobody can tell what it changed, which left them in place before. The outcome names the copy that holds what was there. The same goes for a `Tool` of your own, unless it says with `obeys` that it changes files only through its workspace.
 - `Workspace.only` takes the place of the attribute `paths`, and `Workspace.sees_all` tells whether there are any such limits.
 - In a run without actions, an answer that can be used ends a row of failures. And if nobody can tell what an action changed, the same action is not refused as a repeat.
 

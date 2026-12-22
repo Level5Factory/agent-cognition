@@ -1,5 +1,6 @@
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -120,6 +121,16 @@ def test_what_somebody_else_changed_meanwhile_is_not_lost(folder: Path) -> None:
     assert (outcome.answer, (folder / "docs/a.md").read_text()) == ("failed", "1\n")
     assert outcome.detail and "docs/a.md, tests/test_a.py" in outcome.detail
     box.undo(outcome.detail.split()[2])
+    assert (folder / "docs/a.md").read_text() == "Written by a person."
+
+    def meanwhile(files: Workspace, given: Any) -> str:
+        goes(files, given)
+        return actions.CHANGING[0].act(files, given)
+
+    (folder / "docs/a.md").write_text("1\n")
+    box.tools["write"] = replace(actions.CHANGING[0], act=meanwhile)
+    outcome = used(box, "write", path="src/a.py", text="2")  # it can't have been the engine's own tool
+    assert (outcome.answer, outcome.changed) == ("done", ["docs/a.md", "src/a.py"])
     assert (folder / "docs/a.md").read_text() == "Written by a person."
 
 

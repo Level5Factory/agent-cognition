@@ -61,6 +61,7 @@ def _tool(name: str, table: Mapping[str, Any]) -> Tool:
         {"script": TEXT},
         ["script"],
         _seen,
+        obeys=True,
     )
 
 

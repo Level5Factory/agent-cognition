@@ -13,6 +13,7 @@ import pytest
 from agent_cognition import actions, events, process, sandbox
 from agent_cognition.actions import Change, Outcome, Toolbox
 from agent_cognition.settings import SettingsError
+from agent_cognition.snapshots import SnapshotError
 from agent_cognition.workspace import Workspace
 
 IMAGE = os.environ.get("SANDBOX_IMAGE")  # one with Python, which is on this machine
@@ -259,6 +260,29 @@ def test_what_others_change_while_a_script_runs_is_not_lost(folder: Path) -> Non
     said = "nothing was changed: new.csv is there already, but the script did not have it\nexit code 0"
     assert ran(box, "edit", new).text == said
     assert held(folder)["new.csv"] == "theirs"
+
+
+@posix
+def test_what_others_change_where_a_script_may_not_is_left_alone(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    box = toolbox(folder)
+    box.workspace = box.workspace.only(change=["src/**"])
+    other = f"import os; there = {str(folder)!r}\n" + "".join(
+        f"open(there + '/{name}', 'w').write('theirs')\n" for name in ("a.csv", ".env", "cognition.toml")
+    )
+    outcome = ran(box, "edit", other + "open('src/cart.py', 'w').write('mine')")
+    assert (outcome.answer, outcome.changed) == ("done", [".env", "a.csv", "cognition.toml", "src/cart.py"])
+    assert [held(folder)[name] for name in outcome.changed] == ["theirs", "theirs", "theirs", "mine"]
+    (folder / "a.csv").write_text("1")
+    outcome = ran(box, "edit", other + "open('data/d.txt', 'w').write('mine')")  # refused, and nothing else happens
+    assert (outcome.answer, held(folder)["a.csv"], held(folder)["data/d.txt"]) == ("refused", "theirs", "d")
+
+    def fails(*_: Any) -> None:
+        raise SnapshotError("a file can't be read")
+
+    monkeypatch.setattr(box.copies, "take_again", fails)
+    outcome = ran(box, "edit", other + "open('src/cart.py', 'w').write('again')")
+    assert (outcome.answer, held(folder)["src/cart.py"], outcome.after) == ("done", "again", None)
+    assert outcome.text.endswith("(which files it changed is not known: a file can't be read)")
 
 
 @posix

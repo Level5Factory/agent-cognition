@@ -109,8 +109,9 @@ change = ["src/**", "docs/**"]
 | `change` | The files that it may change, among those that it sees | All that it sees |
 
 - **A command keeps to `change` too.** If one that is `undoable` changes another file, the rules of the project, or a file that may hold a secret, all its changes are taken back, and the agent is told why. The same happens if the engine can't tell what it changed. This covers what [an undo](#take-a-change-back) covers.
-- **What you change meanwhile goes back with it**, because nobody can tell whose change it was. It is not lost: the `detail` of the outcome names the files, and the copy that holds them as they were. `box.undo` with this copy brings them back.
+- **What you change while such a command runs goes back with its changes**, because nobody can tell whose change it was. It is not lost: the `detail` of the outcome names the files, and the copy that holds them as they were. `box.undo` with this copy brings them back.
 - **If the changes can't be taken back**, for example because a file can't be read any more, they stay. The action counts as failed, and the outcome says so. Look at the files yourself then.
+- **For scripts and the engine's own tools nothing is taken back.** They look at `change` before they write a file, so a change elsewhere is somebody else's. If you write a tool in Python that changes files only through the `Workspace` that it is given, say so with `obeys=True`.
 - **A `permanent` command does not.** What it did for good can't be taken back, so its files stay as they are. The outcome lists them.
 - **`paths` holds for the engine's own tools and for scripts.** A command can open every file, and shows what it prints.
 - **A role never widens anything.** What a vendor may not see, and what no agent can reach, stays out of reach.
