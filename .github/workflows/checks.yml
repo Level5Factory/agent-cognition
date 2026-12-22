@@ -10,26 +10,13 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: ${{ matrix.kind }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        kind: [build, types, lint, secrets, security]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-      - uses: Level5Factory/common-agent-infrastructure-operations/actions/check@4ef3e51df36372b881d117ee0610b68910119644
-        with:
-          kind: ${{ matrix.kind }}
-          install: pytest==9.1.1 # so that types can read the tests
+  checks:
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/checks.yml@58fa0c9029862ac8a485c0353372c954c9dbbc75
+    with:
+      # the package, so that tests can import it, and pytest, so that types can read the tests
+      install: |
+        .
+        pytest==9.1.1
 
   test:
     name: test on ${{ matrix.os }}, Python ${{ matrix.python }}
