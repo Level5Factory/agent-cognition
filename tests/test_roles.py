@@ -84,7 +84,8 @@ def test_what_a_command_may_not_change_is_taken_back(folder: Path) -> None:
         box = role.toolbox(Workspace(folder), [command(folder, "undoable", code.format(path))])
         outcome = used(box, "go", log)
         assert (outcome.answer, outcome.changed, outcome.after) == ("failed", (), outcome.before)
-        assert "went" in outcome.text and f"was taken back: {path} {why}" in outcome.text
+        assert "went" in outcome.text and f"were taken back: {path} {why}" in outcome.text
+        assert outcome.detail and outcome.detail.endswith(f"was taken back: {', '.join(sorted((path, 'src/a.py')))}")
         assert schema.problems(outcome.record(), schema.published("outcome")) == []
         assert (folder / "src/a.py").read_text() == "1\n"
     assert not (folder / "tests/new").exists()
@@ -94,6 +95,50 @@ def test_what_a_command_may_not_change_is_taken_back(folder: Path) -> None:
     box = role.toolbox(Workspace(folder), [command(folder, "permanent", code.format("docs/a.md"))])
     outcome = used(box, "go")  # it did more than change files, so they must show what is true
     assert (outcome.answer, outcome.changed) == ("done", ["docs/a.md"])
+
+
+def test_a_command_may_not_change_what_may_hold_a_secret(folder: Path) -> None:
+    (folder / ".env").write_text("KEY=1")
+    for role in (Role("x", allowed="undoable"), Role("x", allowed="undoable", paths=("**",), change=("**",))):
+        for code in ("open('.env', 'w').write('KEY=2')", "import os; os.remove('.env')", "open('new.pem', 'w')"):
+            outcome = used(role.toolbox(Workspace(folder), [command(folder, "undoable", code)]), "go")
+            assert (outcome.answer, "a file that it is not shown may not be" in outcome.text) == ("failed", True)
+            assert ".env" not in outcome.text and ".pem" not in outcome.text
+            assert (folder / ".env").read_text() == "KEY=1" and not (folder / "new.pem").exists()
+
+
+def test_what_somebody_else_changed_meanwhile_is_not_lost(folder: Path) -> None:
+    def goes(files: Workspace, given: object) -> str:
+        (folder / "docs/a.md").write_text("Written by a person.")
+        (folder / "tests/test_a.py").write_text("")
+        return "Done."
+
+    box = Role("x", allowed="undoable", change=("src/**",)).toolbox(
+        Workspace(folder), [Tool("go", "", goes, "undoable")]
+    )
+    outcome = used(box, "go")
+    assert (outcome.answer, (folder / "docs/a.md").read_text()) == ("failed", "1\n")
+    assert outcome.detail and "docs/a.md, tests/test_a.py" in outcome.detail
+    box.undo(outcome.detail.split()[2])
+    assert (folder / "docs/a.md").read_text() == "Written by a person."
+
+
+def test_a_command_that_nobody_can_follow_is_taken_back(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fails(*_: Any) -> None:
+        raise SnapshotError("a file can't be read")
+
+    for changes, answer, text in (("undoable", "failed", "1\n"), ("permanent", "done", "2")):
+        go = command(folder, changes, "open('tests/test_a.py', 'w').write('2')")
+        box = Role("x", allowed="permanent", change=("src/**",)).toolbox(Workspace(folder), [go])
+        monkeypatch.setattr(box.copies, "take_again", fails)
+        outcome = used(box, "go")
+        assert (outcome.answer, (folder / "tests/test_a.py").read_text()) == (answer, text)
+        assert "which files it changed is not known: a file can't be read" in outcome.text
+        assert ("were taken back" in outcome.text) is (changes == "undoable")
+    monkeypatch.setattr(box.copies, "restore", fails)
+    box.tools["go"] = command(folder, "undoable", "open('tests/test_a.py', 'w').write('3')")
+    outcome = used(box, "go")
+    assert (outcome.answer, "could not be taken back: a file can't be read" in outcome.text) == ("failed", True)
 
 
 def test_what_can_not_be_taken_back_is_said(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -138,8 +183,9 @@ def test_a_person_is_asked(folder: Path) -> None:
     assert "the arguments do not fit" in used(box, "write", path="src/a.py").text
     assert asked == []  # not for what may be done at once, what is never allowed, or what is no action
     assert used(box, "write", log, path="src/a.py", text="2").answer == "done"
-    assert box.act(Action("delete", {"path": "src/a.py"}, "nothing"), log).text == "Ben said no: not today"
-    assert used(box, "delete", log, path="src/a.py").text == "Cem said no"
+    no = "the person who was asked said no"
+    assert box.act(Action("delete", {"path": "src/a.py"}, "nothing"), log).text == f"{no}: not today"
+    assert used(box, "delete", log, path="src/a.py").text == no
     assert [action.changes for action in asked] == ["undoable"] * 3
     assert (folder / "src/a.py").read_text() == "2"
     logged = events.read(log.path).events

@@ -102,10 +102,11 @@ class Workspace:
 
     def fixed(self, name: str) -> str:
         """Why an agent may not change a file, even through a command, or nothing."""
-        if self._kept(name) == RULES:
+        why = self._kept(name)
+        if why == RULES:
             return f"{name} {RULES}"
-        if not _fits(name, self._changed):
-            seen = _fits(name, self._seen)
+        if why or not _fits(name, self._changed):
+            seen = not why and _fits(name, self._seen)
             return f"{name if seen else 'a file that it is not shown'} may not be changed by this agent"
         return ""
 

@@ -108,8 +108,9 @@ change = ["src/**", "docs/**"]
 | `paths` | The files that it may see, as patterns: `*` is any name, and `**` any number of folders | All |
 | `change` | The files that it may change, among those that it sees | All that it sees |
 
-- **A command keeps to `change` too.** If one that is `undoable` changes another file, or the rules of the project, all its changes are taken back, and the agent is told why. This covers what [an undo](#take-a-change-back) covers.
-- **If the engine can't tell what such a command changed**, for example because a file can't be read any more, the action counts as failed, but its changes stay. The same holds if they can't be taken back. The outcome says which of the two it was. Look at the files yourself then.
+- **A command keeps to `change` too.** If one that is `undoable` changes another file, the rules of the project, or a file that may hold a secret, all its changes are taken back, and the agent is told why. The same happens if the engine can't tell what it changed. This covers what [an undo](#take-a-change-back) covers.
+- **What you change meanwhile goes back with it**, because nobody can tell whose change it was. It is not lost: the `detail` of the outcome names the files, and the copy that holds them as they were. `box.undo` with this copy brings them back.
+- **If the changes can't be taken back**, for example because a file can't be read any more, they stay. The action counts as failed, and the outcome says so. Look at the files yourself then.
 - **A `permanent` command does not.** What it did for good can't be taken back, so its files stay as they are. The outcome lists them.
 - **`paths` holds for the engine's own tools and for scripts.** A command can open every file, and shows what it prints.
 - **A role never widens anything.** What a vendor may not see, and what no agent can reach, stays out of reach.
@@ -158,7 +159,7 @@ if answer.value is not None:
 ```
 
 - **`outcome.before`** and **`outcome.after`** name the copies from before and after a change, and **`outcome.changed`** the files that differ.
-- **`approve`** asks a person, and its answer is in the log, in a [published format](../src/agent_cognition/schemas/approval.json). Without it nobody can be asked, and the agent is not even told about a tool that needs it. Never let a model give this answer.
+- **`approve`** asks a person, and its answer is in the log, in a [published format](../src/agent_cognition/schemas/approval.json). The agent is told a no and its reason, but not who said it. Without it nobody can be asked, and the agent is not even told about a tool that needs it. Never let a model give this answer.
 - **Without roles**, `actions.Toolbox(files, tools, allowed="undoable")` does the same for all files. `allowed` is `nothing` unless you set it.
 - **An outcome is `done`, `failed` or `refused`.** Its text is meant for the agent, so that it can go on.
 - **The log holds the action before it happens**, and its outcome afterwards. An undo is noted once it is done, so one that did not finish leaves no entry. The formats are published: [action](../src/agent_cognition/schemas/action.json), [outcome](../src/agent_cognition/schemas/outcome.json) and [undo](../src/agent_cognition/schemas/undo.json). The outcome names the number of its action. Its `detail` is for you alone: it can name a file that the agent may not see. An action without an outcome may have happened or not.

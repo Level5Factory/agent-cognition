@@ -9,7 +9,7 @@
   "properties": {
     "v": { "description": "The version of this format.", "const": 1 },
     "approved": { "type": "boolean" },
-    "by": { "description": "Who said it.", "type": "string" },
+    "by": { "description": "Who said it. The agent is not told this.", "type": "string" },
     "reason": { "description": "Why not, as the agent is told.", "type": "string" }
   }
 }

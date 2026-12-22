@@ -97,7 +97,7 @@ class Approval:
 
     approved: bool
     by: str
-    reason: str = ""  # shown to the agent if the answer is no
+    reason: str = ""  # the agent is told this if the answer is no, but not whose answer it was
 
     def record(self) -> dict[str, Any]:
         """The answer as schemas/approval.json describes it."""
@@ -195,7 +195,7 @@ class Toolbox:
             if log:
                 log.add(APPROVAL, said.record())
             if said.approved is not True:
-                return Outcome("refused", f"{said.by} said no{': ' if said.reason else ''}{said.reason}")
+                return Outcome("refused", f"the person who was asked said no{': ' if said.reason else ''}{said.reason}")
         if tool.changes == "nothing":
             return self._tried(tool, action.arguments)
         try:
@@ -212,22 +212,33 @@ class Toolbox:
             after, changed = self.copies.take_again(before, now, set(now).difference(files))
         except (Refused, Impossible, SnapshotError, OSError) as error:
             text, detail = self._told(error)
-            text = f"{outcome.text}\n(which files it changed is not known: {text})"
-            if tool.changes == "undoable" and outcome.answer == "done":  # it may have changed what it may not
-                outcome = replace(outcome, answer="failed")
-            return replace(outcome, text=text, detail=detail)
+            unknown = f"which files it changed is not known: {text}"
+            if tool.changes == "undoable":  # it may have changed what it may not
+                return self._taken_back(replace(outcome, detail=detail), before, unknown)
+            return replace(outcome, text=f"{outcome.text}\n({unknown})", detail=detail)
         outcome = replace(outcome, after=after, changed=changed)
         wrong = [why for name in changed if (why := self.workspace.fixed(name))]
         if not wrong or tool.changes != "undoable":  # what is done for good stays, so its files stay too
             return outcome
+        return self._taken_back(outcome, before, wrong[0])
+
+    def _taken_back(self, outcome: Outcome, before: str, why: str) -> Outcome:
+        """The files as they were before an action that changed what it may not, or may have.
+
+        Nobody can tell its changes from those that somebody else made meanwhile, so a person is told which copy has
+        all of them.
+        """
         try:
-            self.copies.restore(before)
+            now, files = self.copies.restore(before)
         except (SnapshotError, OSError) as error:
             text, detail = self._told(error)
-            text = f"{outcome.text}\n({wrong[0]}, but its changes could not be taken back: {text})"
-            return replace(outcome, answer="failed", text=text, detail=detail)
-        text = f"{outcome.text}\n(all that it changed in the files was taken back: {wrong[0]})"
-        return replace(outcome, answer="failed", text=text, after=before, changed=())
+            text = f"{outcome.text}\n({why}, but its changes could not be taken back: {text})"
+            told = "; ".join(dict.fromkeys(filter(None, (outcome.detail, detail)))) or None
+            return replace(outcome, answer="failed", text=text, detail=told)
+        text = f"{outcome.text}\n(all changes to the files since it began were taken back: {why})"
+        told = f"the copy {now} holds what was taken back: {', '.join(files) or 'nothing'}"
+        told = f"{outcome.detail}; {told}" if outcome.detail else told
+        return replace(outcome, answer="failed", text=text, after=before, changed=(), detail=told)
 
     def _told(self, error: Exception) -> tuple[str, str | None]:
         """What the agent is told of an error, and what only a person is, because it can name any file."""
