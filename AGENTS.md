@@ -13,3 +13,10 @@ What the engine must do is in [`docs/SPEC.md`](docs/SPEC.md), the plan in [`docs
 - **Licences.** Permissive ones only, such as MIT, BSD, Apache-2.0 or ISC. Code without a licence is not used.
 - **Changes.** Each pull request closes its issue. A change under `src/` raises the version and adds a section to `CHANGELOG.md`. The main branch is never rewritten, and nobody pushes a tag by hand.
 - **Before you say that work is done:** `agent-cognition check` passes. It needs `pip install -e . pytest mypy ruff`.
+
+## Review and merge
+
+Mark a pull request ready when it is finished. Claude then reviews it, and it merges by itself once every check has passed. If it stays open after that, or if the workflow could give no review, use [these commands](https://github.com/Level5Factory/agent-infrastructure-operations#review-and-merge). They merge only what a fresh reviewer has approved and what has passed every check. Merge in no other way.
+
+- **Each round of review costs money.** Correct all that a review names in one push, and don't push only for what it calls "not in the way".
+- **A merge by the workflow starts no release,** because GitHub lets its token start nothing. After such a merge, run the workflow `release` on `main`.
