@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:event:1",
+  "title": "Event",
+  "description": "One line of an event log. A log is only ever added to, and may hold more than one run. A line that ends with #cut is no event: a crash cut it short.",
+  "type": "object",
+  "required": ["v", "run", "seq", "at", "kind", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "run": { "description": "The run that the event belongs to.", "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+    "seq": { "description": "The place of the event in its run: 1, 2, 3 and so on.", "type": "integer", "minimum": 1 },
+    "at": {
+      "description": "When it was added, in UTC.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "kind": {
+      "description": "What happened.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "data": { "description": "What the kind of event holds.", "type": "object" }
+  }
+}
