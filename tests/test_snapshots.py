@@ -5,6 +5,7 @@ import struct
 import subprocess
 import sys
 from collections.abc import Sequence
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 
@@ -389,13 +390,13 @@ def test_a_private_file_that_was_made_anew_is_private_again(folder: Path, monkey
     copies.take_again(before)
     (folder / "own/x").chmod(0o400)
     order: list[str] = []
-    chmod = Path.chmod
+    opened = copies._opened
 
-    def noted(path: Path, mode: int) -> None:
-        order.append(path.name)
-        chmod(path, mode)
+    def noted(name: str) -> AbstractContextManager[int | Path]:
+        order.append(Path(name).name)
+        return opened(name)
 
-    monkeypatch.setattr(Path, "chmod", noted)
+    monkeypatch.setattr(copies, "_opened", noted)
     now, files = copies.restore(before)
     assert order.index("own") < order.index("in") < order.index("x")
     assert files == ["key", "own/in/x", "own/x", "run"]
@@ -526,6 +527,21 @@ def test_a_folder_that_had_two_owners(folder: Path, monkeypatch: pytest.MonkeyPa
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such rights")
+@pytest.mark.parametrize("name", ["link", "way/key"])
+def test_a_link_that_somebody_put_there_in_the_meantime(folder: Path, name: str) -> None:
+    other = folder.with_name(f"{folder.name}-other")
+    other.mkdir()
+    (other / "key").write_bytes(b"1")
+    (other / "key").chmod(0o600)
+    (folder / "link").symlink_to(other / "key")
+    (folder / "way").symlink_to(other)
+    now, there = ([stat.S_IFREG | mode, os.geteuid(), os.getegid(), 0] for mode in (0o600, 0o644))
+    with pytest.raises(OSError):
+        Snapshots(folder)._give(name, now, there, [], changed=True)
+    assert (other / "key").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such rights")
 @pytest.mark.parametrize(
     ("refused", "rights"),
     [("own", [0o600, 0o600, 0o600, 0o644]), ("own/a", [0o600, 0o640, 0o644, 0o644])],
@@ -533,22 +549,22 @@ def test_a_folder_that_had_two_owners(folder: Path, monkeypatch: pytest.MonkeyPa
 def test_rights_that_can_not_be_set(
     folder: Path, monkeypatch: pytest.MonkeyPatch, refused: str, rights: list[int]
 ) -> None:
-    def closed(path: Path, mode: int) -> None:
-        if path == folder / refused:
+    def closed(name: str) -> AbstractContextManager[int | Path]:
+        if name == refused:
             raise PermissionError(1, "Operation not permitted")
-        chmod(path, mode)
+        return opened(name)
 
-    names, chmod = ("own/a", "own/b", "own/c", "x"), Path.chmod
+    names = ("own/a", "own/b", "own/c", "x")
     (folder / "own").mkdir(mode=0o700)
     for name in names:
         (folder / name).write_bytes(b"1")
         (folder / name).chmod(0o640 if name == "own/b" else 0o644)
     copies = Snapshots(folder)
-    before = copies.take()
+    before, opened = copies.take(), copies._opened
     (folder / "own").chmod(0o755)
     for name in names:
         (folder / name).write_bytes(b"2")
-    monkeypatch.setattr(Path, "chmod", closed)
+    monkeypatch.setattr(copies, "_opened", closed)
     with pytest.raises(SnapshotError, match=f"the rights of these could not be set: {refused} ") as failed:
         copies.restore(before)
     monkeypatch.undo()
@@ -762,6 +778,21 @@ def test_any_part_of_a_store_that_came_with_the_project(folder: Path, held: str)
         with pytest.raises(SnapshotError, match="was not made here"):
             Snapshots(folder).take()
     assert place.read_bytes() == b"x"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such owners")
+@pytest.mark.parametrize("used", [False, True])
+def test_a_store_of_somebody_else(folder: Path, monkeypatch: pytest.MonkeyPatch, used: bool) -> None:
+    copies = Snapshots(folder)
+    copies.store.mkdir(parents=True)
+    before = copies.take() if used else ""
+    held = sorted(copies.store.rglob("*"))
+    (folder / "key").write_bytes(b"secret")
+    monkeypatch.setattr(os, "geteuid", lambda: copies.store.stat().st_uid + 1)
+    for act in (copies.take, lambda: copies.take_again(before), lambda: copies.restore(before)):
+        with pytest.raises(SnapshotError, match=r"undo\.git belongs to somebody else"):
+            act()
+    assert sorted(copies.store.rglob("*")) == held
 
 
 def test_what_the_engine_takes_from_its_store(folder: Path) -> None:

@@ -95,7 +95,11 @@ class Snapshots:
         """One process at a time, or it could lose a copy that another has just named."""
         self._no_links(self.store.parent, self.store, self.store / LOCK)
         home(self.folder)
-        self.store.mkdir(exist_ok=True)
+        self.store.mkdir(mode=0o700, exist_ok=True)
+        if sys.platform != "win32" and self.store.lstat().st_uid != os.geteuid():
+            raise SnapshotError(
+                f"{PLACE.as_posix()} belongs to somebody else, who could read the copies. Delete it first"
+            )
         self.store.chmod(0o700)  # there are secrets among the files
         try:
             with open(self.store / LOCK, "a+b", buffering=0) as file, locked(file, "the copies"):
@@ -321,16 +325,32 @@ class Snapshots:
         sure = all(one[1:3] == [owner, group] for one in known) and not any(one[3] for one in (now, *known))
         if known and known[-1][1] != owner and not (changed and stat.S_ISREG(now[0])):
             owner = os.geteuid() if changed else now[1]  # a folder can hold what one owner could see, and the other not
-        if [owner, group] != now[1:3]:
-            try:
-                os.chown(self.folder / name, owner if os.geteuid() == 0 else -1, group)
-            except OSError:
-                sure = False
         if stat.S_ISREG(now[0]):  # never one that runs with the rights of its owner, who can be another by now
             rights &= 0o777
             if (rights ^ now[0]) & 0o100:  # Git knows whether it is a program
                 rights = rights & 0o666 | ((rights & 0o444) >> 2 if now[0] & 0o100 else 0)
-        (self.folder / name).chmod(stat.S_IMODE(rights) if sure else _shut(rights))
+        with self._opened(name) as place:
+            if [owner, group] != now[1:3]:
+                try:
+                    os.chown(place, owner if os.geteuid() == 0 else -1, group)
+                except OSError:
+                    sure = False
+            os.chmod(place, stat.S_IMODE(rights) if sure else _shut(rights))
+
+    @contextmanager
+    def _opened(self, name: str) -> Iterator[int | Path]:
+        """A file or folder whose rights are to change, and never what a link leads to that has just been put there."""
+        if sys.platform == "win32":
+            yield self.folder / name
+            return
+        place = os.open(self.folder, os.O_RDONLY)
+        try:
+            for part in PurePosixPath(name).parts:
+                above, place = place, os.open(part, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=place)
+                os.close(above)
+            yield place
+        finally:
+            os.close(place)
 
     def _with(self, copy: str, files: Mapping[str, str]) -> str:
         """The files of a copy, and some more."""
