@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,8 @@ def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         (tmp_path / name).write_text(text)
     (tmp_path / "docker").chmod(0o755)
     monkeypatch.setenv("CALLS", str(tmp_path / "calls"))
+    (tmp_path / "temporary").mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "temporary"))
     return tmp_path / "shop"
 
 
@@ -83,7 +86,9 @@ def test_what_the_container_is_told(folder: Path, monkeypatch: pytest.MonkeyPatc
         assert command[:2] == ["/bin/docker", "run"]
         for flag in ("--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges"):
             assert flag in command
-        for flag in ("--rm", "--pull=never", "--memory=512m", "--memory-swap=512m", "--env=HTTPS_PROXY="):
+        for flag in ("--rm", "--pull=never", "--memory=512m", "--memory-swap=512m"):
+            assert flag in command
+        for flag in ("--env=HTTPS_PROXY=", "--env=https_proxy=", "--env=NO_PROXY=", "--env=no_proxy="):
             assert flag in command
         assert next(one for one in command if one.startswith("--volume=")).endswith(end)
         assert str(folder) not in " ".join(command)
@@ -120,8 +125,8 @@ def test_what_a_script_could_not_see_is_told(folder: Path, monkeypatch: pytest.M
             raise PermissionError(13, "Permission denied", str(old))
         return copy(old, new)
 
-    def closed_folder(path: str | int) -> object:
-        if path == str(folder / "data"):  # also asked about folders by their number
+    def closed_folder(path: str | Path | int) -> object:
+        if str(path) == str(folder / "data"):  # also asked about folders by their number
             raise PermissionError(13, "Permission denied", str(path))
         return look(path)
 
@@ -187,7 +192,7 @@ def test_a_folder_that_becomes_a_file(folder: Path) -> None:
     assert outcome.before and box.undo(outcome.before)
     (folder / "src/.env").write_text("PASSWORD=1")
     outcome = ran(box, "edit", script)
-    assert outcome.text == "nothing was changed: src is a folder with files that the script did not have"
+    assert outcome.text.startswith("nothing was changed: src is a folder with files that the script did not have")
     assert held(folder)["src/cart.py"] == "x = 1\n"
 
 
@@ -214,15 +219,15 @@ def test_a_model_that_may_see_some_files(folder: Path) -> None:
     outcome = ran(box, "edit", script)
     assert (outcome.answer, outcome.changed) == ("done", ["src/cart.py", "src/new.py"])
     outcome = ran(box, "edit", "open('src/notes.txt', 'w').write('z')")
-    assert outcome.text == "nothing was changed: src/notes.txt may not be shown to this model"
+    assert outcome.text.startswith("nothing was changed: src/notes.txt may not be shown to this model")
     outcome = ran(box, "edit", "import os; os.mkdir('a.csv'); os.rename('src/cart.py', 'a.csv/x.py')")
-    assert outcome.text == "nothing was changed: a.csv/x.py may not be shown to this model"
+    assert outcome.text.startswith("nothing was changed: a.csv/x.py may not be shown to this model")
     outcome = ran(
         Toolbox(Workspace(folder, ["**/*.py"]), tools, "undoable"),
         "edit",
         "import os; os.mkdir('a.csv'); os.rename('src/cart.py', 'a.csv/x.py')",
     )
-    assert outcome.text == "nothing was changed: a.csv is a file that the script did not have"
+    assert outcome.text.startswith("nothing was changed: a.csv is a file that the script did not have")
     assert (folder / "src/cart.py").exists()
 
 
@@ -232,16 +237,15 @@ def test_what_others_change_while_a_script_runs_is_not_lost(folder: Path) -> Non
     other = f"import os; there = {str(folder)!r}; open(there + '/a.csv', 'w').write('theirs')\n"
     outcome = ran(box, "edit", other + "open('b.csv', 'w').write('mine')")
     assert (outcome.answer, held(folder)["a.csv"], held(folder)["b.csv"]) == ("done", "theirs", "mine")
-    lost = "nothing was changed: somebody else changed a.csv while the script ran"
+    lost = "nothing was changed: somebody else changed a.csv while the script ran\nexit code 0"
     (folder / "a.csv").write_text("1")
     for script in ("open('a.csv', 'w').write('mine')", "os.remove('a.csv')", "os.remove('a.csv'); os.mkdir('a.csv')"):
         (folder / "a.csv").write_text("1")
         outcome = ran(box, "edit", other + script)
         assert (outcome.answer, outcome.text, held(folder)["a.csv"]) == ("refused", lost, "theirs")
     new = other.replace("a.csv", "new.csv") + "open('new.csv', 'w').write('mine')"
-    assert ran(box, "edit", new).text == (
-        "nothing was changed: new.csv is there already, but the script did not have it"
-    )
+    said = "nothing was changed: new.csv is there already, but the script did not have it\nexit code 0"
+    assert ran(box, "edit", new).text == said
     assert held(folder)["new.csv"] == "theirs"
 
 
@@ -262,9 +266,56 @@ def test_a_change_through_a_link_can_be_undone(folder: Path) -> None:
     assert ran(box, "edit", "open('same.csv', 'w').write('x')").changed == ["a.csv"]
     outcome = ran(box, "edit", "open('same.csv', 'w').write('y'); open('a.csv', 'w').write('z')")
     assert outcome.text == (
-        "nothing was changed: same.csv and another name lead to one file, and the script changed them in two ways"
+        "nothing was changed: same.csv and another name lead to one file, and the script changed them in two ways\n"
+        "exit code 0"
     )
     assert (folder / "a.csv").read_text() == "x"
+
+
+@posix
+@pytest.mark.parametrize("tool", ["look", "edit"])
+@pytest.mark.parametrize("name", ["d", "d" * 200])  # deeper than functions can call themselves, or than a path can be
+def test_folders_that_are_nested_too_deep(folder: Path, tool: str, name: str) -> None:
+    script = f"import os\nfor _ in range(1100): os.mkdir({name!r}); os.chdir({name!r})\nopen('x', 'w')"
+    outcome = ran(toolbox(folder), tool, script)
+    if tool == "edit":
+        assert outcome.answer == "failed" and outcome.text.startswith("nothing was changed: ")
+        assert outcome.after == outcome.before
+    else:
+        assert outcome.text == "exit code 0"
+    assert not list((folder.parent / "temporary").iterdir())
+
+
+@posix
+def test_a_copy_is_deleted_whatever_is_in_it(folder: Path) -> None:
+    outside = folder.parent / "outside"
+    outside.mkdir()
+    (outside / "x").write_text("mine")
+    (outside / "x").chmod(0o640)
+    outside.chmod(0o750)
+    script = f"""
+import os
+os.makedirs("one/two/three")
+for name in ("", "/x"):
+    os.symlink({str(outside)!r} + name, "one/two/link" + name.strip("/"))
+os.mkfifo("one/pipe")
+open("one/two/x", "w")
+for name in ("one/two/x", "one/two/three", "one/two", "one", "."):
+    os.chmod(name, 0)
+"""
+    assert ran(toolbox(folder), "look", script).answer == "done"
+    assert not list((folder.parent / "temporary").iterdir())
+    assert [place.stat().st_mode & 0o777 for place in (outside, outside / "x")] == [0o750, 0o640]
+    assert (outside / "x").read_text() == "mine"
+
+
+@posix
+def test_a_script_that_leaves_very_many_files(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sandbox, "MOST", 6)  # the folders src and data count too
+    box = toolbox(folder)
+    assert ran(box, "edit", "for n in range(4): open(f'{n}', 'w')").answer == "done"
+    outcome = ran(box, "edit", "for n in range(4, 9): open(f'{n}', 'w')")
+    assert outcome.text.startswith("nothing was changed: the script left more than 6 new files and folders")
 
 
 @posix
@@ -272,9 +323,9 @@ def test_a_link_to_a_folder_is_not_replaced(folder: Path) -> None:
     (folder / "in").symlink_to("src")
     box, first = toolbox(folder), held(folder)
     outcome = ran(box, "edit", "open('in', 'w').write('x')")
-    assert outcome.text == "nothing was changed: in is a folder with files that the script did not have"
+    assert outcome.text.startswith("nothing was changed: in is a folder with files that the script did not have")
     outcome = ran(box, "edit", "import os; os.mkdir('in'); open('in/cart.py', 'w').write('x')")
-    assert outcome.text == "nothing was changed: in/cart.py is there already, but the script did not have it"
+    assert outcome.text.startswith("nothing was changed: in/cart.py is there already, but the script did not have it")
     assert held(folder) == first
 
 
@@ -318,7 +369,7 @@ def test_a_disk_that_is_full_halfway(folder: Path, monkeypatch: pytest.MonkeyPat
     outcome = ran(box, "edit", "for name in 'ab': open(name, 'w').write('x')")
     assert (outcome.answer, outcome.text) == (
         "failed",
-        "only a part of what it changed was kept: No space left on device",
+        "only a part of what it changed was kept: No space left on device\nexit code 0",
     )
     assert outcome.changed == ["a"]
 
@@ -330,7 +381,7 @@ def test_a_script_deletes_no_link(folder: Path) -> None:
     outcome = ran(box, "edit", "import os; os.remove('in'); os.remove('data/d.txt')")
     assert (outcome.answer, outcome.text) == (
         "refused",
-        "nothing was changed: in is a link, and a link can't be deleted",
+        "nothing was changed: in is a link, and a link can't be deleted\nexit code 0",
     )
     assert held(folder) == first
 
@@ -343,6 +394,11 @@ def test_a_script_deletes_no_link(folder: Path) -> None:
         ("raise SystemExit(137)", "failed", "more memory than 1g"),
         ("open('cognition.toml', 'w').write('x')", "refused", "belongs to the rules"),
         ("open('.env', 'w').write('x')", "refused", "may hold a secret"),
+        ("open('src/.git', 'w').write('gitdir: /x')", "refused", "belongs to the rules"),
+        ("import os; os.symlink('a.csv', b'\\xff')", "refused", "which is neither a file nor a folder"),
+        ("open(b'\\xff', 'w').write('x')", "failed", "a sign that no path has"),
+        ("print('Text' * 2); open('.env', 'w').write('x')", "refused", "\nexit code 0\nTextText"),
+        ("import os; os.makedirs('d/' * 101); open('d/' * 101 + 'x', 'w')", "failed", "more than 100 folders"),
         ("import os; os.symlink('/etc/passwd', 'link')", "refused", "link, which is neither a file nor a folder"),
         ("import os; os.symlink('/etc', 'link')", "refused", "link, which is neither a file nor a folder"),
         ("import os; os.mkfifo('pipe')", "refused", "pipe, which is neither a file nor a folder"),
@@ -355,7 +411,7 @@ def test_nothing_is_changed_if_a_script_goes_wrong(folder: Path, script: str, an
     first = held(folder)
     outcome = ran(box, "edit", f"open('a.csv', 'w').write('bad')\n{script}")
     assert (outcome.answer, why in outcome.text, outcome.after) == (answer, True, outcome.before)
-    assert outcome.text.startswith("nothing was changed: ") is (answer == "refused")
+    assert outcome.text.startswith("nothing was changed: ") is ("exit code 0" in outcome.text)
     assert held(folder) == first
 
 
@@ -389,7 +445,9 @@ def test_a_container_that_can_not_be_removed(
     monkeypatch.setattr(sandbox, "REMOVAL", 1)
     outcome = ran(toolbox(folder, timeout=1), "look", "import time; time.sleep(60)")
     assert outcome.answer == "failed" and "stopped after 1 seconds" in outcome.text
-    assert ("could not be removed, so it may still run" in outcome.text) is said
+    assert ("could not be removed, so it may still run, and its files stay" in outcome.text) is said
+    left = [place.name for place in (folder.parent / "temporary").iterdir()]
+    assert all(name in outcome.text for name in left) and len(left) == said
 
 
 @posix

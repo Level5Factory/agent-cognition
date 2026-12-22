@@ -19,7 +19,7 @@ from typing import Any
 
 from agent_cognition import programs
 from agent_cognition.events import LogError, locked
-from agent_cognition.workspace import SKIPPED, home, is_link
+from agent_cognition.workspace import SKIPPED, home, is_link, walk
 
 OWN = ".agent-cognition"
 PLACE = Path(OWN, "undo.git")
@@ -247,9 +247,8 @@ class Snapshots:
                         yield part
                     break
             else:
-                for place, folders, files in os.walk(self.folder / name, onerror=_fail) if is_file else ():
-                    links = [one for one in folders if os.path.islink(os.path.join(place, one))]
-                    yield from (Path(place, one).relative_to(self.folder).as_posix() for one in (*files, *links))
+                for place, _, files in walk(self.folder / name, _fail) if is_file else ():
+                    yield from ((place / one).relative_to(self.folder).as_posix() for one in files)
 
     def _mode(self, name: str) -> int:
         """What stands at a name, or 0 if nothing does.  What is behind a link has another name."""

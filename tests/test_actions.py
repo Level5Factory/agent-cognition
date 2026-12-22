@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition import actions, contract, events, schema
+from agent_cognition import actions, contract, events, schema, workspace
 from agent_cognition.actions import Action, Change, Outcome, Tool, Toolbox
 from agent_cognition.models import Scripted
 from agent_cognition.settings import SettingsError
@@ -105,6 +105,17 @@ def test_a_change_is_taken_back(tmp_path: Path) -> None:
     assert schema.problems(last.data, schema.published("undo")) == []
     box.undo(last.data["from"])
     assert (tmp_path / "a.txt").read_text() == "1\ntwo\n" and (tmp_path / "c.txt").read_text() == "c"
+
+
+def test_a_large_file_that_is_deleted_comes_back(tmp_path: Path) -> None:
+    (tmp_path / ".gitignore").write_text("ignored\n")
+    box, held = toolbox(tmp_path, "undoable"), b"1" * (workspace.LARGEST + 1)
+    for name in ("large", "ignored"):
+        (tmp_path / name).write_bytes(held)
+        outcome = used(box, "delete", path=name)
+        assert (outcome.answer, (tmp_path / name).exists()) == ("done", False)
+        assert outcome.before and box.undo(outcome.before) == [name]
+        assert (tmp_path / name).read_bytes() == held
 
 
 def test_a_folder_in_place_of_a_file(tmp_path: Path) -> None:

@@ -10,7 +10,7 @@ import os
 import re
 import stat
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path, PurePosixPath
 
 from agent_cognition import policy, settings
@@ -21,6 +21,7 @@ FOUND = 100  # lines that a search shows
 WIDEST = 300  # characters of each of them
 LONGEST = 4096  # characters of a path
 NAME = 255  # and of one name in it, as in all common file systems
+DEEPEST = 100  # folders in each other; far more of them, and some of Python's own functions break
 LINKS = 40  # that are followed one after the other
 JUNCTION = 0xA0000003  # how Windows marks a folder that leads to another one
 OWN = {".git", ".agent-cognition", settings.FILE, policy.FILE}  # say what an agent may do, or what it did
@@ -74,6 +75,8 @@ class Workspace:
         given = self._given(path)
         if any(len(part) > NAME for part in given.parts):
             raise Impossible("a name in the path is too long")
+        if self._depth(given.parent) > DEEPEST:
+            raise Impossible(f"the path has more than {DEEPEST} folders")
         inside = given.relative_to(self.folder).as_posix() if given.is_relative_to(self.folder) else given.name
         if why := self._kept(inside):
             raise Refused(f"{path} {why}")
@@ -171,6 +174,9 @@ class Workspace:
         """A path before its links are followed.  Here 'a/..' is the folder that holds a, whatever a is."""
         return Path(os.path.normpath(self.folder / path))
 
+    def _depth(self, folder: Path) -> int:
+        return len(folder.parts) - len(self.folder.parts)
+
     def _end(self, place: Path) -> Path | None:
         """Where the links of a path lead in the end, or None if that is outside of the folder."""
         if not place.is_relative_to(self.folder):
@@ -221,12 +227,11 @@ class Workspace:
     def _all(self, pattern: str) -> Iterator[str]:
         """What a pattern names, and the closed folders that it leads into, with a slash at their end."""
         closed: list[OSError] = []
-        for folder, folders, files in os.walk(self.folder, onerror=closed.append):
-            folders[:] = sorted(one for one in folders if not left_out(one))
-            folders[:] = [one for one in folders if not is_link(Path(folder, one))]
+        for folder, folders, files in walk(self.folder, closed.append):
+            folders[:] = sorted(one for one in folders if not left_out(one)) if self._depth(folder) < DEEPEST else ()
             for file in files:
-                name = Path(folder, file).relative_to(self.folder).as_posix()
-                if policy.covers(pattern, name) and not self._hidden(name):
+                name = (folder / file).relative_to(self.folder).as_posix()
+                if policy.covers(pattern, name) and not self._hidden(name) and self._leads_to_file(folder / file, name):
                     yield name
         for error in closed:
             if Path(error.filename) == self.folder:
@@ -235,6 +240,13 @@ class Workspace:
             seen = self.paths is None or any(policy.enters(one, name) for one in self.paths)
             if seen and policy.enters(pattern, name) and not self._kept(name):
                 yield f"{name}/"
+
+    def _leads_to_file(self, place: Path, name: str) -> bool:
+        """Whether it is no link to a folder.  Where nobody may look, only its own name can tell."""
+        try:
+            return not is_link(place) or not self.place(name)[0].is_dir()
+        except (Refused, Impossible):
+            return not left_out(place.name)
 
     def _bytes(self, place: Path, name: str) -> bytes:
         _there(place, name)
@@ -251,6 +263,33 @@ class Workspace:
         if "\0" in text:
             raise Impossible(f"{name} holds no text")
         return text
+
+
+def walk(top: Path, closed: Callable[[OSError], object]) -> Iterator[tuple[Path, list[str], list[str]]]:
+    """Each folder, with the folders in it, and all else that it holds.  A link counts as a file.
+
+    Unlike os.walk, this does not look where a link leads, because on Windows that can call another machine.  Nor does
+    it call itself, as that does in Python 3.11, where a thousand folders in each other would be too many.
+    """
+    rest = [top]
+    while rest:
+        folder = rest.pop()
+        try:
+            with os.scandir(folder) as found:
+                held = {one.name: is_folder(one) for one in found}
+        except OSError as error:
+            closed(error)
+            continue
+        folders = [name for name, inside in held.items() if inside]
+        yield folder, folders, [name for name, inside in held.items() if not inside]
+        rest += [folder / name for name in reversed(folders)]
+
+
+def is_folder(one: os.DirEntry[str]) -> bool:
+    """Whether it is a folder itself, and no link to one."""
+    with contextlib.suppress(OSError):
+        return one.is_dir(follow_symlinks=False) and not is_link(Path(one))
+    return False
 
 
 def left_out(folder: str) -> bool:

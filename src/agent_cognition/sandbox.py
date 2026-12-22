@@ -8,21 +8,22 @@ import contextlib
 import hashlib
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
-import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Set
 from pathlib import Path
 from typing import Any
 
 from agent_cognition import process
 from agent_cognition.actions import TEXT, Arguments, Tool, named, some, why
-from agent_cognition.workspace import Impossible, Refused, Workspace, is_link, left_out
+from agent_cognition.workspace import Impossible, Refused, Workspace, is_folder, is_link, left_out, walk
 
 TIMEOUT = 60.0  # seconds, unless the settings say otherwise
 MEMORY = "1g"
 LARGEST = 200_000_000  # bytes of all files together
+MOST = 100_000  # files and folders that a script may leave, beside the files that it had
 UNABLE = 125  # the exit code if the container could not be started at all
 KILLED = 137  # and if the script was killed, mostly because of its memory
 REMOVAL = 30.0  # seconds to remove a container that was stopped
@@ -78,10 +79,15 @@ def _given(files: Workspace, names: Iterable[str]) -> Iterator[tuple[str, Path, 
                 place, real = files.place(name)
             except (Refused, Impossible):  # it leads out of the project
                 continue
-        with contextlib.suppress(PermissionError):  # whoever opens it says that it is closed
-            if not place.is_file():
+        try:
+            about = place.stat()
+            if not stat.S_ISREG(about.st_mode):
                 continue
-            size += place.stat().st_size
+            size += about.st_size
+        except PermissionError:  # whoever opens it says that it is closed
+            pass
+        except OSError:  # a link that leads nowhere
+            continue
         if size > LARGEST:
             raise Impossible(f"the files have more than {LARGEST} bytes, which is too much to copy for a script")
         yield name, place, real
@@ -92,13 +98,13 @@ def _script(table: Mapping[str, Any], keep: bool) -> Callable[[Workspace, Argume
         program = process.find(table.get("program", "docker"), files.folder)
         if not program:
             raise Impossible(f"scripts need {table.get('program', 'docker')!r}, which is not here")
-        with tempfile.TemporaryDirectory(prefix="agent-cognition-", ignore_cleanup_errors=True) as made:
-            copy = Path(made).resolve() / "project"
-            copy.mkdir()
+        with _folder() as copy:
             had, closed = _copy(files, copy)
             note = f"\n(the script did not have these, because they are closed: {some(closed)})" if closed else ""
             try:
                 text = _run(program, table, copy, keep, given["script"]) + note
+            except _StillRunning as error:
+                raise _StillRunning(f"{error}{note}") from None
             except Impossible as error:
                 raise Impossible(f"{error}{note}") from None
             if not keep:
@@ -106,16 +112,67 @@ def _script(table: Mapping[str, Any], keep: bool) -> Callable[[Workspace, Argume
             try:
                 changed, dropped = _changes(files, copy, had)
             except Refused as error:
-                raise Refused(f"nothing was changed: {error}") from None
+                raise Refused(f"nothing was changed: {error}\n{text}") from None
             except (Impossible, OSError) as error:
-                raise Impossible(f"nothing was changed: {why(error)}") from None
+                raise Impossible(f"nothing was changed: {why(error)}\n{text}") from None
             try:
                 _keep(files, changed)
             except (Refused, Impossible, OSError) as error:
-                raise Impossible(f"only a part of what it changed was kept: {why(error)}") from None
+                raise Impossible(f"only a part of what it changed was kept: {why(error)}\n{text}") from None
         return text + (f"\n(what it wrote to these folders was not kept: {some(dropped)})" if dropped else "")
 
     return act
+
+
+class _StillRunning(Impossible):
+    """The container could not be removed, so nobody should touch what it works on."""
+
+
+@contextlib.contextmanager
+def _folder() -> Iterator[Path]:
+    """An empty folder for a copy of the project, inside one that nobody else can open, for as long as it is needed."""
+    made = Path(tempfile.mkdtemp(prefix="agent-cognition-")).resolve()
+    copy, running = made / "project", False
+    copy.mkdir()
+    try:
+        yield copy
+    except _StillRunning:
+        running = True
+        raise
+    finally:
+        if not running:
+            _delete(copy)
+
+
+def _delete(copy: Path) -> None:
+    """Delete the folder that a script worked in, and the one above it, as far as that can be done.
+
+    A script can put anything there.  So no link is followed, and each folder is first moved to the top: else its path
+    could be too long, or there could be too many in each other for shutil.rmtree in Python 3.11.
+    """
+    rest, moved = [copy], 0
+    with contextlib.suppress(OSError):
+        copy.chmod(0o700)
+    while rest:
+        folder = rest.pop()
+        with contextlib.suppress(OSError):
+            with os.scandir(folder) as found:
+                held = list(found)
+            for one in held:
+                with contextlib.suppress(OSError):
+                    if is_folder(one):
+                        os.chmod(one, 0o700)  # a closed one can't be moved
+                        moved += 1
+                        goal = copy.parent / f"{moved}"
+                        os.rename(one, goal)
+                        rest.append(goal)
+                        continue
+                    if sys.platform == "win32" and not is_link(Path(one)):
+                        os.chmod(one, stat.S_IWRITE)  # there a file that can't be written can't be deleted either
+                    os.unlink(one)
+            os.rmdir(folder)
+    with contextlib.suppress(OSError):
+        copy.parent.rmdir()
 
 
 def _copy(files: Workspace, copy: Path) -> tuple[dict[str, bytes], list[str]]:
@@ -140,12 +197,13 @@ def _hash(place: Path) -> bytes:
 
 
 def _run(program: str, table: Mapping[str, Any], copy: Path, keep: bool, script: str) -> str:
-    name = f"agent-cognition-{uuid.uuid4().hex}"
+    name = copy.parent.name
     memory = table.get("memory", MEMORY)
     command = [program, "run", "--rm", "--interactive", "--init", "--pull=never", f"--name={name}"]
     command += ["--network=none", "--read-only", "--tmpfs=/tmp", "--cap-drop=ALL", "--security-opt=no-new-privileges"]
     command += ["--pids-limit=256", f"--memory={memory}", f"--memory-swap={memory}", "--env=HOME=/tmp"]
-    for proxy in ("HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY"):  # Docker adds them, some with a password
+    # Docker and Podman add these.  Some hold a password, or name machines that are nobody's business
+    for proxy in ("HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY"):
         command += [f"--env={proxy}=", f"--env={proxy.lower()}="]
     command += _user(program, copy)
     command += [
@@ -163,15 +221,17 @@ def _run(program: str, table: Mapping[str, Any], copy: Path, keep: bool, script:
             ended = end.code is not None
         finally:
             if not ended and not _removed(program, name):  # only the program that watches the container was stopped
-                left = f"\n(its container {name} could not be removed, so it may still run)"
+                left = f"\n(its container {name} could not be removed, so it may still run, and its files stay)"
         text, cut = process.ending(out)
     shown = "\n".join([end.reason, *(["(only the end is shown)"] if cut else []), text]).rstrip()
     if end.code == UNABLE:
         raise Impossible(f"the container did not start: {text.replace(str(copy), '/project')}")
     if end.code == KILLED:
         shown += f"\n(it was killed, as happens if a script needs more memory than {memory})"
+    if left:
+        raise _StillRunning(shown + left)
     if end.code != 0:
-        raise Impossible(shown + left)
+        raise Impossible(shown)
     return shown
 
 
@@ -182,8 +242,8 @@ def _user(program: str, copy: Path) -> list[str]:
     if os.getuid() != 0:
         podman = "podman" in Path(program).name
         return [f"--user={os.getuid()}:{os.getgid()}", *(["--userns=keep-id"] if podman else [])]
-    for folder, _, held in os.walk(copy):
-        for place in (folder, *(os.path.join(folder, one) for one in held)):
+    for folder, _, held in walk(copy, _raise):
+        for place in (folder, *(folder / one for one in held)):
             os.chown(place, NOBODY, NOBODY)
     return [f"--user={NOBODY}:{NOBODY}"]
 
@@ -204,12 +264,15 @@ def _changes(files: Workspace, copy: Path, had: Mapping[str, bytes]) -> tuple[di
     And which folders are not looked into, because an agent is never shown them.
     """
     left: dict[str, Path] = {}
-    size, dropped = 0, []
-    for folder, folders, held in os.walk(copy, onerror=_raise):
+    size, more, dropped = 0, 0, []
+    for folder, folders, held in walk(copy, _raise):
         for one in (*folders, *held):
-            place = Path(folder, one)
+            place = folder / one
             name = place.relative_to(copy).as_posix()
-            if place.is_symlink() or not (place.is_file() or place.is_dir()):
+            more += name not in had
+            if more > MOST:
+                raise Refused(f"the script left more than {MOST} new files and folders")
+            if is_link(place) or not (place.is_file() or place.is_dir()):
                 raise Refused(f"the script made {name}, which is neither a file nor a folder")
             if place.is_dir():
                 dropped += [name] if left_out(one) else []
@@ -243,9 +306,8 @@ def _see_unchanged(folder: Path, name: str, place: Path, had: Mapping[str, bytes
             raise Refused(f"somebody else changed {name} while the script ran")
         return
     if place.is_dir():
-        for one, folders, held in os.walk(place, onerror=_raise):
-            links = [each for each in folders if is_link(Path(one, each))]
-            if any(Path(one, each).relative_to(folder).as_posix() not in gone for each in (*held, *links)):
+        for one, _, held in walk(place, _raise):
+            if any((one / each).relative_to(folder).as_posix() not in gone for each in held):
                 raise Refused(f"{name} is a folder with files that the script did not have")
     elif os.path.lexists(place):
         raise Refused(f"{name} is there already, but the script did not have it")
@@ -260,8 +322,8 @@ def _keep(files: Workspace, changed: Mapping[str, bytes | None]) -> None:
             files.delete(name)
             continue
         if (files.folder / name).is_dir():  # all that was in it is gone
-            for folder, _, _ in os.walk(files.folder / name, topdown=False):
-                os.rmdir(folder)
+            for folder, _, _ in reversed([*walk(files.folder / name, _raise)]):
+                folder.rmdir()
         files.put(name, held)
 
 

@@ -353,8 +353,53 @@ def test_links(files: Workspace) -> None:
     with pytest.raises(Impossible, match=r"in is a link to README\.md"):
         files.delete("in")
     assert files.read("in") == "# Shop\n"
-    assert files.search("private") == ([], 0, ["gone", "loop", "out", "rules"])
+    assert files.search("private") == ([], 0, ["gone", "loop", "out", "rules", "up"])
     assert not (files.folder.parent / "new.txt").exists()
+
+
+def test_how_deep_a_file_can_be(files: Workspace) -> None:
+    for number in (100, 101):
+        folder = files.folder
+        for _ in range(number):
+            folder /= "a"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "b").write_text("x")
+        except OSError:
+            pytest.skip("this system has no such long paths")
+    assert files.read("a/" * 100 + "b") == "x"
+    assert files.names("a/**") == ["a/" * 100 + "b"]
+
+
+def test_nobody_looks_where_a_link_leads(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    try:
+        for name, goal in {"in": "src", "far": "../elsewhere", ".venv": "../elsewhere", "file": "README.md"}.items():
+            (files.folder / name).symlink_to(goal, target_is_directory=name != "file")
+    except OSError:
+        pytest.skip("this system makes no links")
+    (files.folder.parent / "elsewhere").mkdir()
+    look = os.scandir
+
+    class Entry:
+        def __init__(self, entry: Any) -> None:
+            self.entry, self.name = entry, entry.name
+
+        def __fspath__(self) -> str:
+            return str(self.entry.path)
+
+        def is_dir(self, *, follow_symlinks: bool = True) -> bool:
+            assert not follow_symlinks, "Windows would call another machine"
+            return bool(self.entry.is_dir(follow_symlinks=False))
+
+    @contextlib.contextmanager
+    def scandir(path: Any) -> Any:
+        with look(path) as found:
+            yield map(Entry, found)
+
+    before = files.names()
+    monkeypatch.setattr(os, "scandir", scandir)
+    assert files.names() == before
+    assert {"far", "file", "src/cart.py"} <= set(before) and not {"in", "in/cart.py", ".venv"} & set(before)
 
 
 def test_a_way_back_hides_no_link(files: Workspace) -> None:
@@ -490,6 +535,7 @@ def test_what_can_not_be_done(files: Workspace, monkeypatch: pytest.MonkeyPatch)
         "\ud800",
         "\udcff",
         "a/" * 2500,
+        "a/" * 101 + "b",
         "a" * 256,
     ):
         with pytest.raises(Impossible):

@@ -6,6 +6,9 @@ Before 1.0 a minor version may change the interface, so pin the minor version.
 
 - `sandbox.load` lets an agent write scripts of the kinds that `cognition.toml` names under `[scripts.NAME]`. They run in a container of Docker or Podman, without a network and on a copy of the project's files.
 - Two tools with one name are refused.
+- `delete` takes a file of any size, because an undo brings it back.
+- A path with more than 100 folders is refused, because some of Python's functions break on a thousand.
+- On Windows, `list` and `search` no longer look where a link leads if that is another machine.
 - If the files can't be copied, an agent that may see only some of them is no longer told which file it was. `Outcome.detail` tells the person who runs it.
 
 ## 0.1.6

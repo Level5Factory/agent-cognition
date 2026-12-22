@@ -78,9 +78,9 @@ run = ["python", "-"]
 - **Changes come back only by the rules for an agent.** If one of them is not allowed, such as a new `cognition.toml` or a link, none is kept. What a script writes to a folder that `list` leaves out, such as `__pycache__`, is not kept either, and the agent is told. Nor are the rights of a file.
 - **A script does not overwrite what others did meanwhile.** If somebody else changed a file while it ran, and it changed that file too, none of its changes is kept.
 - **It never runs as root.** It runs as you, or as a user without rights (number 65534) if you are root or on Windows. In Docker's rootless mode a script can only look, because its user there is not you; use Podman instead.
-- **A script whose time is over is stopped**, and its container is removed. If Docker or Podman does not do that within 30 seconds, the agent is told the container's name, because it may still run.
+- **A script whose time is over is stopped**, and its container is removed. If Docker or Podman does not do that within 30 seconds, the agent is told the container's name, because it may still run. The copy of the files then stays too, in a folder of that name among the temporary files of your system.
 - **A container shares the kernel of your machine.** That stops mistakes and most attacks, but not every one. For code that you expect to attack you, set up [gVisor](https://gvisor.dev) as Docker's runtime.
-- **Disk space is not limited**, except by the time that a script has.
+- **Disk space is not limited**, except by the time that a script has. But if it leaves more than 200 MB, or more than 100,000 new files and folders, none of its changes is kept.
 - **A project with a repository inside it** can have scripts that change nothing, but no others.
 
 ## What an agent can't reach
@@ -89,6 +89,7 @@ run = ["python", "-"]
 - **What decides over it:** `cognition.toml`, `agent-policy.toml`, `.git` and `.agent-cognition`.
 - **Files that often hold secrets**, such as `.env`, private keys and what Terraform knows, and copies of them such as `.env~`. This goes by the name alone, so a secret in another file is seen.
 - **What a link with such a name leads to**, if the link is at the top of the folder.
+- **A file below more than 100 folders.** `list` and `search` leave it out.
 - **Files that its model's vendor may not see**, if [`paths`](MODELS.md#say-who-may-receive-the-projects-data) names those that it may.
 
 `list` and `search` also leave out folders that others fill: those whose names begin with a dot, except `.github`, and `node_modules`, `__pycache__` and `venv`. An agent can still read a file in them by its name. If a file could not be searched, or a folder can't be opened, the agent is told which.
