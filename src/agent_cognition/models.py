@@ -27,8 +27,9 @@ KIND = "model-call"  # of the events in the log
 COUNTS = ("input_tokens", "cached_tokens", "written_tokens", "output_tokens")
 TRIES = 3  # how often a request is sent, if the server could not take it
 LONGEST_WAIT = 60.0  # seconds; a server that asks for more is not asked again
+PAID = (504, 524)  # a gateway gave up, and the model may still be at work, so it is not asked again
 LARGEST = 32 * 1024 * 1024  # bytes of an answer
-VERSION = "2026-10-21"  # of the Messages format
+VERSION = "2026-10-21"  # of the Messages format, the newest on https://platform.claude.com/docs/en/api/versioning
 Tier = Literal["small", "standard", "frontier"]  # how much can be asked of a model at once
 TIERS: tuple[Tier, ...] = ("small", "standard", "frontier")
 Problem = Literal["not allowed", "refused", "cut off", "failed"]
@@ -113,12 +114,13 @@ class Model:
 
     def request(self, messages: Sequence[Message], key: str, run: str = "") -> Request:
         """What is sent for a conversation.  It is said to go on if it has a run."""
+        extra = {name: held for name, held in self.extra.items() if run or name != "cache_control"}
         body: dict[str, Any] = {}
         if run and self.cache and not self.chat:  # this format keeps nothing unless it is asked to
             body["cache_control"] = {"type": "ephemeral"}
         if run and isinstance(self.cache, str):
             body[self.cache] = run
-        body |= {**self.extra, "model": self.model, "messages": list(messages), self._most: self.tokens}
+        body |= {**extra, "model": self.model, "messages": list(messages), self._most: self.tokens}
         headers = {"Content-Type": "application/json", "User-Agent": f"agent-cognition/{__version__}"}
         if not self.chat:
             headers["anthropic-version"] = VERSION
@@ -239,7 +241,7 @@ class _Stay(HTTPRedirectHandler):
 def _asked(model: Model, messages: Sequence[Message], wait: Callable[[float], None], run: str) -> Reply:
     key = os.environ.get(model.key, "").strip() if model.key else ""
     if model.key and not (key and key.isascii() and key.isprintable()):
-        return Reply(problem="failed", reason=f"the environment has no key in {model.key}")
+        return Reply(problem="failed", reason="the environment variable that 'key' names holds no key")
     request = model.request(messages, key, run)
     opener = build_opener(_Stay, *([ProxyHandler({})] if model.local else []))
     tries = 0
@@ -275,7 +277,7 @@ def _body(response: HTTPResponse, timeout: float) -> bytes:
 
 def _pause(error: HTTPError, tries: int) -> float | None:
     """How long to wait before the request is sent again, or None if that is of no use."""
-    if error.code not in (408, 409, 429) and error.code < 500:
+    if error.code in PAID or (error.code not in (408, 409, 429) and error.code < 500):
         return None
     try:
         asked = float(error.headers.get("retry-after", ""))

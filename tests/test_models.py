@@ -138,6 +138,7 @@ def test_messages(server: Server) -> None:
         ("messages", {"cache": False}, {}),
         ("messages", {"cache": "session"}, {"cache_control": {"type": "ephemeral"}, "session": "run-1"}),
         ("messages", {"extra": {"cache_control": {"ttl": "1h"}}}, {"cache_control": {"ttl": "1h"}}),
+        ("messages", {"cache": False, "extra": {"cache_control": {"ttl": "1h"}}}, {"cache_control": {"ttl": "1h"}}),
         ("chat/completions", {}, {}),
         ("chat/completions", {"cache": "prompt_cache_key"}, {"prompt_cache_key": "run-1"}),
     ],
@@ -152,7 +153,7 @@ def test_a_server_is_asked_to_keep_a_conversation_that_goes_on(
     (_, _, asked), (_, _, once) = server.asked
     known = {"model", "messages", "max_tokens", "max_completion_tokens"}
     assert {name: value for name, value in asked.items() if name not in known} == sent
-    assert {name: value for name, value in once.items() if name not in known} == one.extra
+    assert not once.keys() - known
 
 
 def test_the_count_of_cached_tokens_may_have_another_name(server: Server) -> None:
@@ -182,7 +183,7 @@ def test_nothing_is_sent_without_a_key(server: Server, monkeypatch: pytest.Monke
         monkeypatch.delenv("SOME_KEY")
     else:
         monkeypatch.setenv("SOME_KEY", value)
-    assert problem(model(server)) == ("failed", "the environment has no key in SOME_KEY")
+    assert problem(model(server)) == ("failed", "the environment variable that 'key' names holds no key")
     assert server.asked == []
 
 
@@ -274,6 +275,8 @@ def test_a_busy_server_is_not_asked_for_ever(server: Server) -> None:
         (error(401, f"{KEY} is no key"), "the server answered 401: (the key) is no key"),
         (error(429, "Slow down", retry_after="3600"), "the server answered 429: Slow down"),
         (error(429, "Slow down", retry_after="nan"), "the server answered 429: Slow down"),
+        (error(504, "Gateway timeout"), "the server answered 504: Gateway timeout"),
+        ((524, {}, b""), "the server answered 524"),
         ((404, {}, b"no such page " * 100), "the server answered 404: " + ("no such page " * 100)[:300]),
         ((403, {}, b""), "the server answered 403"),
         ((400, {}, b'{"error": "bad"}'), 'the server answered 400: {"error": "bad"}'),

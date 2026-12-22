@@ -8,6 +8,7 @@ Before 1.0 a minor version may change the interface, so pin the minor version.
 - `agent-cognition probe` measures how much can be asked of a model at once: small, standard or frontier.
 - `models.Scripted` stands in for a model in tests.
 - A conversation that goes on is kept by its server between the calls, where the server can do that. The log tells how many tokens came from its cache, and how many were put there.
+- What `agent-cognition answer --ask` prints now begins by saying that the model may think first, in a few lines.
 - An answer is refused in two more cases in which it could be a part of other, damaged JSON.
 
 ## 0.1.3
