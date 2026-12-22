@@ -74,15 +74,19 @@ class Writer:
             if file.seek(0, os.SEEK_END) < self._end:
                 raise LogError(f"{self.path} was shortened, and a log is only ever added to")
             file.seek(self._end)
-            lines, tail = _split(file.read())
-            _take(lines, self._lines + 1, self._numbers, Log())
-            self._lines += len(lines)
-            self._end += sum(len(line) + 1 for line in lines)
+            new = file.read()
+            lines, tail = _split(new)
+            numbers = dict(self._numbers)
+            _take(lines, self._lines + 1, numbers, Log())
             at = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-            line = _written(Event(1, self.run, self._numbers.get(self.run, 0) + 1, at, kind, data))
+            line = _written(Event(1, self.run, numbers.get(self.run, 0) + 1, at, kind, data))
             event = _event(line)  # what a reader will find, checked before it is in the log
-            file.write((CUT + b"\n" if tail else b"") + line + b"\n")
+            added = (CUT + b"\n" if tail else b"") + line + b"\n"
+            file.write(added)
             file.flush()
+            self._end += len(new) + len(added)
+            self._lines += len(lines) + added.count(b"\n")
+            self._numbers = numbers | {self.run: event.seq}
         return event
 
 

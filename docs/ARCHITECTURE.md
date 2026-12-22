@@ -42,10 +42,12 @@ A part may import only parts in the rows above its own. A test enforces this.
 
 | Layer | Part | Holds |
 | --- | --- | --- |
-| 1 | `agent_cognition.schema` | The validator for a stated part of JSON Schema, and the published schemas |
-| 2 | `agent_cognition.events` | The event log: adding, reading and replaying |
-| 3 | `agent_cognition.checks` | The settings of the checks, and running them |
-| 4 | `agent_cognition.cli` | The command line |
+| 1 | `agent_cognition.pattern` | Regular expressions with the meaning that JSON Schema gives them |
+| 2 | `agent_cognition.schema` | The validator for a stated part of JSON Schema, and the published schemas |
+| 3 | `agent_cognition.events` | The event log: adding, reading and replaying |
+| 4 | `agent_cognition.files` | Comparing JSON files with a schema |
+| 5 | `agent_cognition.checks` | The settings of the checks, and running them |
+| 6 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 

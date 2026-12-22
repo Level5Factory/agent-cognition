@@ -5,12 +5,14 @@ uses anything else is refused, because ignoring a keyword would let bad data pas
 """
 
 import json
-import re
+import math
 from collections.abc import Callable, Iterator
-from functools import cache, lru_cache
+from functools import cache
 from importlib import resources
 from typing import Any
 from urllib.parse import unquote
+
+from agent_cognition import pattern
 
 DIALECTS = {f"json-schema.org/{draft}/schema" for draft in ("draft-07", "draft/2019-09", "draft/2020-12")}
 NOTES = {"$schema", "$id", "$comment", "title", "description", "default", "examples"}  # they do not limit the value
@@ -19,6 +21,10 @@ NOTES |= {"deprecated", "readOnly", "writeOnly"}
 
 class SchemaError(ValueError):
     """The schema can't be used, so nothing was checked."""
+
+
+class LimitError(ValueError):
+    """It may be JSON, but it is more than Python can read."""
 
 
 def parse(text: str | bytes) -> Any:
@@ -33,10 +39,22 @@ def parse(text: str | bytes) -> Any:
     def constant(name: str) -> None:
         raise ValueError(f"{name} is not JSON")
 
+    def integer(digits: str) -> int:
+        try:
+            return int(digits)
+        except ValueError:
+            raise LimitError("a number in it is too long") from None
+
+    def fraction(digits: str) -> float:
+        if math.isinf(found := float(digits)):
+            raise LimitError("a number in it is too large")
+        return found
+
+    hooks: dict[str, Any] = {"parse_constant": constant, "parse_int": integer, "parse_float": fraction}
     try:
-        return json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+        return json.loads(text, object_pairs_hook=pairs, **hooks)
     except RecursionError:
-        raise ValueError("it is nested too deeply") from None
+        raise LimitError("it is nested too deeply") from None
 
 
 @cache
@@ -78,14 +96,6 @@ def _same(value: Any) -> Any:
     return "number" if _number(value) else type(value).__name__, value
 
 
-@lru_cache
-def _pattern(text: str) -> re.Pattern[str]:
-    """In JSON Schema `$` is the very end and `\\d` is 0 to 9; Python's own `$` would let a newline follow."""
-    escaped_or_set = r"\\.|\[(?:\\.|[^\]\\])*\]"
-    text = re.sub(rf"{escaped_or_set}|\$", lambda m: r"\Z" if m[0] == "$" else m[0], text, flags=re.S)
-    return re.compile(text, re.ASCII)
-
-
 def _target(root: Any, ref: str) -> Any:
     if ref != "#" and not ref.startswith("#/"):
         raise SchemaError(f"it points outside itself, to {ref!r}")
@@ -97,13 +107,6 @@ def _target(root: Any, ref: str) -> Any:
         except (KeyError, IndexError, ValueError, TypeError):
             raise SchemaError(f"it points to {ref!r}, which is not there") from None
     return found
-
-
-def _compiles(value: Any) -> bool:
-    try:
-        return isinstance(value, str) and bool(_pattern(value))
-    except (re.error, OverflowError):
-        return False
 
 
 def _count(value: Any) -> bool:
@@ -122,14 +125,13 @@ SEVERAL = {"allOf", "anyOf", "oneOf"}
 KEYWORDS: dict[str, Callable[[Any], bool]] = {
     **dict.fromkeys(ONE, lambda v: True),
     **dict.fromkeys(NAMED, TYPES["object"]),
-    "patternProperties": lambda v: isinstance(v, dict) and all(map(_compiles, v)),
     **dict.fromkeys(SEVERAL, lambda v: isinstance(v, list) and bool(v)),
     "$ref": TYPES["string"],
     "type": _types,
     "enum": TYPES["array"],
     "const": lambda v: True,
     "required": lambda v: isinstance(v, list) and all(isinstance(name, str) for name in v),
-    "pattern": _compiles,
+    "pattern": TYPES["string"],
     "uniqueItems": TYPES["boolean"],
     **dict.fromkeys(("minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"), _count),
     **dict.fromkeys(("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"), _number),
@@ -157,6 +159,11 @@ def _usable(schema: Any, root: Any, place: str, seen: set[int]) -> None:
             raise SchemaError(f"at {place} it uses {word!r}, which this validator does not know")
         if not KEYWORDS[word](held):
             raise SchemaError(f"at {where} there is a value that {word!r} can't have")
+        for text in [held] if word == "pattern" else held if word == "patternProperties" else []:
+            try:
+                pattern.compiled(text)
+            except ValueError as error:
+                raise SchemaError(f"at {place} {error}") from None
         if word in ONE:
             _usable(held, root, where, seen)
         elif word in NAMED:
@@ -208,7 +215,7 @@ def _problems(value: Any, schema: Any, root: Any, place: str) -> Iterator[str]:
     for word, (kind, holds, says) in LIMITS.items():
         if word in schema and TYPES[kind](value) and not holds(value, schema[word]):
             yield f"{place}: {_short(value)} {says} {schema[word]}"
-    if isinstance(value, str) and "pattern" in schema and not _pattern(schema["pattern"]).search(value):
+    if isinstance(value, str) and "pattern" in schema and not pattern.compiled(schema["pattern"]).search(value):
         yield f"{place}: {_short(value)} does not match {schema['pattern']}"
     if isinstance(value, list):
         yield from _in_list(value, schema, root, place)
@@ -234,7 +241,8 @@ def _in_object(value: dict[str, Any], schema: dict[str, Any], root: Any, place: 
     for name, held in value.items():
         if not _fits(name, schema.get("propertyNames", True), root):
             yield f"{place}: the name {name!r} is not allowed"
-        fitting = [inner for text, inner in schema.get("patternProperties", {}).items() if _pattern(text).search(name)]
+        patterns = schema.get("patternProperties", {})
+        fitting = [inner for text, inner in patterns.items() if pattern.compiled(text).search(name)]
         fitting += [known[name]] if name in known else []
         other = schema.get("additionalProperties", True)
         if not fitting and other is False:

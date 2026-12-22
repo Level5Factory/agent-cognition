@@ -86,18 +86,19 @@ def test_nothing_is_left_when_time_runs_out(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows ends a process without telling it")
-def test_nothing_is_left_when_the_check_itself_is_stopped(tmp_path: Path) -> None:
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP", "SIGINT"])
+def test_nothing_is_left_when_the_check_itself_is_stopped(tmp_path: Path, name: str) -> None:
     marker = tmp_path / "beat"
     settings(tmp_path, command(PARENT.format(beat=BEAT, path=str(marker))))
     running = subprocess.Popen([sys.executable, "-m", "agent_cognition", "check"], cwd=tmp_path)
     while not marker.exists() or not marker.stat().st_size:
         time.sleep(0.05)
-    running.send_signal(signal.SIGTERM)
+    running.send_signal(getattr(signal, name))
     assert running.wait(10) == cli.NOT_CHECKED
     assert not alive(marker)
 
 
-JSON_CHECK = "[checks.c]\njson = ['data/*.json']\nschema = 'schema.json'"
+JSON_CHECK = "[checks.c]\njson = ['data/*.json']\nschema = 'schema.json'\ntimeout = 2"
 
 
 @pytest.mark.parametrize(
@@ -108,6 +109,8 @@ JSON_CHECK = "[checks.c]\njson = ['data/*.json']\nschema = 'schema.json'"
         ({"a": '{"n": 1'}, "{}", "fail", "data/a.json: it is not JSON"),
         ({}, "{}", "not checked", "no file matches"),
         ({"a": "{}"}, None, "not checked", "schema.json can't be used"),
+        ({"a": "9" * 5000}, "{}", "not checked", "too long"),
+        ({"a": '"' + "a" * 60 + '!"'}, '{"pattern": "^(a+)+$"}', "not checked", "stopped after 2 seconds"),
         ({"a": "{}"}, '{"properties": {"n": {"format": "date"}}}', "not checked", "'format'"),
     ],
 )
@@ -120,6 +123,15 @@ def test_json_files(tmp_path: Path, files: dict[str, str], rules: str | None, an
     result = report(tmp_path, JSON_CHECK).checks[0]
     assert result.answer == answer
     assert says in f"{result.reason}\n{result.output}"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows lets only some accounts make links")
+def test_a_file_that_can_not_be_read_is_not_passed_over(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "a.json").write_text("1", encoding="utf-8")
+    (tmp_path / "data" / "b.json").symlink_to("missing")
+    (tmp_path / "schema.json").write_text("{}", encoding="utf-8")
+    assert report(tmp_path, JSON_CHECK).answer == "not checked"
 
 
 def test_a_failure_counts_more_than_a_gap(tmp_path: Path) -> None:

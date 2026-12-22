@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition.schema import SchemaError, parse, problems, published
+from agent_cognition.schema import LimitError, SchemaError, parse, problems, published
 
 
 @pytest.mark.parametrize("name", ["event", "check-report"])
@@ -22,6 +22,11 @@ def test_published_schemas_can_be_used(name: str) -> None:
         ("abc", "abc\n", {"pattern": "^[a-c]+$"}),
         ("a$", "a", {"pattern": r"^a[$]$"}),
         ("7", "\u0967", {"pattern": r"^\d$"}),
+        ("a", "\u00a0", {"pattern": r"^\S$"}),
+        ("\ufeff", "s", {"pattern": r"^[\s]$"}),
+        ("s", " ", {"pattern": r"^[\\s]$"}),
+        ("ab", "a\r", {"pattern": "^a.$"}),
+        ("aab", "b", {"pattern": "^(?:a{1,2}?|[^b])b$"}),
         ("\U0001f600", "ab", {"maxLength": 1}),
         (3, 2, {"exclusiveMinimum": 2}),
         ([1, 2], [1, 1.0], {"uniqueItems": True}),
@@ -52,7 +57,8 @@ def test_a_problem_names_its_place() -> None:
         {"typ": "string"},
         {"type": "strin"},
         {"minimum": "1"},
-        {"pattern": "("},
+        *({"pattern": text} for text in ["(", r"a\Z", "(?i)a", "(?P<n>a)", "a++", "a{,2}", r"[\S]"]),
+        *({"pattern": text} for text in [r"(a)\1", r"\ud83d\ude00", r"\p{L}"]),
         {"items": [{"type": "string"}]},
         {"$ref": "https://example.com/other.json"},
         {"$ref": "#/$defs/missing"},
@@ -67,7 +73,13 @@ def test_a_schema_that_can_not_be_used_is_refused(schema: Any) -> None:
         problems({}, schema)
 
 
-@pytest.mark.parametrize("text", ['{"a": 1, "a": 2}', "NaN", "[Infinity]", "{", "[" * 100_000, b"\xff"])
+@pytest.mark.parametrize("text", ["[" * 100_000, "9" * 5000, "1e999"], ids=["deep", "long", "large"])
+def test_more_than_python_can_read_is_said(text: str) -> None:
+    with pytest.raises(LimitError):
+        parse(text)
+
+
+@pytest.mark.parametrize("text", ['{"a": 1, "a": 2}', "NaN", "[Infinity]", "{", b"\xff"])
 def test_json_is_read_strictly(text: str | bytes) -> None:
     with pytest.raises(ValueError):
         parse(text)

@@ -3,6 +3,7 @@
 A check answers pass, fail or not checked.  Whatever keeps a check from giving an answer is "not checked", never a pass.
 """
 
+import json
 import math
 import os
 import shutil
@@ -17,12 +18,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, BinaryIO, Literal
 
-from agent_cognition import schema
-
 Answer = Literal["pass", "fail", "not checked"]
 SETTINGS = "cognition.toml"
 TIMEOUT = 600.0  # seconds, unless a check sets its own
 SHOWN = 4000  # characters of a check's output that are kept, from its end
+COMPARE = "import sys; sys.path.insert(0, sys.argv.pop(1)); from agent_cognition import files; files.main(sys.argv[1:])"
 
 
 class SettingsError(ValueError):
@@ -86,17 +86,17 @@ def _check(name: str, table: Any, where: str) -> Check:
         raise SettingsError(f"{where} must be a table")
     if ("run" in table) == ("json" in table):
         raise SettingsError(f"{where} needs either 'run' or 'json'")
-    known = {"run", "timeout", "not_checked"} if "run" in table else {"json", "schema"}
+    known = {"run", "timeout", "not_checked"} if "run" in table else {"json", "timeout", "schema"}
     for key in table.keys() - known:
         raise SettingsError(f"{where} has {key!r}, which is not known beside {'run' if 'run' in table else 'json'!r}")
+    timeout, codes = table.get("timeout", TIMEOUT), table.get("not_checked", [])
+    if not isinstance(timeout, int | float) or isinstance(timeout, bool) or not 0 < timeout < math.inf:
+        raise SettingsError(f"{where}: 'timeout' must be a number of seconds above 0")
     if "json" in table:
         path = table.get("schema")
         if not isinstance(path, str) or not path:
             raise SettingsError(f"{where} needs 'schema', the path of the schema that the files must match")
-        return Check(name, json=_texts(table["json"], f"{where}: 'json'"), schema=path)
-    timeout, codes = table.get("timeout", TIMEOUT), table.get("not_checked", [])
-    if not isinstance(timeout, int | float) or isinstance(timeout, bool) or not 0 < timeout < math.inf:
-        raise SettingsError(f"{where}: 'timeout' must be a number of seconds above 0")
+        return Check(name, json=_texts(table["json"], f"{where}: 'json'"), schema=path, timeout=float(timeout))
     if not isinstance(codes, list) or not all(type(code) is int and code != 0 for code in codes):
         raise SettingsError(f"{where}: 'not_checked' must be a list of exit codes other than 0")
     return Check(name, run=_texts(table["run"], f"{where}: 'run'"), timeout=float(timeout), not_checked=tuple(codes))
@@ -184,38 +184,23 @@ def _end(file: BinaryIO) -> tuple[str, bool]:
 
 
 def _files(check: Check, folder: Path) -> Result:
+    """Compared in a process of its own, because a pattern or a file can keep Python busy for hours."""
     began = time.monotonic()
-
-    def result(answer: Answer, reason: str, wrong: Sequence[str] = ()) -> Result:
-        text = "\n".join(wrong)
-        return Result(check.name, answer, reason, round(time.monotonic() - began, 3), text[:SHOWN], len(text) > SHOWN)
-
+    root = str(Path(__file__).parent.parent)
+    command = [sys.executable, "-I", "-W", "ignore", "-c", COMPARE, root, check.schema, *check.json]
+    with tempfile.TemporaryFile() as file:
+        try:
+            code = _finish(command, folder, file, check.timeout)
+        except OSError as error:
+            return Result(check.name, "not checked", f"the comparison did not start: {error}")
+        file.seek(0)
+        printed = file.read()
+        output, cut = _end(file)
+    seconds = round(time.monotonic() - began, 3)
+    if code is None:
+        return Result(check.name, "not checked", f"it was stopped after {check.timeout:g} seconds", seconds)
     try:
-        rules = schema.parse((folder / check.schema).read_bytes())
-        schema.problems(None, rules)
-    except (OSError, ValueError) as error:
-        return result("not checked", f"the schema {check.schema} can't be used: {error}")
-    paths: set[Path] = set()
-    unread, wrong = [], []
-    for pattern in check.json:
-        try:
-            found = {path for path in folder.glob(pattern) if path.is_file()}
-        except (NotImplementedError, ValueError, OSError) as error:
-            unread.append(f"{pattern!r} can't be looked for: {error}")
-            continue
-        if not found:
-            unread.append(f"no file matches {pattern!r}")
-        paths |= found
-    for path in sorted(paths):
-        name = path.relative_to(folder).as_posix()
-        try:
-            wrong += [f"{name}: {problem}" for problem in schema.problems(schema.parse(path.read_bytes()), rules)]
-        except (OSError, schema.SchemaError) as error:
-            unread.append(f"{name} could not be compared with {check.schema}: {error}")
-        except ValueError as error:
-            wrong.append(f"{name}: it is not JSON: {error}")
-    if wrong:
-        return result("fail", f"{len(wrong)} problem(s) in {len(paths)} file(s)", wrong + unread)
-    if unread:
-        return result("not checked", unread[0], unread[1:])
-    return result("pass", f"{len(paths)} file(s) match {check.schema}")
+        answer, reason, details = json.loads(printed)
+    except ValueError:
+        return Result(check.name, "not checked", "the comparison broke off", seconds, output, cut)
+    return Result(check.name, answer, reason, seconds, details[:SHOWN], len(details) > SHOWN)

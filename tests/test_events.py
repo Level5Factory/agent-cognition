@@ -91,10 +91,19 @@ def test_other_damage_is_an_error(path: Path, damage: Callable[[list[bytes]], li
 def test_a_shortened_log_is_an_error(path: Path) -> None:
     writer = Writer(path)
     writer.add("step", {})
-    writer.add("step", {})
     path.write_bytes(b"")
     with pytest.raises(LogError, match="shortened"):
         writer.add("step", {})
+
+
+def test_a_writer_goes_on_when_its_log_is_repaired(path: Path) -> None:
+    Writer(path, "a").add("step", {})
+    sound, writer = path.read_bytes(), Writer(path, "a")
+    path.write_bytes(sound + b"damage\n")
+    with pytest.raises(LogError):
+        writer.add("step", {})
+    path.write_bytes(sound)
+    assert writer.add("step", {}).seq == 2
 
 
 @pytest.mark.parametrize(("kind", "value"), [("Not A Kind", 1), ("step", float("nan")), ("step", object())])

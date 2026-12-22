@@ -32,8 +32,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     check.add_argument("--log", type=Path, metavar="FILE", help="also add the report to this event log")
     check.set_defaults(command=_check)
     arguments = parser.parse_args(argv)
-    with contextlib.suppress(ValueError):  # it is refused outside the main thread
-        signal.signal(signal.SIGTERM, signal.default_int_handler)  # so that a check that runs is stopped too
+    for name in ("SIGTERM", "SIGHUP"):  # when one stops this program, the check that runs is stopped too
+        number = getattr(signal, name, None)
+        if number and signal.getsignal(number) != signal.SIG_IGN:
+            with contextlib.suppress(ValueError):  # it is refused outside the main thread
+                signal.signal(number, signal.default_int_handler)
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")  # not every console can show every letter

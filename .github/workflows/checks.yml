@@ -29,6 +29,7 @@ jobs:
       - uses: Level5Factory/common-agent-infrastructure-operations/actions/check@4ef3e51df36372b881d117ee0610b68910119644
         with:
           kind: ${{ matrix.kind }}
+          install: pytest==9.1.1 # so that types can read the tests
 
   test:
     name: test on ${{ matrix.os }}, Python ${{ matrix.python }}
