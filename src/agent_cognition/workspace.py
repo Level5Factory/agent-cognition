@@ -20,6 +20,7 @@ SHOWN = 20_000  # characters of a file that are shown at once
 FOUND = 100  # lines that a search shows
 WIDEST = 300  # characters of each of them
 LONGEST = 4096  # characters of a path
+NAME = 255  # and of one name in it, as in all common file systems
 LINKS = 40  # that are followed one after the other
 JUNCTION = 0xA0000003  # how Windows marks a folder that leads to another one
 OWN = {".git", ".agent-cognition", settings.FILE, policy.FILE}  # say what an agent may do, or what it did
@@ -35,10 +36,19 @@ SECRET = re.compile(
 )
 # What editors and people add to the name of a file for a copy beside it.
 COPY = re.compile(
-    r"^\.?#|(#|~|\.(bak|backup|old|orig|save|tmp|sw[a-p]|\d+)|[ ._-]+copy|[ ._-]*\(\d+\))$", re.IGNORECASE
+    r"^\.?#+|(#+|~+|\.(bak|backup|old|orig|save|tmp|sw[a-p]|\d+)|[ ._-]+copy|[ ._-]*\(\d+\))$", re.IGNORECASE
 )
 SKIPPED = {"node_modules", "__pycache__", "venv"}  # folders that hold what others wrote
 RULES = "belongs to the rules or the history of this project, which an agent can't touch"
+
+
+def home(folder: Path) -> Path:
+    """The engine's own folder in a project, which Git passes over."""
+    place = folder / ".agent-cognition"
+    place.mkdir(parents=True, exist_ok=True)
+    if not (place / ".gitignore").exists():
+        (place / ".gitignore").write_text("*\n", encoding="utf-8")
+    return place
 
 
 class Refused(ValueError):
@@ -56,6 +66,10 @@ class Workspace:
         self.folder = folder.resolve()
         self.paths = paths
         self._linked = dict(self._targets())
+
+    def name(self, path: str) -> str:
+        """The name in the folder of the file to which a path leads."""
+        return self._place(path)[1]
 
     def read(self, path: str, first: int = 1) -> str:
         """The lines of a file from the first one on, as many as can be shown at once."""
@@ -143,6 +157,8 @@ class Workspace:
         if not path or len(path) > LONGEST or any(sign in path for sign in "\0\n\r") or not encodes(path):
             raise Impossible("the path is empty, too long, or holds a sign that no path has")
         given = self._given(path)
+        if any(len(part) > NAME for part in given.parts):
+            raise Impossible("a name in the path is too long")
         inside = given.relative_to(self.folder).as_posix() if given.is_relative_to(self.folder) else given.name
         if why := self._kept(inside):
             raise Refused(f"{path} {why}")

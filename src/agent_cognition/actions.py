@@ -18,12 +18,13 @@ from agent_cognition import process, schema
 from agent_cognition.contract import Contract
 from agent_cognition.events import Writer
 from agent_cognition.settings import SettingsError, tables
+from agent_cognition.snapshots import SnapshotError, Snapshots
 from agent_cognition.workspace import Impossible, Refused, Workspace, encodes
 
 Change = Literal["nothing", "undoable", "permanent"]
 CHANGES: tuple[Change, ...] = ("nothing", "undoable", "permanent")  # from the least to the most
 Answer = Literal["done", "failed", "refused"]
-ACTION, OUTCOME = "action", "outcome"  # events in the log, before and after
+ACTION, OUTCOME, UNDO = "action", "outcome", "undo"  # events in the log
 TIMEOUT = 600.0  # seconds, unless a tool sets its own
 LISTED = 500  # names of files that are shown at once
 NAMED = 5  # of those that could not be searched
@@ -46,6 +47,7 @@ class Tool:
     changes: Change = "permanent"
     takes: Mapping[str, Any] = field(default_factory=dict)  # the schema of each argument
     needs: Sequence[str] = ()  # the arguments that may not be left out
+    paths: Sequence[str] = ()  # those of them that name the file which it changes
 
     def schema(self) -> dict[str, Any]:
         """What an agent must answer to use it."""
@@ -76,10 +78,15 @@ class Outcome:
     answer: Answer
     text: str  # what the agent is shown
     seconds: float = 0.0
+    before: str | None = None  # the copy of the files from before, if the action could change them
+    after: str | None = None  # the copy from after it, if there could be one
+    changed: Sequence[str] = ()  # the files that differ between the two
 
     def record(self) -> dict[str, Any]:
         """The outcome as schemas/outcome.json describes it."""
-        return {"v": 1, "answer": self.answer, "text": self.text, "seconds": self.seconds}
+        found: dict[str, Any] = {"v": 1, "answer": self.answer, "text": self.text, "seconds": self.seconds}
+        found |= {} if self.before is None else {"before": self.before}
+        return found | ({} if self.after is None else {"after": self.after, "changed": list(self.changed)})
 
 
 class Toolbox:
@@ -89,6 +96,7 @@ class Toolbox:
         self.workspace = workspace
         self.tools = {tool.name: tool for tool in tools}
         self.allowed = allowed
+        self.copies = Snapshots(workspace.folder)
 
     def may(self, changes: Change) -> bool:
         return CHANGES.index(changes) <= CHANGES.index(self.allowed)
@@ -114,30 +122,58 @@ class Toolbox:
         if tool := self.tools.get(action.tool):  # whatever the action says of itself
             action = replace(action, changes=tool.changes)
         begins = log.add(ACTION, action.record()) if log else None
-        begun = time.monotonic()
-        answer, text = self._done(action)
-        outcome = Outcome(answer, text, round(time.monotonic() - begun, 3))
+        outcome = self._done(action)
         if log and begins:
             log.add(OUTCOME, {**outcome.record(), "action": begins.seq})
         return outcome
 
-    def _done(self, action: Action) -> tuple[Answer, str]:
+    def undo(self, before: str, log: Writer | None = None) -> list[str]:
+        """Bring back the files of a copy that an outcome names, and say which.  What was there is kept too."""
+        now, files = self.copies.restore(before)
+        if log:
+            log.add(UNDO, {"v": 1, "to": before, "from": now, "changed": files})
+        return files
+
+    def _done(self, action: Action) -> Outcome:
         tool = self.tools.get(action.tool)
         if not tool:
-            return "refused", f"there is no tool {action.tool!r}"
+            return Outcome("refused", f"there is no tool {action.tool!r}")
         if wrong := schema.problems({**action.arguments, "tool": action.tool}, tool.schema()):
-            return "refused", f"the arguments do not fit: {'; '.join(wrong)}"
+            return Outcome("refused", f"the arguments do not fit: {'; '.join(wrong)}")
         if not self.may(tool.changes):
             what = {"undoable": "files", "permanent": "something for good"}.get(tool.changes)
-            return "refused", f"{tool.name} can change {what}, and that is not allowed here"
+            return Outcome("refused", f"{tool.name} can change {what}, and that is not allowed here")
+        if tool.changes == "nothing":
+            return self._tried(tool, action.arguments)
         try:
-            return "done", tool.act(self.workspace, action.arguments)
+            files = [self.workspace.name(action.arguments[one]) for one in tool.paths]
+            before = self.copies.take(files)
         except Refused as error:
-            return "refused", str(error)
-        except Impossible as error:
-            return "failed", str(error)
-        except OSError as error:  # its own text can hold paths of this machine
-            return "failed", error.strerror or str(error)
+            return Outcome("refused", str(error))
+        except (Impossible, SnapshotError, OSError) as error:
+            return Outcome("failed", _why(error))
+        outcome = replace(self._tried(tool, action.arguments), before=before)
+        try:
+            after = self.copies.take(files)
+            return replace(outcome, after=after, changed=self.copies.changed(before, after))
+        except (SnapshotError, OSError) as error:
+            return replace(outcome, text=f"{outcome.text}\n(which files it changed is not known: {_why(error)})")
+
+    def _tried(self, tool: Tool, arguments: Arguments) -> Outcome:
+        begun = time.monotonic()
+        answer: Answer = "done"
+        try:
+            text = tool.act(self.workspace, arguments)
+        except Refused as error:
+            answer, text = "refused", str(error)
+        except (Impossible, OSError) as error:
+            answer, text = "failed", _why(error)
+        return Outcome(answer, text, round(time.monotonic() - begun, 3))
+
+
+def _why(error: Exception) -> str:
+    """What an agent is told of an error.  The system's own text can hold paths of this machine."""
+    return (error.strerror if isinstance(error, OSError) else None) or str(error)
 
 
 def _list(files: Workspace, given: Arguments) -> str:
@@ -194,6 +230,7 @@ CHANGING = (
         "undoable",
         {"path": TEXT, "text": TEXT},
         ["path", "text"],
+        ["path"],
     ),
     Tool(
         "replace",
@@ -202,6 +239,7 @@ CHANGING = (
         "undoable",
         {"path": TEXT, "old": {**TEXT, "description": "It must stand there exactly once."}, "new": TEXT},
         ["path", "old", "new"],
+        ["path"],
     ),
     Tool(
         "delete",
@@ -209,6 +247,7 @@ CHANGING = (
         lambda files, given: files.delete(given["path"]),
         "undoable",
         {"path": TEXT},
+        ["path"],
         ["path"],
     ),
 )

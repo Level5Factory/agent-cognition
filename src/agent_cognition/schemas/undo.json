@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:undo:1",
+  "title": "Undo",
+  "description": "The files of an earlier copy were brought back: the data of an event of the kind undo.",
+  "type": "object",
+  "required": ["v", "to", "from", "changed"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "to": { "description": "The copy whose files are there again.", "type": "string" },
+    "from": { "description": "A copy of what was there until then.", "type": "string" },
+    "changed": { "description": "The files that this changed.", "type": "array", "items": { "type": "string" } }
+  }
+}

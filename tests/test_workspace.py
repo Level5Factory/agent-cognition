@@ -477,7 +477,19 @@ def test_a_text_that_can_not_be_replaced(files: Workspace, old: str, why: str) -
 def test_what_can_not_be_done(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
     (files.folder / "data.bin").write_bytes(b"\xff\xfe")
     (files.folder / "zero.bin").write_bytes(b"a\0b")
-    for path in ("src", "no.txt", "data.bin", "zero.bin", "", "a\nb", "a\0b", "\ud800", "\udcff", "a" * 5000):
+    for path in (
+        "src",
+        "no.txt",
+        "data.bin",
+        "zero.bin",
+        "",
+        "a\nb",
+        "a\0b",
+        "\ud800",
+        "\udcff",
+        "a/" * 2500,
+        "a" * 256,
+    ):
         with pytest.raises(Impossible):
             files.read(path)
     for path in ("src", ""):

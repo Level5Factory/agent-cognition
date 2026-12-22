@@ -5,10 +5,19 @@ Every action says beforehand what it can change. An agent may only look at first
 | Label | What it can change | Tools that the engine brings |
 | --- | --- | --- |
 | `nothing` | Nothing | `list`, `read` and `search` |
-| `undoable` | Files of the project, which a copy can bring back | `write`, `replace` and `delete` |
+| `undoable` | Files of the project, which the engine can bring back | `write`, `replace` and `delete` |
 | `permanent` | Something for good, such as a message that is sent or a package that is published | None. A command counts as this unless its settings say less |
 
-**The engine does not make that copy yet.** Until it does, let an agent change files only in a fresh clone or a copy of the project. In your own folder, files that Git ignores would be lost for good.
+## Take a change back
+
+Before each action that can change something, the engine keeps a copy of the project's files. The outcome names the copy and the files that changed, and `box.undo(outcome.before)` brings them back.
+
+- **Git keeps the copies**, in `.agent-cognition/undo.git`. The project need not use Git, and its own history is not touched. Without Git on the machine, nothing can be changed.
+- **All files go back, not only those of one action.** What you changed since then goes back too. The undo keeps a copy of that as well, and its entry in the log names it.
+- **What `.gitignore` names is not covered**, nor is a repository inside the project or a folder such as `node_modules`. Only a file that `write`, `replace` or `delete` changes is kept in any case, from before its first change. An undo leaves the others as they are, also if `.gitignore` has changed since. So call a command `undoable` only if it changes no other files.
+- **Files that the agent may not see are copied too**, such as `.env`, because a command can change them. The copies stay on this machine, in a folder that only you can open and that your own Git passes over.
+- **Only files go back.** One that was deleted gets the rights of a new file. A message that was sent, or a row in a database, does not.
+- **To free the space**, delete the folder `undo.git` between two runs.
 
 ## Give an agent your own commands
 
@@ -25,7 +34,7 @@ changes = "nothing"
 | Setting | Meaning |
 | --- | --- |
 | `description` | What the agent is told about it |
-| `run` | The command, as a list. `{name}` stands for something that the agent fills in |
+| `run` | The command, as a list. `{name}` stands for something that the agent fills in. If a command needs a word in braces of its own, put it in a script |
 | `takes` | What each `{name}` is |
 | `changes` | One of the three labels; `permanent` unless you set it. The engine can't check it, so say what is true at worst |
 | `timeout` | Seconds until it is stopped; 600 unless you set it |
@@ -71,7 +80,8 @@ if answer.value is not None:
     print(outcome.answer, outcome.text)
 ```
 
+- **`outcome.before`** and **`outcome.after`** name the copies from before and after a change, and **`outcome.changed`** the files that differ.
 - **`allowed`** is the most that the agent may change: `nothing` unless you set it. It is not even told about a tool that can do more.
 - **An outcome is `done`, `failed` or `refused`.** Its text is meant for the agent, so that it can go on.
-- **The log holds the action before it happens**, and its outcome afterwards, in two published formats: [action](../src/agent_cognition/schemas/action.json) and [outcome](../src/agent_cognition/schemas/outcome.json). The outcome names the number of its action. An action without an outcome may have happened or not.
+- **The log holds the action before it happens**, and its outcome afterwards, in published formats: [action](../src/agent_cognition/schemas/action.json), [outcome](../src/agent_cognition/schemas/outcome.json) and [undo](../src/agent_cognition/schemas/undo.json). The outcome names the number of its action. An action without an outcome may have happened or not.
 - **The log holds private things too:** each text that the agent read or wrote, and what commands printed. So keep it out of Git and to yourself.

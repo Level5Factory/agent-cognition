@@ -23,6 +23,7 @@ LAYERS = [
     "programs",
     "process",
     "workspace",
+    "snapshots",
     "actions",
     "checks",
     "history",

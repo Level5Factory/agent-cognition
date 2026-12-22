@@ -89,6 +89,48 @@ def test_an_agent_that_may_change_files(tmp_path: Path) -> None:
     assert not (tmp_path / "b.txt").exists() and not (tmp_path.parent / "b.txt").exists()
 
 
+def test_a_change_is_taken_back(tmp_path: Path) -> None:
+    (tmp_path / ".gitignore").write_text("a.txt\nc.txt\n")
+    box, log = toolbox(tmp_path, "undoable"), events.Writer(tmp_path / ".agent-cognition/log.jsonl")
+    first = used(box, "replace", path="./a.txt", old="one", new="1", log=log)  # a file that Git ignores
+    second = used(box, "write", path="c.txt", text="c", log=log)
+    assert (first.changed, second.changed, second.before) == (["a.txt"], ["c.txt"], first.after)
+    assert first.before and sorted(box.undo(first.before, log)) == ["a.txt", "c.txt"]
+    assert (tmp_path / "a.txt").read_text() == "one\ntwo\n" and not (tmp_path / "c.txt").exists()
+    last = events.read(log.path).events[-1]
+    assert (last.kind, last.data["changed"]) == ("undo", ["a.txt", "c.txt"])
+    assert schema.problems(last.data, schema.published("undo")) == []
+    box.undo(last.data["from"])
+    assert (tmp_path / "a.txt").read_text() == "1\ntwo\n" and (tmp_path / "c.txt").read_text() == "c"
+
+
+def test_nothing_is_changed_without_a_copy(tmp_path: Path) -> None:
+    box = toolbox(tmp_path, "undoable")
+    first = used(box, "write", path="b.txt", text="b")
+    lock = box.copies.store / "index.lock"
+    lock.write_text("")
+    outcome = used(box, "write", path="b.txt", text="x")
+    assert (outcome.answer, outcome.before, (tmp_path / "b.txt").read_text()) == ("failed", None, "b")
+    assert "index.lock" in outcome.text and tmp_path.as_posix() not in outcome.text.replace("\\", "/")
+    lock.unlink()
+
+    def locks(files: Workspace, given: object) -> str:
+        lock.write_text("")
+        return "Done."
+
+    box.tools["locks"] = Tool("locks", "Locks.", locks, "undoable")
+    outcome = used(box, "locks")
+    assert (outcome.answer, outcome.before, outcome.after) == ("done", first.after, None)
+    assert "which files it changed is not known" in outcome.text
+
+
+def test_looking_needs_no_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", os.devnull)
+    box = toolbox(tmp_path, "undoable")
+    assert used(box, "read", path="a.txt").record().keys() == {"v", "answer", "text", "seconds"}
+    assert "git" in used(box, "delete", path="a.txt").text and (tmp_path / "a.txt").exists()
+
+
 def test_what_a_tool_does_not_say_counts_as_the_worst(tmp_path: Path) -> None:
     done: list[int] = []
 
@@ -205,7 +247,7 @@ def test_an_error_of_the_system_is_told(tmp_path: Path) -> None:
     def full(files: Workspace, given: object) -> str:
         raise OSError("the disk is full")
 
-    box = toolbox(tmp_path, "permanent", Tool("full", "Fills.", full))
+    box = toolbox(tmp_path, "permanent", Tool("full", "Fills.", full, "nothing"))
     assert used(box, "full").record() | {"seconds": 0} == {
         "v": 1,
         "answer": "failed",
