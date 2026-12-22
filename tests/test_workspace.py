@@ -114,6 +114,9 @@ OUT_OF_REACH = [
     "config/server.pem",
     "id_ed25519",
     "credentials.json",
+    ".envrc",
+    "config/prod.env",
+    "secrets.yaml",
 ]
 
 
@@ -131,7 +134,9 @@ def test_what_is_out_of_reach(files: Workspace, path: str) -> None:
     assert (files.folder.parent / "outside.txt").read_text() == "private"
 
 
-@pytest.mark.parametrize("path", [".env.example", "src/keys.py", ".gitignore", "monkey.txt"])
+@pytest.mark.parametrize(
+    "path", [".env.example", "example.env", "src/keys.py", "secrets.py", ".gitignore", "monkey.txt"]
+)
 def test_what_only_looks_like_it(files: Workspace, path: str) -> None:
     files.write(path, "x")
     assert files.read(path) == "x"
@@ -167,6 +172,9 @@ def test_links(files: Workspace) -> None:
             files.write(path, "x")
     with pytest.raises((Impossible, Refused)):
         files.read("loop")
+    assert files.read("in") == "# Shop\n"
+    with pytest.raises(Impossible, match=r"in is a link to README\.md"):
+        files.delete("in")
     assert files.read("in") == "# Shop\n"
     assert files.search("private") == ([], 0)
     assert not (files.folder.parent / "new.txt").exists()
@@ -230,6 +238,7 @@ def test_line_ends_stay_as_they_are(files: Workspace) -> None:
         (b"one\r\ntwo\nthree\n", "one\ntwo\nthree", "1", b"1\n"),
         (b"one\ntwo\n", "one\r\ntwo", "1\r\n2", b"1\n2\n"),
         (b"one", "one", "1\n2", b"1\n2"),
+        (b"one\r\ntwo\r\n", "\ntwo", "\n2", b"one\r\n2\r\n"),
         (b"a.c\r\nabc\r\n", "a.c\n", "\\1\n", b"\\1\r\nabc\r\n"),  # no sign means more than itself
     ],
 )
@@ -253,9 +262,15 @@ def test_a_name_that_is_no_text(files: Workspace) -> None:
 
 @pytest.mark.parametrize(
     ("old", "why"),
-    [("return 1", "is not in src/cart.py"), ("", "is not in"), ("prices", "is in src/cart.py 2 times, so take more")],
+    [
+        ("return 1", "is not in src/cart.py"),
+        ("", "is not in"),
+        ("prices", "is in src/cart.py 2 times, so take more"),
+        ("0\n0", "is in src/cart.py 2 times"),
+    ],
 )
 def test_a_text_that_can_not_be_replaced(files: Workspace, old: str, why: str) -> None:
+    files.write("src/cart.py", files.read("src/cart.py") + "0\r\n0\r\n0\r\n")
     before = files.read("src/cart.py")
     with pytest.raises(Impossible, match=why):
         files.replace("src/cart.py", old, "x")

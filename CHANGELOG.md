@@ -9,6 +9,8 @@ Before 1.0 a minor version may change the interface, so pin the minor version.
 - A schema may list several kinds of object under `oneOf`. If a required constant tells them apart, only the problems of the kind that was meant are named.
 - If an object holds a name that is not allowed, the problem tells which ones are.
 - A busy server that names a time, and not a number of seconds, is asked again at that time. A model whose address has a host or port that can't exist is refused.
+- The settings of a model are refused if its `extra` holds the field that `cache` names. Take it out of `extra`: the engine sets it.
+- A key is taken out of what a server says about an error also if the server wrote some of its letters in another way.
 
 ## 0.1.4
 

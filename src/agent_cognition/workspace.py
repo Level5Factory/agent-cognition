@@ -18,8 +18,9 @@ FOUND = 100  # lines that a search shows
 WIDEST = 300  # characters of each of them
 OWN = {".git", ".agent-cognition", settings.FILE, policy.FILE}  # say what an agent may do, or what it did
 SECRET = re.compile(
-    r"\.env(\.(?!example$|sample$|template$).*)?|.*\.(pem|key|p12|pfx|keystore)|id_(rsa|dsa|ecdsa|ed25519)"
-    r"|\.netrc|\.npmrc|\.pypirc|\.htpasswd|\.git-credentials|credentials(\.json)?",
+    r"\.env(\.(?!example$|sample$|template$).*)?|\.envrc|(?!(example|sample|template)\.).+\.env"
+    r"|.*\.(pem|key|p12|pfx|keystore|jks|ppk|kdbx)|id_(rsa|dsa|ecdsa|ed25519)|secrets?\.(json|toml|ya?ml)"
+    r"|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.htpasswd|\.git-credentials|credentials(\.json)?",
     re.IGNORECASE,
 )
 SKIPPED = {"node_modules", "__pycache__", "venv"}  # folders that hold what others wrote
@@ -94,13 +95,13 @@ class Workspace:
         """Replace a text that stands in a file exactly once, and nothing else in it."""
         place, name = self._place(path)
         text = self._text(path)
-        lines = map(re.escape, old.replace("\r\n", "\n").split("\n"))  # an agent is shown plain line ends
-        found = list(re.finditer("\r?\n".join(lines), text)) if old else []
+        lines = "\r?\n".join(map(re.escape, old.replace("\r\n", "\n").split("\n")))  # an agent is shown plain line ends
+        found = list(re.finditer(f"(?!(?<=\r)\n)(?=({lines}))", text)) if old else []  # also those that overlap
         if len(found) > 1:
             raise Impossible(f"the old text is in {name} {len(found)} times, so take more of the lines around it")
         if not found:
             raise Impossible(f"the old text is not in {name}, so read the file and copy the lines as they are")
-        start, end = found[0].span()
+        start, end = found[0].span(1)
         near = re.compile("\r?\n").search(text, start) or re.search("\r?\n", text)
         new = new.replace("\r\n", "\n").replace("\n", near[0] if near else "\n")
         place.write_bytes(_encoded(text[:start] + new + text[end:]))
@@ -108,6 +109,8 @@ class Workspace:
 
     def delete(self, path: str) -> str:
         place, name = self._place(path)
+        if (self.folder / path).is_symlink():
+            raise Impossible(f"{path} is a link to {name}, and a link can't be deleted")
         self._bytes(place, name)
         place.unlink()
         return f"{name} is deleted"

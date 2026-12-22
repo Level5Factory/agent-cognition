@@ -5,10 +5,10 @@ Every action says beforehand what it can change. An agent may only look at first
 | Label | What it can change | Tools that the engine brings |
 | --- | --- | --- |
 | `nothing` | Nothing | `list`, `read` and `search` |
-| `undoable` | Files of the project, which version control or a copy can bring back | `write`, `replace` and `delete` |
+| `undoable` | Files of the project, which a copy can bring back | `write`, `replace` and `delete` |
 | `permanent` | Something for good, such as a message that is sent or a package that is published | None. A command counts as this unless its settings say less |
 
-**The engine does not make that copy yet.** Until it does, let an agent change files only in a clean Git folder.
+**The engine does not make that copy yet.** Until it does, let an agent change files only in a fresh clone or a copy of the project. In your own folder, files that Git ignores would be lost for good.
 
 ## Give an agent your own commands
 
