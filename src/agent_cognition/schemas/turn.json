@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:turn:1",
+  "title": "End of a turn",
+  "description": "What a hook did when a coding agent ended its turn: the data of an event of the kind turn. The run is the agent's conversation.",
+  "type": "object",
+  "required": ["v", "answer", "sent", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "answer": { "description": "What the project's checks say.", "enum": ["pass", "fail", "not checked"] },
+    "sent": {
+      "description": "How often the agent was sent back to work in this turn. 0 means that it may end.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "files": {
+      "description": "A name for the project's files as they were after the checks. Null means that nobody can tell.",
+      "type": ["string", "null"]
+    }
+  }
+}

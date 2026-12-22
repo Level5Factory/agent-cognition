@@ -63,12 +63,13 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 19 | `agent_cognition.checks` | The checks that the settings name, and running them |
 | 20 | `agent_cognition.proof` | Running the checks before a run may end, and which tests were changed |
 | 21 | `agent_cognition.mcp` | Offering the checks to an agent that speaks the Model Context Protocol |
-| 22 | `agent_cognition.loop` | The loop, in which a model picks one action after another |
-| 23 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 24 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 25 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 26 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 27 | `agent_cognition.cli` | The command line |
+| 22 | `agent_cognition.hooks` | Running the checks when somebody else's agent ends its turn |
+| 23 | `agent_cognition.loop` | The loop, in which a model picks one action after another |
+| 24 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 25 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 26 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 27 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 28 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 
@@ -89,6 +90,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Undo | Which copy of the files was brought back | C10 |
 | Run and its end | The goal, the model, the limits and where the run stands in the work; how it ended, and what it used | C12 |
 | Note | What the engine told an agent beside the outcome of an action | C12 |
+| End of a turn | What a hook did when somebody else's agent ended its turn | C14 |
 | Diagnosis | The cause, the evidence, the repair that was tried and whether it worked | C16 |
 | Observation | One input, with its source, time and type, and a link to the original | C18 |
 | State item | A file, process or resource, with its version and when it was last read | C18 |
@@ -105,6 +107,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Python library | Projects on Python 3.11 or later |
 | Five call points: before and after a model call, before and after an action, and before "done" | An agent loop that already exists |
 | MCP server, which offers the checks as a tool | Any agent that speaks MCP |
+| Hook, which runs the checks when an agent ends its turn | Claude Code, Codex, Gemini CLI and Cursor |
 
 A project names its checks, limits, models and permissions in `cognition.toml`. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data. Without that list, no hosted model is called. [MODELS.md](MODELS.md) describes both, [LIMITS.md](LIMITS.md) the limits of a run, [ACTIONS.md](ACTIONS.md) says how to give an agent tools, and [LOOP.md](LOOP.md) how to start a run or to use the five points in a loop of your own.
 

@@ -2,6 +2,10 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.13
+
+- `agent-cognition hook` runs the checks whenever Claude Code, Codex, Gemini CLI or Cursor ends its turn, and sends the agent back to work if one fails, three times at most.
+
 ## 0.1.12
 
 - `agent-cognition mcp` offers the checks as a tool to every agent that speaks the Model Context Protocol, in the revision 2026-07-28 and in those before it that begin with a handshake.

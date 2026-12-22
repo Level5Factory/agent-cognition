@@ -18,6 +18,7 @@ from agent_cognition import (
     bench,
     checks,
     contract,
+    hooks,
     loop,
     mcp,
     measure,
@@ -67,6 +68,11 @@ RUNS = f"the settings, {settings.FILE} unless given; {policy.FILE} is looked for
 MCP = """\
 Offer the checks as a tool to an agent that speaks the Model Context Protocol, over the standard input and output.
 The agent's own program starts this command.  It ends when that program closes its side."""
+HOOK = f"""\
+Run the checks when a coding agent ends its turn, and send it back to work if one fails, {hooks.TIMES} times at most.
+The agent starts this command by itself, once its settings say so.  docs/HOOKS.md shows them for each agent.
+The answer is on the output, and exit code 1 means that there is none.  The agent goes on without it then."""
+NEAREST = f"the settings; without it, the nearest {settings.FILE} in the project that the current folder is in"
 CONTEXT = "where the run stands in your work, such as stage=build; kept in the log; may be repeated"
 WIDEST = 200  # characters of an action that a person is shown
 
@@ -155,7 +161,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     server.add_argument("--settings", type=Path, default=Path(settings.FILE), metavar="FILE", help=SETTINGS)
     server.add_argument("--log", type=Path, metavar="FILE", help="also add each report to this event log")
     server.set_defaults(command=_mcp)
-    arguments = parser.parse_args(argv)
+    turn = commands.add_parser("hook", help="prove the work of a coding agent at each turn", description=HOOK)
+    turn.add_argument("--settings", type=Path, metavar="FILE", help=NEAREST)
+    turn.add_argument("--times", type=_above_zero, default=hooks.TIMES, metavar="N", help="how often it is sent back")
+    turn.set_defaults(command=_hook)
+    try:
+        arguments = parser.parse_args(argv)
+    except SystemExit as end:  # an agent takes 2 for a sign that it has to go on
+        first = (sys.argv[1:] if argv is None else argv)[:1]
+        raise SystemExit(FAIL if end.code and first == ["hook"] else end.code) from None
     for name in ("SIGTERM", "SIGHUP"):  # when one stops this program, the check that runs is stopped too
         number = getattr(signal, name, None)
         if number and signal.getsignal(number) != signal.SIG_IGN:
@@ -199,6 +213,18 @@ def _print(text: str) -> None:
 
 def _mcp(arguments: argparse.Namespace) -> int:
     mcp.Server(arguments.settings, sys.stdout.buffer, arguments.log).serve(sys.stdin.buffer)
+    return PASS
+
+
+def _hook(arguments: argparse.Namespace) -> int:
+    try:
+        found, told = hooks.answer(sys.stdin.buffer.read(), Path.cwd(), arguments.settings, arguments.times)
+    except (Exception, KeyboardInterrupt) as error:  # with 2, the agent would have to go on and could not know why
+        print(f"nothing was checked: {error or 'stopped'}", file=sys.stderr)
+        return FAIL
+    if told:
+        print(told, file=sys.stderr)
+    _print(json.dumps(found))
     return PASS
 
 

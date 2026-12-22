@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.12
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.13
    ```
 
    `pipx install` takes the same address.
@@ -61,17 +61,19 @@ Good to know:
 {"mcpServers": {"agent-cognition": {"command": "agent-cognition", "args": ["mcp"]}}}
 ```
 
-It offers one tool, `check`, so that it takes little of the model's attention. It runs one call after the other, tells the agent's program every ten seconds that it still works, and stops the checks when nobody waits for them any more. If `cognition.toml` changes, it refuses to run until it is started again, because what proves the work is for a person to decide. An agent that can write files can still change the tests themselves, and the schemas that your settings name, so look at its changes to them.
+It offers one tool, `check`, so that it takes little of the model's attention. It runs one call after the other, tells the agent's program every ten seconds that it still works if that asks for it, and stops the checks when nobody waits for them any more. If `cognition.toml` changes, it refuses to run until it is started again, because what proves the work is for a person to decide. An agent that can write files can still change the tests themselves, and the schemas that your settings name, so look at its changes to them.
 
 The checks run what the agent wrote, with your rights, and it is shown what a failing one prints. So offer the tool to an agent that may run commands anyway, or let its program ask you before each call.
+
+**At the end of each turn.** Claude Code, Codex, Gemini CLI and Cursor can run the checks by themselves whenever they end their work, and go on if one fails. A few lines in their settings start `agent-cognition hook` for that: [docs/HOOKS.md](docs/HOOKS.md).
 
 **In CI**, one line does the same, here in a step of GitHub Actions. Only exit code 0 is a pass. Use it instead of the steps that run the same commands, not beside them:
 
 ```yaml
-- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.12 agent-cognition check
+- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.13 agent-cognition check
 ```
 
-**To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md` and to CI. It leaves nothing else behind.
+**To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md`, to CI and to the settings of your agents. It leaves nothing else behind.
 
 ## Find out whether something helps
 
@@ -148,6 +150,7 @@ In Python, `governor.Governor` counts the steps, tokens, cost, time and failures
 - The design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Models and vendors: [docs/MODELS.md](docs/MODELS.md)
 - Tools for agents: [docs/ACTIONS.md](docs/ACTIONS.md)
+- Checks at the end of each turn of a coding agent: [docs/HOOKS.md](docs/HOOKS.md)
 - Limits of a run: [docs/LIMITS.md](docs/LIMITS.md)
 - The loop, and the five points for one of your own: [docs/LOOP.md](docs/LOOP.md)
 - The work ahead: [docs/ROADMAP.md](docs/ROADMAP.md)

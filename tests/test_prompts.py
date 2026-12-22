@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition import actions, events, loop, mcp
+from agent_cognition import actions, events, hooks, loop, mcp
 from agent_cognition.actions import Toolbox
 from agent_cognition.contract import Message
 from agent_cognition.governor import Governor, Limits
@@ -90,7 +90,12 @@ def tool(folder: Path) -> dict[str, float]:
     return {"fixed_chars": len(mcp.USE) + len(json.dumps(mcp.Server(settings, io.BytesIO()).tool))}
 
 
-SCENARIOS = {one.__name__: one for one in (start, work, long, slip, tool)}
+def back(folder: Path) -> dict[str, float]:
+    """What an agent that somebody else built is told around the report of the checks, when it is sent back to work."""
+    return {"step_chars": len(hooks.BACK.format(""))}
+
+
+SCENARIOS = {one.__name__: one for one in (start, work, long, slip, tool, back)}
 
 
 def test_each_limit_has_a_scenario_and_a_reason() -> None:
