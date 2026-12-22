@@ -30,11 +30,13 @@ def find(program: str, folder: Path) -> str | None:
 
     Windows would also look for a name in the current folder, and first there, where an agent may have put anything.
     """
+    folders = None
     if os.path.dirname(program):
-        program = str(folder.resolve() / program)
-    elif sys.platform == "win32":
+        place, program = os.path.split(folder.resolve() / program)
+        folders = [place]
+    if folders or sys.platform == "win32":
         endings = os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(os.pathsep)
-        return programs.find(program, ["", *endings] if os.path.splitext(program)[1] else endings)
+        return programs.find(program, ["", *endings] if os.path.splitext(program)[1] else endings, folders)
     found = shutil.which(program)
     return os.path.abspath(found) if found else None  # the command runs in another folder
 

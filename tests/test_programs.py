@@ -60,6 +60,15 @@ def test_the_endings_of_programs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert (process.find("./here", tmp_path) or "").casefold() == str(tmp_path / "here.exe").casefold()
 
 
+def test_a_path_starts_from_the_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = program(tmp_path / "bin", "tool")
+    monkeypatch.setenv("PATH", "")
+    for path in (f"bin/tool{ENDING}", real):
+        assert process.find(path, tmp_path) == real
+    assert process.find("./tool", tmp_path) is None
+    assert process.find("bin/", tmp_path) is None
+
+
 def test_what_is_not_there(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", os.pathsep.join(os.get_exec_path()))
     assert programs.find("no-such-program") is None

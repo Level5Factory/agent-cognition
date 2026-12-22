@@ -55,6 +55,14 @@ Good to know:
 - **JSON files are checked against a part of JSON Schema.** A schema that uses anything else, such as `format` or `if`, is reported as not checked rather than half checked. The keywords it knows are in [`schema.py`](src/agent_cognition/schema.py).
 - **The formats are published** as JSON Schema: the [report](src/agent_cognition/schemas/check-report.json) and an [event of the log](src/agent_cognition/schemas/event.json).
 
+**In CI**, one line runs the same checks, here in a step of GitHub Actions. Let only exit code 0 pass:
+
+```yaml
+- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.2 agent-cognition check
+```
+
+**To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md` and to CI. It leaves nothing else behind.
+
 ## Find out whether something helps
 
 Before you keep a new tool, rule or model, measure it. This counts, for the last merged pull requests of a project, what tends to fall when work gets better. It needs a clone with its full history, and GitHub's command [`gh`](https://cli.github.com), signed in.
