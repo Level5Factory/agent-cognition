@@ -38,6 +38,11 @@
     "cached_tokens": { "description": "Those of them that came from a cache.", "type": ["integer", "null"], "minimum": 0 },
     "written_tokens": { "description": "Those of them that were put into a cache.", "type": ["integer", "null"], "minimum": 0 },
     "output_tokens": { "description": "All that the model wrote, with its hidden thinking.", "type": ["integer", "null"], "minimum": 0 },
+    "output_most": {
+      "description": "The most that the model can have written: output_tokens if its server counted them, and otherwise all that it may write, also if the answer was lost. 0 if it wrote nothing. Logs from before v0.1.8 lack it.",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
     "tries": { "description": "How often the request was sent. 0 if it never was.", "type": "integer", "minimum": 0 },
     "seconds": { "type": "number", "minimum": 0 },
     "cost": {

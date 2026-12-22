@@ -60,7 +60,7 @@ class Governor:
         self.unpriced = ""  # a model whose calls cost something, but nobody knows how much
         self._files = ""  # what names the files as they are, once there is a copy
         self._tried: Counter[tuple[str, str]] = Counter()  # by the files that there were, and the action
-        self._last = ""
+        self._asked: dict[int, str] = {}  # actions without an outcome yet, by their number
 
     def see(self, event: Event) -> None:
         """Count an event.  They must come in their order."""
@@ -77,12 +77,12 @@ class Governor:
             self._ended(well=data["value"] is not None, action=False)
         elif event.kind == actions.ACTION:
             self.used["steps"] += 1
-            self._last = _key(data["tool"], data["arguments"])
+            self._asked[event.seq] = _key(data["tool"], data["arguments"])
         elif event.kind == actions.OUTCOME:
             self.used["time"] += data["seconds"]
             self._ended(well=data["answer"] == "done", action=True)
             self._now(data.get("before"))
-            self._tried[self._files, self._last] += 1
+            self._tried[self._files, self._asked.pop(data.get("action", 0), "")] += 1
             self._now(data.get("after"))
         elif event.kind == actions.UNDO:
             self._now(data["to"])
@@ -140,10 +140,12 @@ def _key(tool: str, arguments: Mapping[str, Any]) -> str:
 
 
 def _tokens(call: Mapping[str, Any]) -> int:
-    """What a call used.  If the server did not count, this is the most that it can be, without hidden thinking."""
+    """What a call used.  If the server did not count, or the answer was lost, this is the most that it can be."""
     if not call["tries"]:
         return 0
     read, wrote = call["input_tokens"], call["output_tokens"]
     if read is None:
         read = models.most_tokens(call["sent"])
-    return int(read + (len(call["said"].encode("utf-8", "replace")) if wrote is None else wrote))
+    if wrote is None:
+        wrote = call.get("output_most", len(call["said"].encode("utf-8", "replace")))  # older logs don't tell
+    return int(read + (wrote or 0))

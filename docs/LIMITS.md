@@ -23,12 +23,13 @@ repeats = 3
 | `cost` | Money, in the currency of your [prices](MODELS.md#name-your-models) | No limit |
 | `time` | Seconds in which a model or an action was at work. Waiting for a person doesn't count | 3600 |
 | `failures` | Actions, answers and calls in a row that came to nothing | 8 |
-| `repeats` | How often exactly the same action is done while the files are the same | 3 |
+| `repeats` | How often exactly the same action is tried while the files are the same, also if it failed | 3 |
 
 - **A limit is checked between two steps.** One long call can therefore go past it, so set `tokens` and `timeout` of a model too.
 - **A cost needs a price.** If a model of the run has none in its settings, and is not on this machine, a run with a limit on the cost stops after its first call.
-- **What a server does not count is taken at its most**, so a run stops too early rather than too late. Only hidden thinking that it doesn't tell of can't be counted as tokens.
-- **A change and its reverse count as repeats too**, because the files are then as they were. If the same action can bring something new, such as a look at a web page that changes, set `repeats` higher.
+- **What a server does not count is taken at its most**, so a run stops too early rather than too late. If a connection breaks before the answer is there, the model may have written one all the same. So this call counts as many tokens as the model may write, which is `tokens` in its settings.
+- **A change and its reverse count as repeats too**, because the files are then as they were.
+- **Only what the agent's own tools change is seen.** If you or another program change a file, or a tool does that is said to change nothing, the governor doesn't know that the same action could now bring something new. The same goes for a web page that changes. Where this matters, set `repeats` higher.
 
 ## In Python
 

@@ -130,8 +130,20 @@ class Model:
         else:
             rest = max(0, read - cached - written)
             total = rest * price["input"] + cached * price["cached"] + written * price["written"]
-        wrote = self.tokens if reply.output_tokens is None else reply.output_tokens
+        wrote = self.longest if reply.output_tokens is None else reply.output_tokens
         return (total + wrote * self.price["output"]) / 1_000_000
+
+    def counted(self, reply: "Reply", messages: Sequence[Message]) -> "Reply":
+        """The reply with its cost and the most that the model can have written, unless it tells them already."""
+        cost = self.cost(reply, messages) if reply.cost is None else reply.cost
+        wrote = self.longest if reply.output_tokens is None else reply.output_tokens
+        return replace(reply, cost=cost, output_most=wrote if reply.output_most is None else reply.output_most)
+
+    @property
+    def longest(self) -> int:
+        """The most tokens that an answer can have.  A server may go by a field in `extra`, if it doesn't know ours."""
+        told = [self.extra.get(name) for name in ("max_tokens", "max_completion_tokens")]
+        return max([self.tokens, *(count for count in told if type(count) is int)])
 
     @property
     def _most(self) -> str:
@@ -171,6 +183,7 @@ class Reply:
     cached_tokens: int | None = None
     written_tokens: int | None = None  # those that were put into a cache, which some servers charge more for
     output_tokens: int | None = None  # all that it wrote, with its hidden thinking
+    output_most: int | None = None  # the most that it can have written, also if nobody counted or the answer was lost
     tries: int = 0  # how often the request was sent
     seconds: float = 0.0
     cost: float | None = None  # in the currency of the model's price, if the settings give one
@@ -185,6 +198,7 @@ class Reply:
             "served": self.served,
             **said,
             **counts,
+            "output_most": self.output_most,
             "tries": self.tries,
             "seconds": self.seconds,
             "cost": self.cost,
@@ -262,8 +276,7 @@ def say(
         raise ValueError("a conversation must end with what the user says")
     begun = time.monotonic()
     reply = _allowed(model, vendors) or _asked(model, messages, wait, run)
-    cost = model.cost(reply, messages) if reply.cost is None else reply.cost
-    reply = replace(reply, seconds=round(time.monotonic() - begun, 3), cost=cost)
+    reply = replace(model.counted(reply, messages), seconds=round(time.monotonic() - begun, 3))
     if log:
         log.add(KIND, reply.record(model, messages))
     return reply
@@ -273,7 +286,7 @@ def _allowed(model: Model, vendors: policy.Vendors) -> Reply | None:
     if not model.vendor or model.vendor in vendors:
         return None
     why = f"{policy.FILE} does not list {model.vendor!r} with the day on which a person checked its terms"
-    return Reply(problem="not allowed", reason=f"{why}, so nothing was sent", cost=0.0)
+    return Reply(problem="not allowed", reason=f"{why}, so nothing was sent", cost=0.0, output_most=0)
 
 
 class _Stay(HTTPRedirectHandler):
@@ -286,26 +299,28 @@ class _Stay(HTTPRedirectHandler):
 def _asked(model: Model, messages: Sequence[Message], wait: Callable[[float], None], run: str) -> Reply:
     key = os.environ.get(model.key, "").strip() if model.key else ""
     if model.key and not (key and key.isascii() and key.isprintable()):
-        return Reply(problem="failed", reason="the environment variable that 'key' names holds no key", cost=0.0)
+        why = "the environment variable that 'key' names holds no key"
+        return Reply(problem="failed", reason=why, cost=0.0, output_most=0)
     request = model.request(messages, key, run)
     opener = build_opener(_Stay, *([ProxyHandler({})] if model.local else []))
     tries = 0
     while True:
         tries += 1
-        cost: float | None = 0.0  # a server takes no money for an error
+        lost = False  # whether there may have been an answer that never came here
         try:
             with opener.open(request, timeout=model.timeout) as response:
                 return replace(_reply(model, _body(response, model.timeout)), tries=tries)
         except HTTPError as error:
             reason, pause = f"the server answered {error.code}{_told(error, key)}", _pause(error, tries)
-            cost = None if error.code in PAID else 0.0
+            lost = error.code in PAID
         except URLError as error:  # it did not get all of the request
             reason, pause = f"no connection to {request.host}: {error.reason}", 2.0 ** (tries - 1)
         except (OSError, HTTPException) as error:  # it may be paid for already, so it is not sent again
             reason, pause = f"the connection broke before the answer was there: {error or type(error).__name__}", None
-            cost = None
+            lost = True
         if pause is None or tries == TRIES:
-            return Reply(problem="failed", reason=reason, tries=tries, cost=cost)
+            found = Reply(problem="failed", reason=reason, tries=tries)
+            return found if lost else replace(found, cost=0.0, output_most=0)  # a server takes no money for an error
         wait(pause)
 
 

@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition import contract, events, models, policy, schema
+from agent_cognition import contract, events, governor, models, policy, schema
 from agent_cognition.contract import Contract, Message
 from agent_cognition.models import CallError, Model, Reply, Scripted
 from agent_cognition.policy import Vendor
@@ -274,10 +274,34 @@ def test_what_a_call_costs(server: Server) -> None:
     assert cost(chat()) is None
 
 
+def test_the_most_that_was_written(server: Server) -> None:
+    def used(answer: Answer, **more: Any) -> tuple[int | None, float]:
+        """The most that was written, and what a governor counts for the call."""
+        server.answers = [answer]
+        called = model(server, tokens=99, **more)
+        reply = said(called)[0]
+        guard = governor.Governor(governor.Limits())
+        guard.see(events.Event(1, "run", 1, "", models.KIND, reply.record(called, HELLO)))
+        return reply.output_most, guard.used["tokens"]
+
+    sent = models.most_tokens(HELLO)
+    uncounted = ok({"choices": [{"message": {"content": "Hi"}, "finish_reason": "stop"}]})
+    assert used(chat()) == (7, 12 + 7)
+    assert used(uncounted) == (99, sent + 99)
+    assert used(uncounted, extra={"max_tokens": 200}) == (200, sent + 200)
+    assert used(ok({})) == (99, sent + 99)  # there was an answer, but in another format
+    assert used(error(400, "No")) == (0, sent)
+    assert used(error(504, "Too late")) == (99, sent + 99)
+    server.before = lambda handler: handler.connection.shutdown(socket.SHUT_RDWR)
+    assert used(chat()) == (99, sent + 99), "the connection broke, but the answer may have been written"
+
+
 def test_what_was_not_sent_costs_nothing(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert models.say(model(server, price=PRICE), {}, HELLO).cost == 0
+    reply = models.say(model(server, price=PRICE), {}, HELLO)
+    assert (reply.cost, reply.output_most) == (0, 0)
     monkeypatch.delenv("SOME_KEY")
-    assert said(model(server, price=PRICE))[0].cost == 0
+    reply = said(model(server, price=PRICE))[0]
+    assert (reply.cost, reply.output_most) == (0, 0)
 
 
 def test_a_scripted_model_keeps_what_it_was_asked_then() -> None:

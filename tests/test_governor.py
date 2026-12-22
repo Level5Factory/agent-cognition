@@ -28,12 +28,13 @@ def call(**more: Any) -> tuple[str, dict[str, Any]]:
         "tries": 1,
         "seconds": 1,
         "cost": 0.5,
+        "output_most": 10,
     }
     return models.KIND, {**data, "input_tokens": 90, "output_tokens": 10, **more}
 
 
 def outcome(answer: str = "done", **more: Any) -> tuple[str, dict[str, Any]]:
-    return actions.OUTCOME, {"answer": answer, "text": "", "seconds": 2, **more}
+    return actions.OUTCOME, {"answer": answer, "text": "", "seconds": 2, "action": 1, **more}
 
 
 ACT = (actions.ACTION, {"tool": "list", "arguments": {}, "changes": "nothing"})
@@ -53,12 +54,21 @@ READ: tuple[str, dict[str, Any]] = (contract.KIND, {"value": {}})
         (Limits(failures=1), [], call(problem="failed"), "1 of 1 failures in a row"),
         (Limits(cost=9), [call(cost=0)], call(cost=None), "nobody can tell what 'deep' costs"),
         (Limits(tokens=16), [call(tries=0, sent=SENT, input_tokens=None, output_tokens=None)],
-         call(sent=SENT, said="bä", input_tokens=None, output_tokens=None), "16 of 16"),
+         call(sent=SENT, said="b", input_tokens=None, output_tokens=None, output_most=3), "16 of 16"),
+        (Limits(tokens=99), [call(output_tokens=None, output_most=0)],
+         call(output_tokens=None, output_most=9), "189 of 99"),
     ],
 )  # fmt: skip
 def test_a_limit_stops_a_run(limits: Limits, before: list[Any], last: Any, said: str) -> None:
     assert seen(limits, *before).stop() == ""
     assert said in seen(limits, *before, last).stop()
+
+
+def test_an_outcome_counts_for_the_action_that_it_names() -> None:
+    other = (actions.ACTION, {"tool": "read", "arguments": {"path": "a"}, "changes": "nothing"})
+    guard = seen(Limits(repeats=1), ACT, other, outcome(action=1))
+    assert guard.repeated(Action("list", {}, "nothing")) != ""
+    assert guard.repeated(Action("read", {"path": "a"}, "nothing")) == ""
 
 
 def test_what_goes_well_ends_a_row_of_failures() -> None:
