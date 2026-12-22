@@ -125,13 +125,63 @@ def test_json_files(tmp_path: Path, files: dict[str, str], rules: str | None, an
     assert says in f"{result.reason}\n{result.output}"
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows lets only some accounts make links")
-def test_a_file_that_can_not_be_read_is_not_passed_over(tmp_path: Path) -> None:
-    (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "a.json").write_text("1", encoding="utf-8")
-    (tmp_path / "data" / "b.json").symlink_to("missing")
-    (tmp_path / "schema.json").write_text("{}", encoding="utf-8")
-    assert report(tmp_path, JSON_CHECK).answer == "not checked"
+LINKS = pytest.mark.skipif(sys.platform == "win32", reason="Windows lets only some accounts make links")
+
+
+@pytest.fixture
+def data(tmp_path: Path) -> Path:
+    """A folder with one file that matches a schema of numbers, and one level down another that does not."""
+    (tmp_path / "schema.json").write_text('{"type": "number"}', encoding="utf-8")
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "bad.json").write_text("null", encoding="utf-8")
+    (tmp_path / "data" / "deep").mkdir(parents=True)
+    (tmp_path / "data" / "good.json").write_text("1", encoding="utf-8")
+    return tmp_path / "data"
+
+
+@pytest.mark.parametrize(
+    ("pattern", "answer"),
+    [
+        ("data/*.json", "pass"),
+        ("data/good.json", "pass"),
+        ("./data/**/*.json", "pass"),
+        ("data/[g]ood.*", "pass"),
+        ("**/*.json", "fail"),
+        ("*/bad.json", "fail"),
+        ("elsewhere/**", "fail"),
+        ("data/deep/../../elsewhere/*", "fail"),
+        ("data/*.txt", "not checked"),
+        ("data", "not checked"),
+        (".", "not checked"),
+    ],
+)
+def test_patterns(data: Path, pattern: str, answer: str) -> None:
+    text = f"[checks.c]\njson = [{json.dumps(pattern)}]\nschema = 'schema.json'"
+    (data.parent / "schema.json").rename(data.parent / "schema.txt")
+    assert report(data.parent, text.replace("schema.json", "schema.txt")).answer == answer
+
+
+@LINKS
+@pytest.mark.parametrize(
+    ("place", "target", "answer"),
+    [("b.json", "missing", "not checked"), ("deep/link", "../../elsewhere", "fail"), ("deep/loop", "..", "pass")],
+)
+def test_links(data: Path, place: str, target: str, answer: str) -> None:
+    (data / place).symlink_to(target)
+    assert report(data.parent, "[checks.c]\njson = ['data/**/*.json']\nschema = 'schema.json'").answer == answer
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="nothing is closed to this account")
+@pytest.mark.parametrize("pattern", ["data/**/*.json", "data/*/x.json", "data/deep/x.json"])
+@pytest.mark.parametrize("mode", [0o000, 0o400])
+def test_what_is_closed_is_not_passed_over(data: Path, pattern: str, mode: int) -> None:
+    (data / "deep" / "x.json").write_text("null", encoding="utf-8")
+    (data / "deep").chmod(mode)
+    try:
+        text = f"[checks.c]\njson = ['data/good.json', '{pattern}']\nschema = 'schema.json'"
+        assert report(data.parent, text).answer == "not checked"
+    finally:
+        (data / "deep").chmod(0o700)
 
 
 def test_a_failure_counts_more_than_a_gap(tmp_path: Path) -> None:
@@ -158,6 +208,7 @@ def test_what_was_left_out_is_said(tmp_path: Path) -> None:
         "[checks.c]\nrun = 'pytest -q'",
         "[checks.c]\nrun = []",
         "[checks.c]\nrun = ['x', 1]",
+        '[checks.c]\nrun = ["x", "a\\u0000b"]',
         "[checks.c]\nrun = ['x']\ntime = 5",
         "[checks.c]\nrun = ['x']\ntimeout = 0",
         "[checks.c]\nrun = ['x']\ntimeout = nan",
@@ -183,6 +234,35 @@ def test_the_command_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     assert cli.main(arguments) == cli.FAIL
     assert "    oh no\nfail: c failed.\n" in capsys.readouterr().out
     assert cli.main([*arguments, "no-such-check"]) == cli.NOT_CHECKED
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the pipe is closed in another way there")
+def test_a_report_that_nobody_reads_is_still_logged(tmp_path: Path) -> None:
+    settings(tmp_path, command("raise SystemExit(1)"))
+    ours, theirs = os.pipe()
+    os.close(ours)
+    line = [sys.executable, "-m", "agent_cognition", "check", "--log", "log"]
+    done = subprocess.run(line, cwd=tmp_path, stdout=theirs, stderr=subprocess.PIPE)
+    os.close(theirs)
+    assert (done.returncode, done.stderr) == (cli.FAIL, b"")
+    assert len(events.read(tmp_path / "log").events) == 1
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="it needs a script that starts by itself")
+def test_a_command_from_a_relative_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "tool").write_text("#!/bin/sh\n", encoding="utf-8")
+    (tmp_path / "bin" / "tool").chmod(0o755)
+    (tmp_path / "sub").mkdir()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", "bin", prepend=os.pathsep)
+    assert report(tmp_path / "sub", "[checks.c]\nrun = ['tool']").answer == "pass"
+
+
+def test_a_command_that_can_not_be_stopped_is_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(checks, "_stop", lambda process: process.kill() or bool(process.wait() and False))
+    found = report(tmp_path, command("import time; time.sleep(60)", "timeout = 0.5"))
+    assert (found.answer, found.checks[0].reason) == ("not checked", "it still runs after 0.5 seconds")
 
 
 def test_a_fault_of_our_own_is_not_an_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -13,8 +13,9 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from functools import reduce
+from io import FileIO
 from pathlib import Path
-from typing import Any, BinaryIO, TypeVar
+from typing import Any, TypeVar
 
 from agent_cognition import schema
 
@@ -70,7 +71,7 @@ class Writer:
 
     def add(self, kind: str, data: dict[str, Any]) -> Event:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path, "a+b") as file, _locked(file):
+        with open(self.path, "a+b", buffering=0) as file, _locked(file):  # so that nothing is written after the lock
             if file.seek(0, os.SEEK_END) < self._end:
                 raise LogError(f"{self.path} was shortened, and a log is only ever added to")
             file.seek(self._end)
@@ -82,8 +83,9 @@ class Writer:
             line = _written(Event(1, self.run, numbers.get(self.run, 0) + 1, at, kind, data))
             event = _event(line)  # what a reader will find, checked before it is in the log
             added = (CUT + b"\n" if tail else b"") + line + b"\n"
-            file.write(added)
-            file.flush()
+            rest = memoryview(added)
+            while rest:
+                rest = rest[file.write(rest) :]
             self._end += len(new) + len(added)
             self._lines += len(lines) + added.count(b"\n")
             self._numbers = numbers | {self.run: event.seq}
@@ -132,7 +134,7 @@ def _event(line: bytes) -> Event:
 
 
 @contextmanager
-def _locked(file: BinaryIO) -> Iterator[None]:
+def _locked(file: FileIO) -> Iterator[None]:
     """Let one process at a time write.  A process that ends, however it ends, lets go of the lock."""
     until = time.monotonic() + PATIENCE
     while not _lock(file):
@@ -150,7 +152,7 @@ if sys.platform == "win32":
 
     PLACE = 0x7FFFFFFF  # Windows locks bytes, and nobody can read those: this one is far behind the text
 
-    def _lock(file: BinaryIO) -> bool:
+    def _lock(file: FileIO) -> bool:
         file.seek(PLACE)
         try:
             msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
@@ -158,19 +160,19 @@ if sys.platform == "win32":
             return False
         return True
 
-    def _unlock(file: BinaryIO) -> None:
+    def _unlock(file: FileIO) -> None:
         file.seek(PLACE)
         msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
 
 else:
     import fcntl
 
-    def _lock(file: BinaryIO) -> bool:
+    def _lock(file: FileIO) -> bool:
         try:
             fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return False
         return True
 
-    def _unlock(file: BinaryIO) -> None:
+    def _unlock(file: FileIO) -> None:
         fcntl.flock(file, fcntl.LOCK_UN)

@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import json
+import os
 import signal
 import sys
 import traceback
@@ -42,7 +43,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             stream.reconfigure(errors="backslashreplace")  # not every console can show every letter
     try:
         code: int = arguments.command(arguments)
-        sys.stdout.flush()
         return code
     except KeyboardInterrupt:
         print("stopped", file=sys.stderr)
@@ -57,15 +57,19 @@ def _check(arguments: argparse.Namespace) -> int:
         report = checks.run(checks.load(settings), settings.parent, arguments.names)
     except checks.SettingsError as error:
         report = checks.Report("not checked", str(error))
-    if arguments.json:
-        print(json.dumps(report.record(), indent=2))
-    else:
-        _show(report)
     if arguments.log:
         try:
             Writer(arguments.log).add("check", report.record())
         except (LogError, OSError) as error:
             print(f"the report is not in the log: {error}", file=sys.stderr)
+    try:
+        if arguments.json:
+            print(json.dumps(report.record(), indent=2))
+        else:
+            _show(report)
+        sys.stdout.flush()
+    except OSError:  # nobody reads it, or a disk is full; the exit code still tells the answer
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # or Python fails again when it ends
     return CODES[report.answer]
 
 

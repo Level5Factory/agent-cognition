@@ -3,6 +3,7 @@
 A check answers pass, fail or not checked.  Whatever keeps a check from giving an answer is "not checked", never a pass.
 """
 
+import contextlib
 import json
 import math
 import os
@@ -16,7 +17,7 @@ import tomllib
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, BinaryIO, Literal
+from typing import IO, Any, Literal
 
 Answer = Literal["pass", "fail", "not checked"]
 SETTINGS = "cognition.toml"
@@ -93,10 +94,10 @@ def _check(name: str, table: Any, where: str) -> Check:
     if not isinstance(timeout, int | float) or isinstance(timeout, bool) or not 0 < timeout < math.inf:
         raise SettingsError(f"{where}: 'timeout' must be a number of seconds above 0")
     if "json" in table:
-        path = table.get("schema")
-        if not isinstance(path, str) or not path:
+        patterns, path = _texts(table["json"], f"{where}: 'json'"), table.get("schema")
+        if not isinstance(path, str) or not path or "\0" in path:
             raise SettingsError(f"{where} needs 'schema', the path of the schema that the files must match")
-        return Check(name, json=_texts(table["json"], f"{where}: 'json'"), schema=path, timeout=float(timeout))
+        return Check(name, json=patterns, schema=path, timeout=float(timeout))
     if not isinstance(codes, list) or not all(type(code) is int and code != 0 for code in codes):
         raise SettingsError(f"{where}: 'not_checked' must be a list of exit codes other than 0")
     return Check(name, run=_texts(table["run"], f"{where}: 'run'"), timeout=float(timeout), not_checked=tuple(codes))
@@ -105,6 +106,8 @@ def _check(name: str, table: Any, where: str) -> Check:
 def _texts(value: Any, where: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not value or not all(isinstance(text, str) and text for text in value):
         raise SettingsError(f'{where} must be a list of texts, such as ["python", "-m", "pytest"]')
+    if any("\0" in text for text in value):
+        raise SettingsError(f"{where} holds a character that no command can take")
     return tuple(value)
 
 
@@ -134,48 +137,56 @@ def _command(check: Check, folder: Path) -> Result:
     found = shutil.which(program)
     if not found:
         return Result(check.name, "not checked", f"the command {check.run[0]!r} was not found")
+    found = os.path.abspath(found)  # the command runs in another folder
     with tempfile.TemporaryFile() as file:
         try:
-            code = _finish([found, *check.run[1:]], folder, file, check.timeout)
+            end = _finish([found, *check.run[1:]], folder, file, check.timeout)
         except OSError as error:
             return Result(check.name, "not checked", f"the command did not start: {error}")
         output, cut = _end(file)
-    answer: Answer = "pass" if code == 0 else "fail"
-    reason = f"exit code {code}"
-    if code is None:
-        answer, reason = "not checked", f"it was stopped after {check.timeout:g} seconds"
-    elif code < 0:
-        answer, reason, code = "not checked", f"the command was stopped by signal {-code}", None
-    elif code in check.not_checked:
-        answer, reason = "not checked", f"exit code {code}, which means that nothing was checked"
-    return Result(check.name, answer, reason, round(time.monotonic() - began, 3), output, cut, code)
+    seconds = round(time.monotonic() - began, 3)
+    if isinstance(end, str):
+        return Result(check.name, "not checked", end, seconds, output, cut)
+    if end in check.not_checked:
+        reason = f"exit code {end}, which means that nothing was checked"
+        return Result(check.name, "not checked", reason, seconds, output, cut, end)
+    return Result(check.name, "fail" if end else "pass", f"exit code {end}", seconds, output, cut, end)
 
 
-def _finish(command: list[str], folder: Path, file: BinaryIO, timeout: float) -> int | None:
-    """The exit code, or None if time ran out.  Then the command is stopped, with everything that it started."""
+def _finish(command: list[str], folder: Path, file: IO[bytes], timeout: float) -> int | str:
+    """The exit code, or why there is none.  When time runs out, all that the command started is stopped with it."""
     process = subprocess.Popen(
         command, cwd=folder, stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT, start_new_session=True
     )
     try:
-        return process.wait(timeout)
+        code = process.wait(timeout)
     except subprocess.TimeoutExpired:
-        return None
-    finally:
-        if process.returncode is None:  # also when a person or a signal interrupts this program
-            _stop(process)
+        stopped = _stop(process)
+        return f"it was stopped after {timeout:g} seconds" if stopped else f"it still runs after {timeout:g} seconds"
+    except BaseException:  # a person or a signal interrupts this program
+        _stop(process)
+        raise
+    return code if code >= 0 else f"it was stopped by signal {-code}"
 
 
-def _stop(process: subprocess.Popen[bytes]) -> None:
-    if sys.platform == "win32":
-        taskkill = os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
-        subprocess.run([taskkill, "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+def _stop(process: subprocess.Popen[bytes]) -> bool:
+    """Whether the command could be stopped.  One that runs as another user can't be."""
+    with contextlib.suppress(OSError):
+        if sys.platform == "win32":
+            taskkill = os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
+            subprocess.run([taskkill, "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+    with contextlib.suppress(OSError):
         process.kill()
-    else:
-        os.killpg(process.pid, signal.SIGKILL)
-    process.wait()
+    try:
+        process.wait(5)
+    except subprocess.TimeoutExpired:
+        return False
+    return True
 
 
-def _end(file: BinaryIO) -> tuple[str, bool]:
+def _end(file: IO[bytes]) -> tuple[str, bool]:
     """The end of what a command printed, and whether there was more."""
     size = file.seek(0, os.SEEK_END)
     start = file.seek(max(0, size - 4 * SHOWN))
@@ -190,15 +201,15 @@ def _files(check: Check, folder: Path) -> Result:
     command = [sys.executable, "-I", "-W", "ignore", "-c", COMPARE, root, check.schema, *check.json]
     with tempfile.TemporaryFile() as file:
         try:
-            code = _finish(command, folder, file, check.timeout)
+            end = _finish(command, folder, file, check.timeout)
         except OSError as error:
             return Result(check.name, "not checked", f"the comparison did not start: {error}")
         file.seek(0)
         printed = file.read()
         output, cut = _end(file)
     seconds = round(time.monotonic() - began, 3)
-    if code is None:
-        return Result(check.name, "not checked", f"it was stopped after {check.timeout:g} seconds", seconds)
+    if isinstance(end, str):
+        return Result(check.name, "not checked", end, seconds)
     try:
         answer, reason, details = json.loads(printed)
     except ValueError:

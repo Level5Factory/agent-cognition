@@ -116,6 +116,26 @@ def test_what_is_no_event_never_gets_in(path: Path, kind: str, value: Any) -> No
     assert path.read_bytes() == before
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows can't limit the size of a file")
+def test_a_write_that_fails_half_way_does_no_lasting_harm(path: Path) -> None:
+    Writer(path, "a").add("step", {})
+    code = """
+import resource, signal, sys
+from agent_cognition.events import Writer
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+writer = Writer(sys.argv[1], "a")
+resource.setrlimit(resource.RLIMIT_FSIZE, (200, resource.RLIM_INFINITY))
+try:
+    writer.add("step", {"text": "x" * 1000})
+except OSError:
+    resource.setrlimit(resource.RLIMIT_FSIZE, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+    writer.add("step", {"text": "after"})
+"""
+    subprocess.run([sys.executable, "-c", code, str(path)], check=True)
+    log = read(path)
+    assert ([event.data for event in log.events], log.cut) == ([{}, {"text": "after"}], [2])
+
+
 def test_processes_do_not_mix_their_lines(path: Path) -> None:
     code = """
 import sys

@@ -37,11 +37,21 @@ def compiled(text: str) -> re.Pattern[str]:
             case "other":
                 done.append(f"[^{SPACES}]")
             case "set":
-                inside = re.sub(r"\\.", lambda c: SPACES if c[0] == r"\s" else c[0], sign["set"], flags=re.DOTALL)
-                done.append(f"[{sign['not']}{inside}]")
+                done.append(f"[{sign['not']}{_inside(text, sign['set'])}]")
             case _:
                 done.append(sign[0])
     try:
         return re.compile("".join(done), re.ASCII)
     except (re.error, OverflowError, RecursionError) as error:
         raise ValueError(f"the pattern {text!r} can't be read: {error}") from None
+
+
+def _inside(text: str, held: str) -> str:
+    """What a set holds, with \\s written out.
+
+    Beside a hyphen it would make a range, as it does not in JavaScript."""
+    signs = re.findall(r"\\.|.", held, re.DOTALL)
+    for place, sign in enumerate(signs):
+        if sign == r"\s" and ("-" in signs[place + 1 : -1][:1] or "-" in signs[1:place][-1:]):
+            raise ValueError(f"the pattern {text!r} has \\s beside a hyphen, which can't be read with certainty")
+    return "".join(SPACES if sign == r"\s" else sign for sign in signs)

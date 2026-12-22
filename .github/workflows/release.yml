@@ -26,7 +26,7 @@ jobs:
       - uses: Level5Factory/common-agent-infrastructure-operations/actions/release@4ef3e51df36372b881d117ee0610b68910119644
 
   publish:
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
