@@ -2,6 +2,12 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.6
+
+- Before an action that can change files, the engine keeps a copy of them, and `Toolbox.undo` brings it back. An outcome names that copy and the files that changed. Git keeps the copies, apart from the project's own history.
+- So such an action, also one that runs a command labelled `permanent`, now needs Git 2.28 or newer. It fails if a file or folder can't be read, unless `.gitignore` has always named it.
+- A path with a name of more than 255 characters is refused, and copies such as `.env~~` count as files that often hold secrets.
+
 ## 0.1.5
 
 - `actions.Toolbox` gives a model tools for the files of a project, and commands that `cognition.toml` names under `[tools.NAME]`. Each action is labelled by what it can change, and only looking is allowed at first.

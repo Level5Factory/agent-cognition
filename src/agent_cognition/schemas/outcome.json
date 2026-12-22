@@ -14,6 +14,19 @@
     },
     "action": { "description": "The seq of the action, which is an event of the same run.", "type": "integer", "minimum": 1 },
     "text": { "description": "What the agent is shown.", "type": "string" },
-    "seconds": { "type": "number", "minimum": 0 }
+    "seconds": { "type": "number", "minimum": 0 },
+    "before": {
+      "description": "The copy of the project's files from before an action that could change them. The part of its name before the hyphen is the same for the same files.",
+      "type": "string"
+    },
+    "after": {
+      "description": "The copy from after it. Without it, nobody knows what changed.",
+      "type": "string"
+    },
+    "changed": {
+      "description": "The files that differ between the two copies.",
+      "type": "array",
+      "items": { "type": "string" }
+    }
   }
 }

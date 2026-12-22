@@ -54,13 +54,14 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 10 | `agent_cognition.programs` | Finding a program of the system, never one that lies in the project |
 | 11 | `agent_cognition.process` | Running a command to its end, and stopping it with all that it started |
 | 12 | `agent_cognition.workspace` | The files that an agent may see and change |
-| 13 | `agent_cognition.actions` | The tools of an agent, each labelled by what it can change |
-| 14 | `agent_cognition.checks` | The checks that the settings name, and running them |
-| 15 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 16 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 17 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 18 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 19 | `agent_cognition.cli` | The command line |
+| 13 | `agent_cognition.snapshots` | Copies of the files from before a change, and bringing them back |
+| 14 | `agent_cognition.actions` | The tools of an agent, each labelled by what it can change |
+| 15 | `agent_cognition.checks` | The checks that the settings name, and running them |
+| 16 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 17 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 18 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 19 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 20 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 
@@ -76,7 +77,8 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Model call | What was given to a model, what came back, the tokens and the time | C8 |
 | Probe report | How much can be asked of a model at once | C8 |
 | Action | The tool, its arguments and what it can change | C9 |
-| Outcome | How an action ended, and what the agent is shown | C9 |
+| Outcome | How an action ended, what the agent is shown, and which files changed | C9, C10 |
+| Undo | Which copy of the files was brought back | C10 |
 | Diagnosis | The cause, the evidence, the repair that was tried and whether it worked | C16 |
 | Observation | One input, with its source, time and type, and a link to the original | C18 |
 | State item | A file, process or resource, with its version and when it was last read | C18 |

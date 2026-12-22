@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -87,6 +88,71 @@ def test_an_agent_that_may_change_files(tmp_path: Path) -> None:
     assert used(box, "delete", path="b.txt").answer == "failed"
     assert used(box, "write", path="../b.txt", text="x").answer == "refused"
     assert not (tmp_path / "b.txt").exists() and not (tmp_path.parent / "b.txt").exists()
+
+
+def test_a_change_is_taken_back(tmp_path: Path) -> None:
+    (tmp_path / ".gitignore").write_text("a.txt\nc.txt\n")
+    box, log = toolbox(tmp_path, "undoable"), events.Writer(tmp_path / ".agent-cognition/log.jsonl")
+    first = used(box, "replace", path="./a.txt", old="one", new="1", log=log)  # a file that Git ignores
+    second = used(box, "write", path="c.txt", text="c", log=log)
+    assert (first.changed, second.changed) == (["a.txt"], ["c.txt"])
+    assert first.after and second.before and first.after.split("-")[0] == second.before.split("-")[0]
+    assert first.before and sorted(box.undo(first.before, log)) == ["a.txt", "c.txt"]
+    assert (tmp_path / "a.txt").read_text() == "one\ntwo\n" and not (tmp_path / "c.txt").exists()
+    last = events.read(log.path).events[-1]
+    assert (last.kind, last.data["changed"]) == ("undo", ["a.txt", "c.txt"])
+    assert schema.problems(last.data, schema.published("undo")) == []
+    box.undo(last.data["from"])
+    assert (tmp_path / "a.txt").read_text() == "1\ntwo\n" and (tmp_path / "c.txt").read_text() == "c"
+
+
+def test_a_folder_in_place_of_a_file(tmp_path: Path) -> None:
+    box = toolbox(tmp_path, "undoable")
+    (tmp_path / ".gitignore").write_text("out/\n")
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out/log").write_text("not asked for")
+    asked: dict[str, Any] = {"write": {"text": "x"}, "replace": {"old": "x", "new": "y"}, "delete": {}}
+    for tool, given in asked.items():
+        outcome = used(box, tool, path="out", **given)
+        assert outcome.answer == "failed" and "out" in outcome.text and "Git" not in outcome.text
+    assert "out/log" not in box.copies._git("ls-files")
+
+
+def test_a_file_in_a_repository_inside(tmp_path: Path) -> None:
+    box = toolbox(tmp_path, "undoable")
+    subprocess.run(["git", "init", "-q", str(tmp_path / "sub")], check=True)
+    first = used(box, "write", path="b.txt", text="b")
+    outcome = used(box, "write", path="sub/new", text="x")
+    assert outcome.answer == "failed" and "sub/new is in sub, a repository inside" in outcome.text
+    assert not (tmp_path / "sub/new").exists()
+    assert first.before and box.undo(first.before) == ["b.txt"]
+
+
+def test_nothing_is_changed_without_a_copy(tmp_path: Path) -> None:
+    box = toolbox(tmp_path, "undoable")
+    first = used(box, "write", path="b.txt", text="b")
+    lock = box.copies.store / "index.lock"
+    lock.write_text("")
+    outcome = used(box, "write", path="b.txt", text="x")
+    assert (outcome.answer, outcome.before, (tmp_path / "b.txt").read_text()) == ("failed", None, "b")
+    assert "index.lock" in outcome.text and tmp_path.as_posix() not in outcome.text.replace("\\", "/")
+    lock.unlink()
+
+    def locks(files: Workspace, given: object) -> str:
+        lock.write_text("")
+        return "Done."
+
+    box.tools["locks"] = Tool("locks", "Locks.", locks, "undoable")
+    outcome = used(box, "locks")
+    assert (outcome.answer, outcome.before, outcome.after) == ("done", first.after, None)
+    assert "which files it changed is not known" in outcome.text
+
+
+def test_looking_needs_no_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", os.devnull)
+    box = toolbox(tmp_path, "undoable")
+    assert used(box, "read", path="a.txt").record().keys() == {"v", "answer", "text", "seconds"}
+    assert "git" in used(box, "delete", path="a.txt").text and (tmp_path / "a.txt").exists()
 
 
 def test_what_a_tool_does_not_say_counts_as_the_worst(tmp_path: Path) -> None:
@@ -205,7 +271,7 @@ def test_an_error_of_the_system_is_told(tmp_path: Path) -> None:
     def full(files: Workspace, given: object) -> str:
         raise OSError("the disk is full")
 
-    box = toolbox(tmp_path, "permanent", Tool("full", "Fills.", full))
+    box = toolbox(tmp_path, "permanent", Tool("full", "Fills.", full, "nothing"))
     assert used(box, "full").record() | {"seconds": 0} == {
         "v": 1,
         "answer": "failed",
