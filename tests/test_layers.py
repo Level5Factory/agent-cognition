@@ -10,7 +10,7 @@ import pytest
 SOURCE = Path(__file__).parent.parent / "src" / "agent_cognition"
 PACKAGE = "agent_cognition"
 # Each part may import the parts before it.  This is the table under "Layers" in the architecture.
-LAYERS = ["pattern", "schema", "events", "files", "checks", "cli", "__main__"]
+LAYERS = ["pattern", "schema", "events", "files", "checks", "history", "measure", "cli", "__main__"]
 
 STARTS_NOTHING = """
 import _thread, sys

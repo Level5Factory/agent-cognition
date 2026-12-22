@@ -2,6 +2,10 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.1
+
+- `agent-cognition measure` counts review rounds, repeated failures, comments by people, reverts and later fixes for the last merged pull requests on GitHub. It can compare those that carry a label with the others.
+
 ## 0.1.0
 
 The first release. It needs no model.

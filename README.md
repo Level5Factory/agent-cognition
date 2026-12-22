@@ -2,7 +2,7 @@
 
 A light engine that helps AI agents do better work, with any vendor's model. It is built in small parts, and a project uses only those that help it.
 
-**What works today:** `agent-cognition check`, which proves an agent's work without a model. The rest is on the [roadmap](docs/ROADMAP.md).
+**What works today:** `agent-cognition check`, which proves an agent's work, and `agent-cognition measure`, which counts whether anything helps. Neither needs a model. The rest is on the [roadmap](docs/ROADMAP.md).
 
 ## Check an agent's work
 
@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.0
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.1
    ```
 
    `pipx install` takes the same address.
@@ -54,6 +54,27 @@ Good to know:
 - **The report holds the end of each check's output.** Keep the log out of Git if your checks may print anything private.
 - **JSON files are checked against a part of JSON Schema.** A schema that uses anything else, such as `format` or `if`, is reported as not checked rather than half checked. The keywords it knows are in [`schema.py`](src/agent_cognition/schema.py).
 - **The formats are published** as JSON Schema: the [report](src/agent_cognition/schemas/check-report.json) and an [event of the log](src/agent_cognition/schemas/event.json).
+
+## Find out whether something helps
+
+Before you keep a new tool, rule or model, measure it. This counts, for the last merged pull requests of a project, what tends to fall when work gets better. It needs a clone with its full history, and GitHub's command [`gh`](https://cli.github.com), signed in.
+
+```sh
+agent-cognition measure OWNER/NAME                      # the last 20
+agent-cognition measure OWNER/NAME --compare with-check  # those with this label against the others
+```
+
+| Count | What it means |
+| --- | --- |
+| Review rounds | How many states of the change were reviewed before the merge. If your reviews are comments, `--review-comment` takes a regular expression that finds them. Its first group, if there is one, is the reviewed commit; without one, each such comment is a round |
+| Repeated failures | How often a check failed again, on a later commit of the same pull request |
+| Comments by people | Comments before the merge that no bot wrote, and that do not say an AI wrote them |
+| Reverts | Changes within 14 days that take this one back |
+| Later fixes | Changes within 14 days that are called a fix, or close an issue with the label `bug`, and replace lines that this one brought in |
+
+For a fair trial, give the label to every other pull request before the work on it starts, and do about 20 of each. The answer says how often chance alone would make a difference of that size, and says "too few tasks to tell" when that is so. What can't be known is shown as unknown, never as 0.
+
+The counts are signs, not proof. A fix that adds lines without replacing any is not seen, for example, and lines where only a version differs are left out. Reverts and later fixes are unknown until the 14 days are over; `--days` sets another number. The [format](src/agent_cognition/schemas/measure-report.json) of `--json` is published.
 
 ## More
 

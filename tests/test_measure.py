@@ -1,0 +1,336 @@
+import json
+import os
+import re
+import subprocess
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from agent_cognition import cli, measure, schema
+from agent_cognition.history import Commit, History, HistoryError, is_fix
+
+DAY = 86400
+NOW = int(time.time())
+
+
+def when(days_ago: float) -> str:
+    return datetime.fromtimestamp(NOW - days_ago * DAY, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class Project:
+    """An invented repository, with what GitHub would say about it."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.pulls: list[dict[str, Any]] = []
+        self.lists: dict[str, list[Any]] = {}
+        self.git("init", "-q", "-b", "main")
+
+    def git(self, *arguments: str, days_ago: float = 50) -> str:
+        date = f"{NOW - int(days_ago * DAY)} +0000"
+        people = {f"GIT_{who}_{what}": "a@example.com" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
+        environment = {**os.environ, **people, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
+        command = ["git", "-c", "commit.gpgsign=false", *arguments]
+        done = subprocess.run(command, cwd=self.folder, env=environment, capture_output=True, text=True, check=True)
+        return done.stdout.strip()
+
+    def commit(self, message: str, days_ago: float, **files: str) -> str:
+        for name, text in files.items():
+            (self.folder / f"{name}.txt").write_text(text, encoding="utf-8", newline="\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message, days_ago=days_ago)
+        return self.git("rev-parse", "HEAD")
+
+    def pull(self, number: int, title: str, days_ago: float, *subjects: str, body: str = "") -> None:
+        """Say that the last commit is the merge of a pull request, which had commits with these subjects."""
+        self.pulls.append(
+            {
+                "number": number,
+                "title": title,
+                "body": body,
+                "merged_at": when(days_ago),
+                "updated_at": when(days_ago),
+                "merge_commit_sha": self.git("rev-parse", "HEAD"),
+                "labels": [],
+            }
+        )
+        self.lists[f"pulls/{number}/commits"] = [
+            {"sha": f"{number}-{n}", "commit": {"message": f"{subject}\n\nWhy."}, "parents": [{}]}
+            for n, subject in enumerate(subjects or [title])
+        ]
+
+    def ask(self, path: str) -> Any:
+        assert path.startswith("repos/some/thing")
+        rest, _, query = path.removeprefix("repos/some/thing").removeprefix("/").partition("?")
+        if not rest:
+            return {"default_branch": "main"}
+        found = self.pulls if rest == "pulls" else self.lists.get(rest, [])
+        size, page = (int(re.findall(rf"\b{name}=(\d+)", query)[0]) for name in ("per_page", "page"))
+        part = found[(page - 1) * size : page * size]
+        inside = {"check-runs": "check_runs", "status": "statuses"}.get(rest.rpartition("/")[2])
+        return {inside: part} if inside else part
+
+    def measured(self, **more: Any) -> dict[int, measure.Task]:
+        found = measure.measure("some/thing", **{"folder": self.folder, "ask": self.ask, **more})
+        assert schema.problems(found.record(), schema.published("measure-report")) == []
+        return {task.number: task for task in found.tasks}
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Project:
+    """Five changes: a squashed, a merged and a rebased one, and then their fixes and a revert."""
+    made = Project(tmp_path)
+    made.commit("Start", 50, a="one\n", version="1.0.0\n")
+    made.commit("Add a sum (#1)", 40, a="one\ntwo\nthree\n", version="1.1.0\n")
+    made.pull(1, "Add a sum", 40, "One", "Two", "Three")
+    made.git("checkout", "-q", "-b", "side")
+    made.commit("Part one", 39, b="red\ngreen\n")
+    made.commit("Part two", 39, c="blue\n")
+    made.git("checkout", "-q", "main")
+    made.git("merge", "-q", "--no-ff", "-m", "Merge pull request #2 from side", "side", days_ago=38)
+    made.pull(2, "Colours", 38, "Part one", "Part two")
+    made.commit("First half", 37, d="left\n")
+    made.commit("Second half", 37, e="right\n")
+    made.pull(3, "Halves", 37, "First half", "Second half")
+    made.commit("Fix the sum (#4)", 36, a="one\n2\nthree\n", version="1.1.1\n")
+    made.pull(4, "Fix the sum", 36)
+    made.commit("The right green (#5)", 35, b="red\ndark green\n", version="1.1.2\n")
+    made.pull(5, "The right green", 35, body="Closes #90")
+    made.lists["issues"] = [{"number": 90}]
+    made.git("revert", "--no-edit", made.git("rev-parse", "HEAD~2"), days_ago=34)
+    made.pull(6, 'Revert "Halves"', 34)
+    made.commit("Fix the first line (#7)", 1, a="1\n2\nthree\n")
+    made.pull(7, "Fix the first line", 1)
+    return made
+
+
+def test_later_fixes_and_reverts(project: Project) -> None:
+    tasks = project.measured()
+    assert {number: task.later_fixes for number, task in tasks.items()} == {7: None, 6: 0, 5: 0, 4: 0, 3: 0, 2: 1, 1: 1}
+    assert {number for number, task in tasks.items() if task.reverts} == {3}
+    assert {number for number, task in tasks.items() if task.reverts is None} == {7}
+
+
+def test_only_the_days_after_a_merge_count(project: Project) -> None:
+    assert project.measured(days=3)[1].later_fixes == 0
+    assert project.measured(days=39)[1].later_fixes == 1
+    assert project.measured(days=45)[1].later_fixes is None
+
+
+def test_the_last_ones_are_counted(project: Project) -> None:
+    project.pulls.reverse()
+    project.pulls.append({"number": 8, "merged_at": None})
+    assert list(project.measured(count=3)) == [7, 6, 5]
+
+
+def test_the_last_merged_are_found_behind_older_ones_that_changed_later(project: Project) -> None:
+    old = {**project.pulls[0], "number": 0, "merged_at": when(49), "updated_at": when(0)}
+    project.pulls = [old] * 250 + project.pulls[::-1]
+    assert list(project.measured(count=3)) == [7, 6, 5]
+
+
+def test_a_merge_goes_by_the_title_of_its_pull_request(tmp_path: Path) -> None:
+    made = Project(tmp_path)
+    made.commit("Start", 50, a="one\n")
+    made.commit("Add two (#1)", 40, a="one\ntwo\n")
+    made.pull(1, "Add two", 40)
+    for number, title, text, body in (
+        (2, "Fix the count", "one\n2\n", ""),
+        (3, 'Revert "Fix the count"', "one\ntwo\n", "Reverts some/thing#2"),
+    ):
+        made.git("checkout", "-q", "-b", f"side-{number}")
+        made.commit("Work", 38, a=text)
+        made.git("checkout", "-q", "main")
+        message = f"Merge pull request #{number} from some/side-{number}"
+        made.git("merge", "-q", "--no-ff", "-m", message, f"side-{number}", days_ago=37)
+        made.pull(number, title, 37, "Work", body=body)
+    found = made.measured()
+    assert {number: (task.later_fixes, task.reverts) for number, task in found.items()} == {
+        1: (1, 0),
+        2: (0, 1),
+        3: (0, 0),
+    }
+
+
+def test_a_squashed_change_without_its_number_is_one_commit(project: Project) -> None:
+    history = History(project.folder, "main")
+    last = project.git("rev-parse", "main~4")  # Second half
+    assert history.start(last, ["First half", "Second half"]) == f"{last}~2"
+    assert history.start(last, ["One", "Two"]) == f"{last}~1"
+
+
+def test_a_revert_counts_for_the_one_it_names(tmp_path: Path) -> None:
+    made = Project(tmp_path)
+    made.commit("Start", 50, a="one\n")
+    for number in (1, 2, 3):
+        made.commit(f"Update (#{number})", 41 - number, a=f"{number}\n" * number)
+        made.pull(number, "Update", 41 - number)
+    made.commit('Revert "Update (#2)"', 37, a="1\n")
+    made.commit('Revert "Update"', 36, a="one\n")
+    assert {number: task.reverts for number, task in made.measured().items()} == {3: 1, 2: 1, 1: 0}
+
+
+def test_a_later_change_counts_whatever_its_clock_said(project: Project) -> None:
+    project.commit("Fix the sum again", 45, a="1\ntwo\nthree\n")
+    assert project.measured()[4].later_fixes == 1
+
+
+def test_only_versions_may_differ_in_numbers_alone(tmp_path: Path) -> None:
+    made = Project(tmp_path)
+    made.commit("Start", 50, a="one\n")
+    made.commit("Wait (#1)", 40, a="one\nwait = 3\n", b="name\nversion = 3\nuses: 1.2.3\n")
+    made.pull(1, "Wait", 40)
+    made.commit("Fix the build", 39, b="name\nversion = 4\nuses: 1.2.4\n")
+    assert made.measured()[1].later_fixes == 0
+    made.commit("Fix the wait", 38, a="one\nwait = 30\n")
+    assert made.measured()[1].later_fixes == 1
+
+
+def test_a_submodule_and_a_folder_inside_do_not_stop_it(project: Project) -> None:
+    (project.folder / "inside").mkdir()
+    for sha in ("1" * 40, "2" * 40):
+        project.git("update-index", "--add", "--cacheinfo", f"160000,{sha},part")
+        project.git("commit", "-q", "-m", "Fix the part", days_ago=33)
+    assert project.measured(folder=project.folder / "inside")[1].later_fixes == 1
+
+
+def test_a_branch_that_lacks_a_merge_is_refused(project: Project) -> None:
+    project.git("update-ref", "refs/remotes/origin/main", "HEAD~1")
+    with pytest.raises(measure.MeasureError, match="origin/main lacks pull request 7"):
+        project.measured()
+
+
+def comment(body: str, days_ago: float = 41, kind: str = "User", **more: Any) -> dict[str, Any]:
+    return {"body": body, "created_at": when(days_ago), "user": {"type": kind}, **more}
+
+
+def review(number: int, commit: str, body: str = "", state: str = "COMMENTED", days_ago: float = 41) -> dict[str, Any]:
+    about = {"id": number, "commit_id": commit, "body": body, "state": state, "user": {"type": "User"}}
+    return {**about, "submitted_at": None if state == "PENDING" else when(days_ago)}
+
+
+def test_review_rounds(project: Project) -> None:
+    project.lists["pulls/1/reviews"] = [
+        review(1, "a" * 40, state="APPROVED"),
+        review(2, "a" * 40, "Good."),
+        review(3, "b" * 40),  # it opened a thread
+        review(4, "c" * 40),  # GitHub's form of a reply
+        review(5, "d" * 40, "Not sent.", state="PENDING"),
+        review(6, "e" * 40, "Too late.", days_ago=39),
+    ]
+    project.lists["pulls/1/comments"] = [
+        comment("Why this?", pull_request_review_id=3),
+        comment("Done.", pull_request_review_id=4, in_reply_to_id=1),
+    ]
+    project.lists["issues/1/comments"] = [
+        comment("Verdict: yes, head bbbbbbb"),
+        comment("Verdict: no, head ABCDEF0"),
+        comment("Verdict: no, head 1234567", days_ago=39),
+    ]
+    assert project.measured()[1].review_rounds == 2
+    assert project.measured(review=re.compile(r"Verdict: \w+, head (\w+)"))[1].review_rounds == 3
+    assert project.measured(review=re.compile("Verdict"))[1].review_rounds == 4
+    assert project.measured()[2].review_rounds is None
+
+
+def test_repeated_failures(project: Project) -> None:
+    bad, good = {"name": "tests", "conclusion": "failure"}, {"name": "tests", "conclusion": "success"}
+    project.lists["commits/1-0/check-runs"] = [bad, {"name": "lint", "conclusion": "failure"}]
+    project.lists["commits/1-1/check-runs"] = [bad]
+    project.lists["commits/1-2/check-runs"] = [good]
+    for commit in ("3-0", "3-1"):
+        project.lists[f"commits/{commit}/status"] = [{"context": "tests", "state": "error"}]
+    assert {n: task.repeated_failures for n, task in project.measured().items() if n < 4} == {1: 1, 2: None, 3: 1}
+
+
+def test_comments_by_people(project: Project) -> None:
+    project.lists["issues/1/comments"] = [
+        comment("No, use the other one."),
+        comment("Thanks!", days_ago=39),
+        comment("Coverage went up.", kind="Bot"),
+        comment("Done.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"),
+    ]
+    project.lists["pulls/1/comments"] = [
+        comment("Why this?", pull_request_review_id=1),
+        {**comment("Gone", pull_request_review_id=1), "user": None},
+    ]
+    project.lists["pulls/1/reviews"] = [review(1, "a"), review(2, "a", "Please split it.", state="CHANGES_REQUESTED")]
+    assert project.measured()[1].comments_by_people == 3
+
+
+def test_every_page_is_read(project: Project) -> None:
+    project.lists["issues/1/comments"] = [comment("Again.")] * 250
+    assert project.measured()[1].comments_by_people == 250
+
+
+def tasks(labelled: list[int | None], others: list[int | None]) -> list[measure.Task]:
+    both = [(value, True) for value in labelled] + [(value, False) for value in others]
+    return [measure.Task(n, "", "", with_it, value, 0, 0, 0, 0) for n, (value, with_it) in enumerate(both)]
+
+
+@pytest.mark.parametrize(
+    ("labelled", "others", "says"),
+    [
+        ([1] * 10, [4] * 10, "less with the label"),
+        ([4] * 10, [1] * 10, "more with the label"),
+        ([1, 2, 3, 4, 5], [2, 3, 4, 5, 1], "no difference that chance can't explain"),
+        ([1, 5, 2, 6, 3], [2, 6, 3, 7, 4], "no difference that chance can't explain"),
+        ([0] * 4, [9] * 20, "too few tasks to tell"),
+        ([0] * 4 + [None] * 9, [9] * 20, "too few tasks to tell"),
+    ],
+)
+def test_two_groups(labelled: list[int | None], others: list[int | None], says: str) -> None:
+    assert measure._difference("review_rounds", tasks(labelled, others)).says.startswith(says)
+
+
+def test_groups_come_from_the_label(project: Project) -> None:
+    project.pulls[0]["labels"] = [{"name": "with check"}]
+    assert [task.number for task in project.measured(label="with check").values() if task.labelled] == [1]
+
+
+@pytest.mark.parametrize(
+    ("subject", "text", "expected"),
+    [
+        ("fix: the sum", "", True),
+        ("Hotfix for the build", "", True),
+        ("The sum is right again (#90)", "", True),
+        ("The sum is right again", "Resolves: #90", True),
+        ("A prefix for names", "", False),
+        ("New colours (#91)", "Seen while working on #90", False),
+        ('Revert "Fix the sum"', "", False),
+    ],
+)
+def test_what_is_called_a_fix(subject: str, text: str, expected: bool) -> None:
+    assert is_fix(Commit("", 0, (subject,), text), {90}) is expected
+
+
+def test_a_history_that_is_cut_is_refused(project: Project, tmp_path: Path) -> None:
+    project.git("clone", "-q", "--depth", "1", project.folder.as_uri(), str(tmp_path / "copy"))
+    with pytest.raises(HistoryError, match="unshallow"):
+        History(tmp_path / "copy", "main")
+
+
+def test_the_command_line(
+    project: Project, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(project.folder)
+    monkeypatch.setattr(measure, "github", project.ask)
+    assert cli.main(["measure", "some/thing", "--json"]) == cli.PASS
+    printed = json.loads(capsys.readouterr().out)
+    assert [task["number"] for task in printed["tasks"]] == [7, 6, 5, 4, 3, 2, 1]
+    assert cli.main(["measure", "some/thing", "--compare", "x"]) == cli.PASS
+    shown = capsys.readouterr().out
+    assert re.search(r"#7 +unknown +unknown +0 +unknown +unknown\n", shown)
+    assert "later fixes: unknown with x, 0.3333 without: too few tasks to tell" in shown
+
+
+def test_what_can_not_be_counted_is_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert cli.main(["measure", "some/thing"]) == cli.NOT_CHECKED
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["measure", "some/thing", "--review-comment", "("])
+    assert stopped.value.code == cli.NOT_CHECKED
