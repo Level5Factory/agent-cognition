@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:measure-report:1",
+  "title": "Measure report",
+  "description": "Counts for the last merged pull requests of a project. null means unknown. In every count, less is better.",
+  "type": "object",
+  "required": ["v", "repository", "days", "label", "tasks", "differences"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "repository": { "type": "string" },
+    "days": { "description": "How long after a merge its later fixes and reverts are counted.", "type": "integer" },
+    "label": { "description": "The label whose pull requests are compared with the others.", "type": ["string", "null"] },
+    "tasks": { "type": "array", "items": { "$ref": "#/$defs/task" } },
+    "differences": { "type": "array", "items": { "$ref": "#/$defs/difference" } }
+  },
+  "$defs": {
+    "count": { "type": ["integer", "null"], "minimum": 0 },
+    "task": {
+      "type": "object",
+      "required": [
+        "number", "title", "merged_at", "labelled",
+        "review_rounds", "repeated_failures", "comments_by_people", "reverts", "later_fixes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "number": { "type": "integer" },
+        "title": { "type": "string" },
+        "merged_at": { "type": "string" },
+        "labelled": { "type": ["boolean", "null"] },
+        "review_rounds": { "$ref": "#/$defs/count" },
+        "repeated_failures": { "$ref": "#/$defs/count" },
+        "comments_by_people": { "$ref": "#/$defs/count" },
+        "reverts": { "$ref": "#/$defs/count" },
+        "later_fixes": { "$ref": "#/$defs/count" }
+      }
+    },
+    "difference": {
+      "type": "object",
+      "required": ["measure", "labelled", "others", "chance", "says"],
+      "additionalProperties": false,
+      "properties": {
+        "measure": { "type": "string" },
+        "labelled": { "description": "The average with the label.", "type": ["number", "null"] },
+        "others": { "description": "The average without it.", "type": ["number", "null"] },
+        "chance": {
+          "description": "How often chance alone makes a difference of this size, from 0 to 1.",
+          "type": ["number", "null"]
+        },
+        "says": { "type": "string" }
+      }
+    }
+  }
+}
