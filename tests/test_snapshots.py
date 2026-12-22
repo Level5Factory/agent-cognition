@@ -1,5 +1,6 @@
 import os
 import shutil
+import struct
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -429,6 +430,84 @@ def test_who_may_read_a_file_does_not_depend_on_who_undoes_it(folder: Path, mask
     closed = masks[0] | masks[1]
     rights = [(folder / name).stat().st_mode & 0o777 for name in ("own", "own/x", "x", "open")]
     assert rights == [0o777 & ~closed, 0o666 & ~closed, 0o666 & ~closed, 0o644]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such groups")
+@pytest.mark.parametrize("there", [False, True])
+@pytest.mark.parametrize("allowed", [False, True])
+def test_a_file_for_one_group_is_not_given_to_another(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, there: bool, allowed: bool
+) -> None:
+    def rights() -> list[tuple[int, int]]:
+        return [((folder / name).stat().st_gid, (folder / name).stat().st_mode & 0o777) for name in names]
+
+    def refuse(*_: object) -> None:
+        raise PermissionError(1, "Operation not permitted")
+
+    own = (folder / "a.txt").stat().st_gid
+    others = [group for group in os.getgroups() if group != own] or ([own + 1] if os.geteuid() == 0 else [])
+    if not others:
+        pytest.skip("whoever runs this is in one group only")
+    names = {"team": 0o750, "team/x": 0o640, "team/open": 0o644, "team/not": 0o604, "a.txt": 0o664}
+    (folder / "team").mkdir()
+    for name in ("team/x", "team/open", "team/not"):
+        (folder / name).write_bytes(b"1")
+    for name, mode in names.items():
+        os.chown(folder / name, -1, others[0])
+        (folder / name).chmod(mode)
+    copies, first = Snapshots(folder), rights()
+    before = copies.take()
+    if there:
+        for name in names:
+            if (folder / name).is_file():
+                (folder / name).write_bytes(b"2")
+    else:
+        shutil.rmtree(folder / "team")
+        (folder / "a.txt").unlink()
+    if not allowed:
+        monkeypatch.setattr(os, "chown", refuse)
+    copies.restore(before)
+    if allowed and there:
+        assert rights() == first
+    elif allowed:  # what everybody could read comes back like a new file
+        assert rights() == [*first[:2], (own, 0o644), first[3], (own, 0o644)]
+    else:
+        folders = (others[0], 0o750) if there else (own, 0o700)
+        assert rights() == [folders, (own, 0o600), (own, 0o644), (own, 0o600), (own, 0o644)]
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="only Linux has these access lists")
+def test_a_file_with_an_access_list_is_not_given_to_its_group(folder: Path) -> None:
+    def allow(name: str) -> None:
+        """Let one more person read it, but not the group."""
+        parts = ((0x01, 6, -1), (0x02, 4, 12345), (0x04, 0, -1), (0x10, 4, -1), (0x20, 0, -1))
+        held = struct.pack("<I", 2) + b"".join(struct.pack("<HHi", *part) for part in parts)
+        try:
+            os.setxattr(folder / name, "system.posix_acl_access", held)
+        except OSError:
+            pytest.skip("this disk has no access lists")
+        assert (folder / name).stat().st_mode & 0o777 == 0o640
+
+    for name in ("changed", "gone", "same"):
+        (folder / name).write_bytes(b"1")
+        allow(name)
+    copies = Snapshots(folder)
+    before = copies.take()
+    (folder / "changed").write_bytes(b"2")
+    (folder / "gone").unlink()
+    copies.restore(before)
+    assert [(folder / name).stat().st_mode & 0o777 for name in ("changed", "gone", "same")] == [0o600, 0o600, 0o640]
+    assert "system.posix_acl_access" in os.listxattr(folder / "same")
+
+
+def test_a_file_with_the_name_of_what_git_is_asked_for(folder: Path) -> None:
+    copies = Snapshots(folder)
+    before = copies.take()
+    (folder / "refs/heads").mkdir(parents=True)
+    (folder / "refs/heads/copies").write_bytes(b"x")
+    commit = before.split("-")[1]
+    (folder / commit).write_bytes(b"x")
+    assert copies.restore(before)[1] == sorted([commit, "refs/heads/copies"])
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows has junctions")

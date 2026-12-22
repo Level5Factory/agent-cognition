@@ -9,6 +9,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager, suppress
@@ -125,9 +126,11 @@ class Snapshots:
     def _see_made(self) -> None:
         """Take no store that came with the project: its copies could hold anything.
 
-        The system notes when a file was made or last got its rights, and nobody can set that: a clone has another time.
+        The system notes when a file last got its rights, and nobody can set that: a clone has another time.  Windows
+        gives the time when it was made, which a program can set, so there the number of the file counts too.
         """
-        made, when = self.store / MADE, str((self.store / LOCK).stat().st_ctime_ns)
+        made, lock = self.store / MADE, (self.store / LOCK).stat()
+        when = f"{lock.st_ctime_ns} {lock.st_ino if sys.platform == 'win32' else 0}"
         if {place.name for place in self.store.iterdir()} <= {LOCK, MADE} and not made.is_dir():
             made.write_text(when, encoding="utf-8")
         elif not made.is_file() or made.read_bytes() != when.encode():
@@ -176,14 +179,14 @@ class Snapshots:
             self._git("update-index", "-z", "--index-info", given="".join(f"0{line[6:]}\0" for line in inside))
         return [line.partition("\t")[2] for line in lines if not line.startswith(REPOSITORY)]
 
-    def _closed(self, names: Iterable[str]) -> dict[str, int]:
+    def _closed(self, names: Iterable[str]) -> dict[str, list[int]]:
         """The rights of those files, and of their folders, that not everybody can read, whatever is usual here."""
         found = {}
         for name in sorted(_places(names)):
             with suppress(FileNotFoundError):
                 mode = os.lstat(self.folder / name).st_mode
                 if not stat.S_ISLNK(mode) and (0o555 if stat.S_ISDIR(mode) else 0o444) & ~mode:
-                    found[name] = stat.S_IMODE(mode)
+                    found[name] = self._rights(name)
         return found
 
     def _see_outside(self, names: Iterable[str]) -> None:
@@ -216,7 +219,7 @@ class Snapshots:
     def _about(self, commit: str) -> dict[str, Any]:
         """What a copy says beside its files: see LAST."""
         try:
-            found = json.loads(self._git("show", "-s", "--format=%B", commit))
+            found = json.loads(self._git("show", "-s", "--format=%B", commit, "--"))
             return {part: kind(found[part]) for part, kind in PARTS.items()}
         except (ValueError, TypeError, KeyError):
             raise SnapshotError(f"the engine did not make the copy {commit}") from None
@@ -253,11 +256,11 @@ class Snapshots:
         And how others were at the time of the old copy, which does not hold them: as they are known first if it passed
         over them.  Each is a mode and a blob, or None if it was not there.
         """
-        differ = dict(_listed(self._git("diff-tree", "-r", *RAW, old, new)))
+        differ = dict(_listed(self._git("diff-tree", "-r", *RAW, old, new, "--")))
         about, tree = self._about(old), self._tree(old)
         passed = set(about["passed"])
         others: dict[str, str | None] = {}
-        for name, held in _listed(self._git("log", "--reverse", "--format=%B", *RAW, f"{old}..{new}")):
+        for name, held in _listed(self._git("log", "--reverse", "--format=%B", *RAW, f"{old}..{new}", "--")):
             if name not in tree and name not in others:
                 places = (name, *(f"{up}/" for up in PurePosixPath(name).parents))
                 others[name] = None if name in about["missing"] or passed.isdisjoint(places) else held
@@ -265,36 +268,55 @@ class Snapshots:
         changed += [name for name, held in others.items() if held != differ.get(name)]
         return {name: differ.get(name) for name in sorted(changed)}, others
 
-    def _closed_since(self, old: str, tree: Iterable[str]) -> dict[str, int]:
+    def _closed_since(self, old: str, tree: Iterable[str]) -> dict[str, list[int]]:
         """What was closed in a copy of these files, and in later ones if the old one lacks it."""
-        closed: dict[str, int] = {}
-        for line in reversed(self._git("log", "--format=%B", f"{old}..{LAST}").splitlines()):
+        closed: dict[str, list[int]] = {}
+        for line in reversed(self._git("log", "--format=%B", f"{old}..{LAST}", "--").splitlines()):
             closed = (json.loads(line)["closed"] if line else {}) | closed  # what was known first counts
-        mine: dict[str, int] = self._about(old)["closed"]
+        mine: dict[str, list[int]] = self._about(old)["closed"]
         held = _places(tree)
         return {name: mode for name, mode in closed.items() if name not in held} | mine
 
-    def _write(self, copy: str, names: Iterable[str], closed: Mapping[str, int]) -> None:
+    def _write(self, copy: str, names: Iterable[str], closed: Mapping[str, list[int]]) -> None:
         """Bring back a copy, which changes the files with these names.
 
-        Each keeps the rights of the one that is there, or gets those of a new one.  What was closed is so again.
+        Git makes them anew.  So each gets the owner and the rights of the one that is there, or those of a new one, and
+        what was closed is so again.
         """
-        there = {place: self._mode(place) for place in _places(names) | set(closed)}
+        there = {place: self._rights(place) for place in _places(names) | set(closed)}
         try:
             self._git("read-tree", "--reset", "-u", copy, umask=0o077)  # so that nobody reads one before it is closed
         finally:
             for place in sorted(there):  # a folder is closed before anything in it is opened
-                mode = self._mode(place)
-                if stat.S_IFMT(mode) not in (stat.S_IFREG, stat.S_IFDIR):
-                    continue
-                if stat.S_IFMT(mode) == stat.S_IFMT(there[place]):
-                    rights = there[place] & closed.get(place, ~0)
-                else:
-                    rights = closed.get(place, self.usual) | mode & 0o7000
-                if stat.S_ISREG(mode) and (rights ^ mode) & 0o100:  # Git knows whether it is a program
-                    rights = rights & 0o666 | ((rights & 0o444) >> 2 if mode & 0o100 else 0)
-                if stat.S_IMODE(rights) != stat.S_IMODE(mode):
-                    (self.folder / place).chmod(stat.S_IMODE(rights))
+                if now := self._rights(place):
+                    known = [one for one in (there[place], closed.get(place)) if one]
+                    self._give(place, now, [one for one in known if stat.S_IFMT(one[0]) == stat.S_IFMT(now[0])])
+
+    def _rights(self, name: str) -> list[int]:
+        """The mode of a file or folder, its owner, its group, and 1 if a list says who else can read it."""
+        if not (stat.S_ISREG(mode := self._mode(name)) or stat.S_ISDIR(mode)):
+            return []
+        found = os.lstat(self.folder / name)
+        return [mode, found.st_uid, found.st_gid, int(_has_list(self.folder / name))]
+
+    def _give(self, name: str, now: list[int], known: list[list[int]]) -> None:
+        """Let nobody read a file or folder who could not at each of the known times."""
+        if known and all(one == now for one in known):
+            return
+        rights = stat.S_IMODE(known[0][0]) if known else self.usual | now[0] & 0o7000
+        for one in known[1:]:
+            rights &= one[0]
+        if len({one[2] for one in known}) > 1 or any(one[3] for one in (now, *known)):
+            rights = _shut(rights)
+        if stat.S_ISREG(now[0]) and (rights ^ now[0]) & 0o100:  # Git knows whether it is a program
+            rights = rights & 0o666 | ((rights & 0o444) >> 2 if now[0] & 0o100 else 0)
+        place, (owner, group) = self.folder / name, known[0][1:3] if known else now[1:3]
+        if [owner, group] != now[1:3]:
+            try:
+                os.chown(place, owner if os.geteuid() == 0 else -1, group)
+            except OSError:
+                rights = _shut(rights)
+        place.chmod(rights)
 
     def _with(self, copy: str, files: Mapping[str, str]) -> str:
         """The files of a copy, and some more."""
@@ -344,6 +366,22 @@ class Snapshots:
 
 def _fail(error: OSError) -> None:
     raise SnapshotError(f"the folder {Path(error.filename).name} can't be opened, so what is in it can't be kept")
+
+
+def _shut(rights: int) -> int:
+    """The rights if it is not sure who the group is: it and all others can do only what both could."""
+    both = rights >> 3 & rights & 0o007
+    return rights & 0o700 | both << 3 | both
+
+
+def _has_list(place: Path) -> bool:
+    """Whether Linux has an access list for a file.  Then the rights of the group are the most that the list gives."""
+    if sys.platform != "linux":
+        return False
+    try:
+        return "system.posix_acl_access" in os.listxattr(place, follow_symlinks=False)
+    except OSError:  # not every disk has them
+        return False
 
 
 def _places(names: Iterable[str]) -> set[str]:
