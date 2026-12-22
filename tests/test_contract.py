@@ -61,6 +61,11 @@ def test_an_answer_as_asked_for_needs_no_repair() -> None:
         (block('{"a": 1}', ""), {"a": 1}, "a block without its label"),
         ('```json\n{"a": 1}', {"a": 1}, "a block that was not closed"),
         (ONE + "\nAgain:\n" + block('{ "a":1 }'), {"a": 1}, "the same object given again"),
+        (block('// step.json\n{"a": 1}'), {"a": 1}, "a comment"),
+        (block('{"a": 1}\n/* that is all */'), {"a": 1}, "a comment"),
+        (block('\u00a0{"a": 1}'), {"a": 1}, "an unusual space"),
+        (block('{"a": 1}\u200b'), {"a": 1}, "an unusual space"),
+        ('````json\n{"a": 1}\n`````', {"a": 1}, None),
         (f"<think>\n{block(DELETE)}\n</think>\n{ONE}", {"a": 1}, "thinking left out"),
         (f"<think>{DELETE}</think><think>{{</think>{ONE}", {"a": 1}, "thinking left out"),
         (f'I could do {DELETE}, or {{"tool": ...}}</think>{ONE}', {"a": 1}, "thinking left out"),
@@ -75,9 +80,9 @@ def test_an_answer_as_asked_for_needs_no_repair() -> None:
         (block('{"a":\u00a01}\ufeff'), {"a": 1}, "an unusual space"),
     ],
 )
-def test_the_format_is_repaired_and_the_repair_is_told(said: str, value: Any, repair: str) -> None:
+def test_the_format_is_repaired_and_the_repair_is_told(said: str, value: Any, repair: str | None) -> None:
     found, repairs = understood(said)
-    assert (found, set(repairs)) == (value, {repair})
+    assert (found, set(repairs)) == (value, {repair} - {None})
 
 
 @pytest.mark.parametrize(
@@ -105,6 +110,9 @@ def test_the_format_is_repaired_and_the_repair_is_told(said: str, value: Any, re
         (block("{'a': 'it's his', 'b': 'it's'}"), "not JSON"),
         (block('{"a": [,]}'), "not JSON"),
         (block('{"a": 01}'), "not JSON"),
+        (block('{“a": 1, “b”: 2}'), "quotes are mixed"),
+        (block('{“a": “x”}'), "quotes are mixed"),
+        (block('{"a": “x", "b": “y”}'), "quotes are mixed"),
         (block('{"a": NaN}'), "not JSON"),
         (block('{"a": 1e999}'), "too large"),
         (block('{"a": "' + r"C:\data\new" + '"}'), "two ways"),
@@ -151,6 +159,19 @@ def test_a_part_of_a_damaged_object_is_never_taken_for_the_answer(damage: str, l
         f"First: ```\n[{DELETE}]\n```\nNo, do this:\n{block(READ)}",
         f"First: ```\n[1, {DELETE}]\n```\nNo, do this:\n{block(READ)}",
         f"```\n[{DELETE}]\n```",
+        f"No. The guide says:\n```markdown\nUse ``` to open a block:\n{DELETE}\n```",
+        f"No. The guide says:\n```markdown\n``` opens a block:\n{DELETE}\n```",
+        f"No. The guide says:\n~~~markdown\n```\n{DELETE}\n~~~",
+        f"No. The guide says:\n````markdown\n```\n{DELETE}\n````",
+        f"```python\nprint(1)\n````json\n{DELETE}\n````",
+        f"```json\n{DELETE}\n```json\n{READ}\n```",
+        f"```json\n{DELETE}\n````json\n{READ}\n````",
+        f"{DELETE} Use ``` to start. {READ}",
+        f"{DELETE} Use ```python\n{READ}",
+        f"{DELETE}\n```python {READ}\n```",
+        f"{DELETE}\nSee ```python {READ}```",
+        f"{DELETE}\n```python `x\n{READ}\n```",
+        f"~~~\n$ cat a.json\n{DELETE}\n~~~\n{block(READ)}",
         f"[{DELETE}, {DELETE}]",
         f"[{DELETE}, ",
         f"[1, {DELETE}",
@@ -287,6 +308,25 @@ def test_whatever_is_repaired_keeps_its_meaning() -> None:
     assert repaired > 2000
 
 
+def test_the_repairs_of_each_copy_are_told() -> None:
+    assert understood('```\n{"a": 1}\n{"a": 1}')[1] == [
+        "a block without its label",
+        "a block that was not closed",
+        "the same object given again",
+    ]
+
+
+def test_a_block_ends_at_a_line_with_a_fence_alone() -> None:
+    for other in (
+        "```python\nprint('```')\n```",
+        "```python\nprint(1)\n`````  ",
+        "Like so: ```python\nprint(1)\n```",
+        "Not ```rm -r``` but ````a ``` b````.",
+        "~~~sh `x`\n```\n~~~",
+    ):
+        assert understood(f"{other}\n{block(READ)}") == (json.loads(READ), []), other
+
+
 def test_a_word_in_quotes_may_lead_to_the_answer() -> None:
     assert understood(f'This is the step for "a.txt":\n\n{block(READ)}') == (json.loads(READ), [])
     why_not(f'"a.txt": {block(READ)}')
@@ -318,6 +358,13 @@ def test_a_long_answer_is_read_in_good_time() -> None:
         "```[“" * 50_000,
         "```{“\\”" * 50_000,
         "~~~\n[[" * 50_000,
+        "```a ````b " * 40_000,
+        "```a" * 50_000,
+        "x ```a\n" * 40_000,
+        "```a\n" * 50_000,
+        "```\n```\n" * 40_000,
+        '```\n"a\n```\n' * 40_000,
+        "".join(f"{'`' * n}a " for n in range(3, 700)),
         '":\n' + "\n" * 200_000,
         '":\n\n' * 60_000,
     ]:

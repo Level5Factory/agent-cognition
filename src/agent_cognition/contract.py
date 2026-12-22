@@ -43,6 +43,8 @@ TOKEN = re.compile(
 # What may stand before the JSON in a block, or after it.  No comment goes past a fence, because each block could take
 # as long to read as the whole answer then.
 SPACE = re.compile(r"(?:\s|\ufeff|\u200b|//(?:(?!`{3}|~{3})[^\n])*+|/\*(?:(?!\*/|`{3}|~{3}).)*+\*/)*+", re.DOTALL)
+SKIPPED = {"odd": "an unusual space", "comment": "a comment"}  # what TOKEN calls them, and how the repair is named
+NAME = re.compile(r"""["'“]([^"'“”\n]*+)["'”]\s*+:""")
 IN_TEXT = re.compile(r'\\(u[0-9a-fA-F]{4}|.)|[\x00-\x1f"]', re.DOTALL)
 # All that can begin, end or hide an answer.  "json" is a bracket that JSON could follow.  "part" ends a name, unless
 # it only leads to a block, as in: This is for "a.txt":
@@ -225,8 +227,8 @@ def _only(said: str) -> tuple[dict[str, Any], Notes]:
         raise Unclear("it must hold one JSON object, and not a list")
     if len({json.dumps(one.value, sort_keys=True) for one in found}) > 1:
         raise Unclear(f"it holds {len(found)} different JSON objects, so it is not clear which one counts")
-    first, *more = found
-    return first.value, notes + first.notes + [("the same object given again", one.start) for one in more]
+    again = [("the same object given again", one.start) for one in found[1:]]
+    return found[0].value, notes + [note for one in found for note in one.notes] + again
 
 
 def _names(value: Any) -> set[str]:
@@ -296,7 +298,8 @@ def _objects(said: str) -> tuple[list[_Found], list[_Found], Notes]:
             raise doubt
     if len(doubts) >= DOUBTS:
         raise Unclear("it holds too much that can't be read")
-    if bare and not blocks and any(mark["part"] for text in unlabelled for mark in MARK.finditer(text)):
+    names = {name for one in blocks for name in _names(one.value)}  # without a block, any name can be a part of more
+    if any(names.intersection(found) if blocks else bare and found for found in map(NAME.findall, unlabelled)):
         raise Unclear("a block without a label holds other JSON, or a part of it")
     return blocks, bare, notes
 
@@ -304,41 +307,73 @@ def _objects(said: str) -> tuple[list[_Found], list[_Found], Notes]:
 def _block(said: str, mark: re.Match[str], doubts: list[Unclear | None]) -> tuple[list[_Found], int]:
     """The JSON in a block, if that is what it holds, and where the block ends."""
     fence, label = mark["fence"].strip(), mark["label"].casefold()
-    inside = _past_space(said, mark.end())
+    inside, skipped = _past_space(said, mark.end())
     if label in JSON or (not label and said.startswith(("{", "["), inside)):
         try:
             found = _in_block(said, inside, fence)
         except Unclear as error:
             doubts.append(error if label or said[inside] == "{" else None)
         else:
-            if not label:
-                found[-1].notes.append(("a block without its label", mark.start()))
+            found[0].notes[:0] = skipped if label else [("a block without its label", mark.start()), *skipped]
             return found, found[-1].end
-    closing = re.compile(rf"{fence}[`~]*(?!\w)").search(said, mark.end())
-    end = closing.end() if closing else len(said)
+    try:
+        end = _end(said, mark)
+    except Unclear as error:
+        doubts.append(error)
+        return [], mark.end()
     if any(one["label"].casefold() in JSON for one in MARK.finditer(said, mark.end(), end) if one["fence"]):
         doubts.append(Unclear("a block of JSON stands inside another block"))
     return [], end
 
 
+def _end(said: str, mark: re.Match[str]) -> int:
+    """Where a block ends that holds something else: at a line with nothing but a fence that is not shorter.
+
+    A fence after other words on its line begins a block only if nothing follows it but a label, and if the block ends.
+    """
+    fence, at = mark["fence"].strip(), mark.end()
+    run = rf"|(?!{fence}(?!`))`++" if fence[0] == "`" else "|`"
+    line = re.compile(rf"(?:[^`\n]++{run})*+").match(said, at)
+    end = line.end() if line else at
+    if any(one["json"] for one in MARK.finditer(said, at, end)):
+        raise Unclear(f"JSON stands where a block begins{_near(said, mark.start())}")
+    if said.startswith(fence, end):  # both are signs for code within a text
+        return end + len(fence)
+    if fence[0] == "`" and said.find("`", at, end) >= 0:
+        raise Unclear(f"it is not clear where a block ends{_near(said, mark.start())}")
+    closing = re.compile(rf"^[ \t]*+{fence}{fence[0]}*+[ \t\r]*+$", re.MULTILINE).search(said, at)
+    if said[said.rfind("\n", 0, mark.start()) + 1 : mark.start()].strip():
+        alone = re.compile(rf"{fence}{re.escape(mark['label'])}[ \t\r]*+$", re.MULTILINE).match(said, mark.start())
+        if not (alone and closing):
+            raise Unclear(f"it is not clear whether a block begins{_near(said, mark.start())}")
+    return closing.end() if closing else len(said)
+
+
 def _in_block(said: str, at: int, fence: str) -> list[_Found]:
     """The values in a block.  The last one ends where the block does."""
     found: list[_Found] = []
-    while not found or not said.startswith(fence, at):
+    closing = re.compile(rf"{fence}{fence[0]}*+(\w?)")
+    while not found or not (end := closing.match(said, at)):
         if at >= len(said) and found:
             found[-1].notes.append(("a block that was not closed", len(said)))
             return found
         if not said.startswith(("{", "["), at):
             raise Unclear(f"its block of JSON must hold one object and nothing else{_near(said, at)}")
         found.append(_value(said, at))
-        at = _past_space(said, found[-1].end)
-    found[-1] = replace(found[-1], end=at + len(fence))
+        at, skipped = _past_space(said, found[-1].end)
+        found[-1].notes.extend(skipped)
+    if end[1]:
+        raise Unclear(f"a block begins before the last one has ended{_near(said, at)}")
+    found[-1] = replace(found[-1], end=end.end())
     return found
 
 
-def _past_space(said: str, at: int) -> int:
+def _past_space(said: str, at: int) -> tuple[int, Notes]:
+    """Where the JSON goes on, and what else than plain space was skipped."""
     found = SPACE.match(said, at)
-    return found.end() if found else at
+    end = found.end() if found else at
+    tokens = TOKEN.finditer(said, at, end)
+    return end, [(SKIPPED[str(one.lastgroup)], one.start()) for one in tokens if not one["space"]]
 
 
 def _near(said: str, at: int) -> str:
@@ -364,9 +399,9 @@ def _value(said: str, at: int) -> _Found:
                 raise Unclear("it ends in the middle, or a text in it is not closed")
             raise Unclear(f"it is not JSON{_near(said, at)}")
         kind, text = str(found.lastgroup), found[str(found.lastgroup)]
-        if kind in ("space", "odd", "comment"):
+        if kind in ("space", *SKIPPED):
             if kind != "space":
-                notes.append(("a comment" if kind == "comment" else "an unusual space", at))
+                notes.append((SKIPPED[kind], at))
             at = found.end()
             continue
         if word and text == ":" and kind == "mark":
@@ -413,6 +448,8 @@ def _text(body: str, kind: str, place: int, notes: Notes) -> str:
     It is unclear beside one that JSON knows, because whoever wrote "C:\\data\\new" did not mean a line break, and
     before a sign alone, because Markdown and shells put one there that is not a part of the text.
     """
+    if kind == "curly" and re.search(r'“|(?<!\\)"\s*[:,]', body):
+        raise Unclear(f"curly and straight quotes are mixed, so it is not clear where a text ends{_near(body, 0)}")
     quotes = {"double": '"', "single": "\"'", "curly": '"”'}[kind]
     escaped = {found[1] for found in IN_TEXT.finditer(body) if found[1] and found[1] not in quotes}
     single = {one for one in escaped if len(one) == 1 and one not in "\\/bfnrt"}
