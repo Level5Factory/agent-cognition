@@ -22,6 +22,8 @@ LAYERS = [
     "files",
     "programs",
     "process",
+    "workspace",
+    "actions",
     "checks",
     "history",
     "chance",

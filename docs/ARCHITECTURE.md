@@ -53,12 +53,14 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 9 | `agent_cognition.files` | Comparing JSON files with a schema |
 | 10 | `agent_cognition.programs` | Finding a program of the system, never one that lies in the project |
 | 11 | `agent_cognition.process` | Running a command to its end, and stopping it with all that it started |
-| 12 | `agent_cognition.checks` | The checks that the settings name, and running them |
-| 13 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 14 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 15 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 16 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 17 | `agent_cognition.cli` | The command line |
+| 12 | `agent_cognition.workspace` | The files that an agent may see and change |
+| 13 | `agent_cognition.actions` | The tools of an agent, each labelled by what it can change |
+| 14 | `agent_cognition.checks` | The checks that the settings name, and running them |
+| 15 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 16 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 17 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 18 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 19 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 
@@ -73,7 +75,8 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Answer | What a model said, how it was understood, and each repair of its format | C7 |
 | Model call | What was given to a model, what came back, the tokens and the time | C8 |
 | Probe report | How much can be asked of a model at once | C8 |
-| Action | The tool, its arguments, what it can change, and the expected result | C9 |
+| Action | The tool, its arguments and what it can change | C9 |
+| Outcome | How an action ended, and what the agent is shown | C9 |
 | Diagnosis | The cause, the evidence, the repair that was tried and whether it worked | C16 |
 | Observation | One input, with its source, time and type, and a link to the original | C18 |
 | State item | A file, process or resource, with its version and when it was last read | C18 |
@@ -91,7 +94,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Five call points: before and after a model call, before and after an action, and before "done" | An agent loop that already exists |
 | MCP server, an optional extra | Any agent that speaks MCP |
 
-A project names its checks, limits, models and permissions in `cognition.toml`. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data. Without that list, no hosted model is called. Both are described in [MODELS.md](MODELS.md).
+A project names its checks, limits, models and permissions in `cognition.toml`. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data. Without that list, no hosted model is called. [MODELS.md](MODELS.md) describes both, and [ACTIONS.md](ACTIONS.md) says how to give an agent tools.
 
 ## The border with other projects
 

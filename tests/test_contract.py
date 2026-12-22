@@ -447,6 +447,34 @@ What it holds:
 - "lines", may be left out: a whole number
 - nothing else"""
     )
+    parts = [
+        {
+            "description": "Shows a file.",
+            "required": ["tool", "path"],
+            "additionalProperties": False,
+            "properties": {"tool": {"const": "read"}, "path": {"type": "string"}, "from": {"type": "integer"}},
+        },
+        {"required": ["tool"], "additionalProperties": False, "properties": {"tool": {"const": "test"}}},
+    ]
+    several = {"type": "object", "oneOf": parts}
+    assert (
+        Contract("several", several)
+        .asks()
+        .endswith(
+            """
+
+What it holds depends on "tool", which must be one of these:
+
+- "read": Shows a file.
+  - "path": a text
+  - "from", may be left out: a whole number
+  - nothing else
+- "test"
+  - nothing else"""
+        )
+    )
+    parts[1]["required"] = ["tool", "path"]  # there is more to it than a list can say
+    assert Contract("several", several).asks().endswith(f"It must fit this JSON Schema: {json.dumps(several)}")
     deep = {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "string"}}}}
     assert Contract("deep", deep).asks().endswith(f"It must fit this JSON Schema: {json.dumps(deep)}")
 

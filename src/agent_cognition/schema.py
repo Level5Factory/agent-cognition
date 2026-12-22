@@ -15,6 +15,7 @@ from urllib.parse import unquote
 from agent_cognition import pattern
 
 DIALECTS = {f"json-schema.org/{draft}/schema" for draft in ("draft-07", "draft/2019-09", "draft/2020-12")}
+SHOWN = 12  # names that a problem lists at most
 NOTES = {"$schema", "$id", "$comment", "title", "description", "default", "examples"}  # they do not limit the value
 NOTES |= {"deprecated", "readOnly", "writeOnly"}
 
@@ -176,6 +177,19 @@ def _usable(schema: Any, root: Any, place: str, seen: set[int]) -> None:
             _usable(_target(root, held), root, held, seen)
 
 
+def kinds(schema: Any, root: Any) -> tuple[str, dict[str, Any]] | None:
+    """The name that tells the kinds of a "oneOf" apart, and the schema of each, if each requires its own text there."""
+    parts = [_target(root, part["$ref"]) if isinstance(part, dict) and "$ref" in part else part for part in schema]
+    if not all(isinstance(part, dict) for part in parts):
+        return None
+    for name in parts[0].get("required", []):
+        held = [part.get("properties", {}).get(name) for part in parts if name in part.get("required", [])]
+        texts = [one["const"] for one in held if isinstance(one, dict) and isinstance(one.get("const"), str)]
+        if len(parts) == len(texts) == len(set(texts)):
+            return name, dict(zip(texts, parts, strict=True))
+    return None
+
+
 LIMITS: dict[str, tuple[str, Callable[[Any, Any], bool], str]] = {
     "minimum": ("number", lambda v, n: v >= n, "is less than"),
     "maximum": ("number", lambda v, n: v <= n, "is more than"),
@@ -246,7 +260,8 @@ def _in_object(value: dict[str, Any], schema: dict[str, Any], root: Any, place: 
         fitting += [known[name]] if name in known else []
         other = schema.get("additionalProperties", True)
         if not fitting and other is False:
-            yield f"{place}: {name!r} is not allowed"
+            may = f", only {', '.join(map(repr, known))}" if 0 < len(known) <= SHOWN and not patterns else ""
+            yield f"{place}: {name!r} is not allowed{may}"
             continue
         for inner in fitting or [other]:
             yield from _problems(held, inner, root, f"{place}.{name}")
@@ -257,10 +272,23 @@ def _combined(value: Any, schema: dict[str, Any], root: Any, place: str) -> Iter
         yield from _problems(value, part, root, place)
     if "anyOf" in schema and not any(_fits(value, part, root) for part in schema["anyOf"]):
         yield f"{place}: it fits none of the kinds allowed here"
-    if "oneOf" in schema and (fits := sum(_fits(value, part, root) for part in schema["oneOf"])) != 1:
-        yield f"{place}: it fits {fits} of the kinds allowed here, not exactly one"
+    if "oneOf" in schema:
+        yield from _in_one(value, schema["oneOf"], root, place)
     if "not" in schema and _fits(value, schema["not"], root):
         yield f"{place}: it is of a kind that is not allowed here"
+
+
+def _in_one(value: Any, parts: list[Any], root: Any, place: str) -> Iterator[str]:
+    if isinstance(value, dict) and (known := kinds(parts, root)):  # so that it can be told what is wrong
+        name, those = known
+        if name not in value:
+            yield f"{place}: {name!r} is missing"
+        elif not isinstance(value[name], str) or value[name] not in those:
+            yield f"{place}.{name}: {_short(value[name])} is not one of {', '.join(map(_short, those))}"
+        else:
+            yield from _problems(value, those[value[name]], root, place)
+    elif (fits := sum(_fits(value, part, root) for part in parts)) != 1:
+        yield f"{place}: it fits {fits} of the kinds allowed here, not exactly one"
 
 
 def _fits(value: Any, schema: Any, root: Any) -> bool:

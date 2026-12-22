@@ -116,17 +116,19 @@ class Contract:
         ]
         if examples:
             lines += ["For example:", "", f"```json\n{json.dumps(examples[0], ensure_ascii=False, indent=2)}\n```"]
+        named = _kinds(self.schema)
+        if (_flat(self.schema) or named) and (about := self.schema.get("description")):
+            lines += ["", f"What it is: {about}"]
         if _flat(self.schema):
-            required, named = self.schema.get("required", []), self.schema.get("properties", {})
-            if about := self.schema.get("description"):
-                lines += ["", f"What it is: {about}"]
-            if named or self.schema.get("additionalProperties") is False:
-                lines += ["", "What it holds:", ""]
-            for name, held in named.items():
-                needed = "" if name in required else ", may be left out"
-                lines.append(f"- {json.dumps(name, ensure_ascii=False)}{needed}: {_described(held)}")
-            if self.schema.get("additionalProperties") is False:
-                lines.append("- nothing else")
+            if listed := _listed(self.schema):
+                lines += ["", "What it holds:", "", *listed]
+        elif named:
+            name, those = named
+            lines += ["", f"What it holds depends on {json.dumps(name)}, which must be one of these:", ""]
+            for text, held in those.items():
+                note = f": {held['description']}" if "description" in held else ""
+                lines.append(f"- {json.dumps(text, ensure_ascii=False)}{note}")
+                lines += [f"  {line}" for line in _listed(held, name)]
         else:
             whole = {name: held for name, held in self.schema.items() if name not in ("$schema", "$id", "examples")}
             lines += ["", f"It must fit this JSON Schema: {json.dumps(whole, ensure_ascii=False)}"]
@@ -137,6 +139,24 @@ class Contract:
         faults = "\n".join(f"- {problem}" for problem in answer.problems)
         said = "Your answer can't be used, and nothing was done with it:"
         return f"{said}\n\n{faults}\n\nGive it again, whole. {self.asks()}"
+
+
+def _listed(whole: Mapping[str, Any], known: str = "") -> list[str]:
+    """What an object holds, line by line, but for one name that is known already."""
+    lines = []
+    for name, held in whole.get("properties", {}).items():
+        if name != known:
+            needed = "" if name in whole.get("required", []) else ", may be left out"
+            lines.append(f"- {json.dumps(name, ensure_ascii=False)}{needed}: {_described(held)}")
+    return [*lines, "- nothing else"] if whole.get("additionalProperties") is False else lines
+
+
+def _kinds(whole: Mapping[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    """The kinds of object that a schema allows, if lists of names and types say all that it asks for."""
+    if whole.keys() - {"type", "oneOf"} - schema.NOTES or "oneOf" not in whole:
+        return None
+    named = schema.kinds(whole["oneOf"], whole)
+    return named if named and all(_flat(held) for held in named[1].values()) else None
 
 
 def _flat(whole: Mapping[str, Any]) -> bool:

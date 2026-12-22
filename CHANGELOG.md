@@ -2,6 +2,16 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.5
+
+- `actions.Toolbox` gives a model tools for the files of a project, and commands that `cognition.toml` names under `[tools.NAME]`. Each action is labelled by what it can change, and only looking is allowed at first.
+- `workspace.Workspace` keeps an agent inside the project's folder, and away from its rules, its history and files that often hold secrets.
+- A schema may list several kinds of object under `oneOf`. If a required constant tells them apart, only the problems of the kind that was meant are named.
+- If an object holds a name that is not allowed, the problem tells which ones are.
+- A busy server that names a time, and not a number of seconds, is asked again at that time. A model whose address has a host or port that can't exist is refused.
+- The settings of a model are refused if its `extra` holds the field that `cache` names. Take it out of `extra`: the engine sets it.
+- A key is taken out of what a server says about an error also if the server wrote some of its letters in another way.
+
 ## 0.1.4
 
 - Models of any vendor can be called, through chat completions or Anthropic's Messages, without a vendor's package. `cognition.toml` names them, and no hosted model is called until `agent-policy.toml` lists its vendor.

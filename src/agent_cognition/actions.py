@@ -1,0 +1,285 @@
+"""What an agent can do in a project, each action labelled by what it can change.
+
+An agent may only look at first.  Whoever starts it says whether it may do more, and no text that it reads can.
+"""
+
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+from collections.abc import Callable, Iterable, Mapping, Sequence, Set
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any, Literal
+
+from agent_cognition import process, schema
+from agent_cognition.contract import Contract
+from agent_cognition.events import Writer
+from agent_cognition.settings import SettingsError, tables
+from agent_cognition.workspace import Impossible, Refused, Workspace, encodes
+
+Change = Literal["nothing", "undoable", "permanent"]
+CHANGES: tuple[Change, ...] = ("nothing", "undoable", "permanent")  # from the least to the most
+Answer = Literal["done", "failed", "refused"]
+ACTION, OUTCOME = "action", "outcome"  # events in the log, before and after
+TIMEOUT = 600.0  # seconds, unless a tool sets its own
+LISTED = 500  # names of files that are shown at once
+NAMED = 5  # of those that could not be searched
+HOLE = re.compile(r"\{(\w+)\}", re.ASCII)
+# What tells that a variable holds a secret: its name, or its value, such as the address of a database.
+SECRET = re.compile("KEY|TOKEN|SECRET|PASS|_PWD|_PAT$|CREDENTIAL|AUTH(?!ORS?(_|$))|COOKIE", re.IGNORECASE)
+PASSWORD = re.compile(r"://[^/@\s]*:[^/@\s]+@")
+OPTION = ("-", "/") if sys.platform == "win32" else ("-",)  # how the options of a command begin
+TEXT, NUMBER = {"type": "string"}, {"type": "integer"}
+Arguments = Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class Tool:
+    """Something that an agent can use.  What it does not say about itself counts as the worst."""
+
+    name: str
+    description: str
+    act: Callable[[Workspace, Arguments], str]  # may raise Refused or Impossible
+    changes: Change = "permanent"
+    takes: Mapping[str, Any] = field(default_factory=dict)  # the schema of each argument
+    needs: Sequence[str] = ()  # the arguments that may not be left out
+
+    def schema(self) -> dict[str, Any]:
+        """What an agent must answer to use it."""
+        return {
+            "type": "object",
+            "description": self.description,
+            "required": ["tool", *self.needs],
+            "additionalProperties": False,
+            "properties": {"tool": {"const": self.name}, **self.takes},
+        }
+
+
+@dataclass(frozen=True)
+class Action:
+    """One use of a tool, before it happens."""
+
+    tool: str
+    arguments: Arguments
+    changes: Change
+
+    def record(self) -> dict[str, Any]:
+        """The action as schemas/action.json describes it."""
+        return {"v": 1, "tool": self.tool, "arguments": dict(self.arguments), "changes": self.changes}
+
+
+@dataclass(frozen=True)
+class Outcome:
+    answer: Answer
+    text: str  # what the agent is shown
+    seconds: float = 0.0
+
+    def record(self) -> dict[str, Any]:
+        """The outcome as schemas/outcome.json describes it."""
+        return {"v": 1, "answer": self.answer, "text": self.text, "seconds": self.seconds}
+
+
+class Toolbox:
+    """The tools that an agent has in a project, and the most that it may change with them."""
+
+    def __init__(self, workspace: Workspace, tools: Iterable[Tool], allowed: Change = "nothing") -> None:
+        self.workspace = workspace
+        self.tools = {tool.name: tool for tool in tools}
+        self.allowed = allowed
+
+    def may(self, changes: Change) -> bool:
+        return CHANGES.index(changes) <= CHANGES.index(self.allowed)
+
+    def contract(self) -> Contract:
+        """What to ask a model for, so that it picks one action.  Tools that it may not use are not offered."""
+        offered = {name: tool.schema() for name, tool in self.tools.items() if self.may(tool.changes)}
+        if not offered:
+            raise ValueError(f"no tool changes as little as is allowed here, which is {self.allowed}")
+        examples = [{"tool": "read", "path": "README.md"}] if offered.get("read") == LOOKING[1].schema() else []
+        return Contract("action", {"type": "object", "oneOf": list(offered.values()), "examples": examples})
+
+    def action(self, value: Mapping[str, Any]) -> Action:
+        """The action that a model asked for."""
+        arguments = {name: held for name, held in value.items() if name != "tool"}
+        return Action(value["tool"], arguments, self.tools[value["tool"]].changes)
+
+    def act(self, action: Action, log: Writer | None = None) -> Outcome:
+        """Do it, unless it could change more than is allowed.
+
+        The log learns of it before it happens, so that a crash does not hide it.
+        """
+        if tool := self.tools.get(action.tool):  # whatever the action says of itself
+            action = replace(action, changes=tool.changes)
+        begins = log.add(ACTION, action.record()) if log else None
+        begun = time.monotonic()
+        answer, text = self._done(action)
+        outcome = Outcome(answer, text, round(time.monotonic() - begun, 3))
+        if log and begins:
+            log.add(OUTCOME, {**outcome.record(), "action": begins.seq})
+        return outcome
+
+    def _done(self, action: Action) -> tuple[Answer, str]:
+        tool = self.tools.get(action.tool)
+        if not tool:
+            return "refused", f"there is no tool {action.tool!r}"
+        if wrong := schema.problems({**action.arguments, "tool": action.tool}, tool.schema()):
+            return "refused", f"the arguments do not fit: {'; '.join(wrong)}"
+        if not self.may(tool.changes):
+            what = {"undoable": "files", "permanent": "something for good"}.get(tool.changes)
+            return "refused", f"{tool.name} can change {what}, and that is not allowed here"
+        try:
+            return "done", tool.act(self.workspace, action.arguments)
+        except Refused as error:
+            return "refused", str(error)
+        except Impossible as error:
+            return "failed", str(error)
+        except OSError as error:  # its own text can hold paths of this machine
+            return "failed", error.strerror or str(error)
+
+
+def _list(files: Workspace, given: Arguments) -> str:
+    names = files.names(given.get("files", "**"))
+    more = [f"(and {len(names) - LISTED} more, so ask for fewer with 'files')"] if len(names) > LISTED else []
+    more += ["(a name with / at its end is a folder that can't be opened)"] if any(n[-1] == "/" for n in names) else []
+    return "\n".join([*names[:LISTED], *more]) or "no file has such a name"
+
+
+def _search(files: Workspace, given: Arguments) -> str:
+    pattern = given.get("files", "**")
+    found, count, unread = files.search(given["text"], pattern)
+    if not found:  # an agent that asked for too few files would take it for a proof
+        searched = len(set(files.names(pattern)).difference(unread))
+        found = [f"no line holds it, in {searched} file{'' if searched == 1 else 's'}"]
+    more = [f"({count - len(found)} more lines hold it)"] if count > len(found) else []
+    if unread:
+        names = ", ".join(unread[:NAMED]) + (f" and {len(unread) - NAMED} more" if len(unread) > NAMED else "")
+        more += [f"(not searched, because they are too large, closed or not text in UTF-8: {names})"]
+    return "\n".join([*found, *more])
+
+
+FILES = "Which files, as a pattern: * is any name, and ** any number of folders."
+LOOKING = (
+    Tool(
+        "list",
+        "Lists the names of files, but not those in hidden folders.",
+        _list,
+        "nothing",
+        {"files": {**TEXT, "description": FILES}},
+    ),
+    Tool(
+        "read",
+        "Shows a file.",
+        lambda files, given: files.read(given["path"], int(given.get("line", 1))),
+        "nothing",
+        {"path": TEXT, "line": {**NUMBER, "description": "Where to begin, if not at line 1."}},
+        ["path"],
+    ),
+    Tool(
+        "search",
+        "Shows the lines that hold a text, but not those in hidden folders.",
+        _search,
+        "nothing",
+        {"text": {**TEXT, "description": "Taken as it is, not as a pattern."}, "files": {**TEXT, "description": FILES}},
+        ["text"],
+    ),
+)
+CHANGING = (
+    Tool(
+        "write",
+        "Writes a whole file, new or not.",
+        lambda files, given: files.write(given["path"], given["text"]),
+        "undoable",
+        {"path": TEXT, "text": TEXT},
+        ["path", "text"],
+    ),
+    Tool(
+        "replace",
+        "Replaces a text in a file.",
+        lambda files, given: files.replace(given["path"], given["old"], given["new"]),
+        "undoable",
+        {"path": TEXT, "old": {**TEXT, "description": "It must stand there exactly once."}, "new": TEXT},
+        ["path", "old", "new"],
+    ),
+    Tool(
+        "delete",
+        "Deletes a file.",
+        lambda files, given: files.delete(given["path"]),
+        "undoable",
+        {"path": TEXT},
+        ["path"],
+    ),
+)
+SHAPE = {
+    "type": "object",
+    "required": ["run", "description"],
+    "additionalProperties": False,
+    "properties": {
+        "run": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "description": {"type": "string", "minLength": 1},
+        "changes": {"enum": list(CHANGES)},
+        "takes": {"type": "object", "additionalProperties": {"type": "string"}},
+        "timeout": {"type": "number", "exclusiveMinimum": 0},
+        "keep": {"type": "array", "items": {"type": "string"}},
+    },
+}
+
+
+def load(path: Path) -> list[Tool]:
+    """The commands that a settings file gives to agents."""
+    found = []
+    for name, table in tables(path, "tools").items():
+        try:
+            json.dumps(table, allow_nan=False)
+            wrong = schema.problems(table, SHAPE)
+        except (TypeError, ValueError) as error:  # a day, or a number that JSON does not have
+            wrong = [str(error)]
+        found.append(_checked(name, table, wrong, f"{path}: the tool {name!r}"))
+    return found
+
+
+def _checked(name: str, table: Mapping[str, Any], wrong: Sequence[str], where: str) -> Tool:
+    if wrong:
+        raise SettingsError(f"{where}: {wrong[0].removeprefix('$: ').removeprefix('$.')}")
+    if name in {tool.name for tool in (*LOOKING, *CHANGING)}:
+        raise SettingsError(f"{where} has the name of a tool that the engine brings")
+    run, takes = table["run"], table.get("takes", {})
+    if HOLE.search(run[0]):
+        raise SettingsError(f"{where} must name its program itself")
+    if {hole for part in run for hole in HOLE.findall(part)} != takes.keys() or "tool" in takes:
+        raise SettingsError(
+            f"{where} must describe each {{name}} of 'run' under 'takes', and no other; 'tool' is taken"
+        )
+    arguments = {one: {**TEXT, "description": text} for one, text in takes.items()}
+    act = _command(run, table.get("timeout", TIMEOUT), {name.upper() for name in table.get("keep", [])})
+    return Tool(name, table["description"], act, table.get("changes", "permanent"), arguments, tuple(takes))
+
+
+def _command(run: Sequence[str], timeout: float, keep: Set[str]) -> Callable[[Workspace, Arguments], str]:
+    def act(files: Workspace, given: Arguments) -> str:
+        filled = [HOLE.sub(lambda hole: str(given[hole[1]]), part) for part in run[1:]]
+        for part, whole in zip(run[1:], filled, strict=True):
+            if HOLE.match(part) and whole.startswith(OPTION):
+                raise Refused(
+                    f"{part!r} may not begin with {whole[0]!r}, because the command could take it for an option"
+                )
+        if any("\0" in one or not encodes(one) for one in given.values()):
+            raise Impossible("an argument holds a sign that no command can take")
+        program = process.find(run[0], files.folder)
+        if not program:
+            raise Impossible(f"there is no command {run[0]!r}")
+        if given and program.casefold().endswith((".cmd", ".bat")):
+            raise Refused(f"{run[0]} is a batch file, and Windows would read a part of an argument as a command")
+        secret = {name for name, held in os.environ.items() if SECRET.search(name) or PASSWORD.search(held)}
+        kept = {name: held for name, held in os.environ.items() if name not in secret or name.upper() in keep}
+        with tempfile.TemporaryFile() as out:
+            end = process.run([program, *filled], files.folder, out, timeout, environment=kept, alone=True)
+            text, cut = process.ending(out)
+        shown = "\n".join([end.reason, *(["(only the end is shown)"] if cut else []), text]).rstrip()
+        if end.code != 0:
+            raise Impossible(shown)
+        return shown
+
+    return act

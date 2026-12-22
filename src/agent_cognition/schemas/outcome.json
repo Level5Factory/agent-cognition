@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:outcome:1",
+  "title": "Outcome",
+  "description": "How an action ended: the data of an event of the kind outcome. Without one, nobody knows whether it happened.",
+  "type": "object",
+  "required": ["v", "answer", "text", "seconds"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "answer": {
+      "description": "Done, failed after it was tried, or refused before it began.",
+      "enum": ["done", "failed", "refused"]
+    },
+    "action": { "description": "The seq of the action, which is an event of the same run.", "type": "integer", "minimum": 1 },
+    "text": { "description": "What the agent is shown.", "type": "string" },
+    "seconds": { "type": "number", "minimum": 0 }
+  }
+}

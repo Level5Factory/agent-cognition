@@ -56,7 +56,7 @@ paths = ["src/**", "docs/**"]
 ```
 
 - **`checked`** is the day on which a person read the terms of that account: whether the vendor may train on what is sent, and how long it is kept. Accounts of one vendor can differ in this.
-- **`paths`** names the files that a hosted model may read; without it, any file. No part of the engine reads files for a model yet, so today it limits nothing. The parts that will do so must keep to it.
+- **`paths`** names the files that a hosted model may read; without it, any file. The engine's own [tools](ACTIONS.md) keep to it once they are given it, as shown there. It does not limit what you put into a prompt yourself, or what a command prints.
 - **A mistake allows nobody.** A key that is not known, a vendor in capital letters, or a day still to come stops every hosted model. A vendor without a day gets nothing.
 - **The list prevents mistakes, not lies.** Whoever writes the settings names the vendor, so nothing can tell if the name is wrong.
 - **A server on this machine can pass a request on**, as Ollama does for its cloud models. Then name the vendor, or switch that off, which `OLLAMA_NO_CLOUD=1` does for Ollama.

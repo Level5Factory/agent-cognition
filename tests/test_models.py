@@ -1,11 +1,13 @@
 import contextlib
 import json
 import socket
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
+from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,7 @@ from agent_cognition.settings import SettingsError
 
 HELLO: list[Message] = [{"role": "user", "content": "Hello, wörld"}]
 KEY = "sk-secret-123"
+ESCAPED = "\\u0073k-secret-123"  # the same, as JSON may write it
 VENDORS = {"some": Vendor(date(2026, 12, 22))}
 Answer = tuple[int, dict[str, str], bytes]
 
@@ -261,6 +264,25 @@ def test_a_busy_server_is_asked_again(server: Server) -> None:
     assert server.asked[0] == server.asked[2]
 
 
+@pytest.mark.parametrize(("seconds", "least", "most"), [(20, 15, 20), (-20, 0, 0)])
+def test_a_busy_server_can_name_a_time(server: Server, seconds: int, least: float, most: float) -> None:
+    server.answers = [error(503, "Later", retry_after=formatdate(time.time() + seconds, usegmt=True)), chat()]
+    reply, (waited,) = said(model(server))
+    assert (reply.text, least <= waited <= most) == ("Hi", True), waited
+
+
+def test_a_time_without_a_zone_is_that_of_greenwich(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    if sys.platform != "win32":
+        monkeypatch.setenv("TZ", "UTC+9")
+        time.tzset()
+    server.answers = [error(503, "Later", retry_after=time.asctime(time.gmtime(time.time() + 20))), chat()]
+    reply, waited = said(model(server))
+    if sys.platform != "win32":
+        monkeypatch.undo()
+        time.tzset()
+    assert (reply.text, len(waited)) == ("Hi", 1) and 15 <= waited[0] <= 20
+
+
 def test_a_busy_server_is_not_asked_for_ever(server: Server) -> None:
     server.answers = [error(500, "Oh no")]
     reply, waited = said(model(server))
@@ -279,7 +301,14 @@ def test_a_busy_server_is_not_asked_for_ever(server: Server) -> None:
         ((524, {}, b""), "the server answered 524"),
         ((404, {}, b"no such page " * 100), "the server answered 404: " + ("no such page " * 100)[:300]),
         ((403, {}, b""), "the server answered 403"),
+        (
+            (400, {}, json.dumps({"sent": KEY}).replace(KEY[0], f"\\u{ord(KEY[0]):04x}").encode()),
+            'the server answered 400: {"sent": "(the key)"}',
+        ),
         ((400, {}, b'{"error": "bad"}'), 'the server answered 400: {"error": "bad"}'),
+        ((400, {}, f'{{"sent": "{ESCAPED}"'.encode()), 'the server answered 400: {"sent": "(the key)"'),  # cut short
+        (error(400, json.dumps({"sent": ESCAPED})), 'the server answered 400: {"sent": "(the key)"}'),  # JSON in JSON
+        ((400, {}, ("\\u005c" + "u005c" * 9).encode()), "the server answered 400"),
     ],
 )
 def test_an_error_that_waiting_does_not_mend(server: Server, answer: Answer, reason: str) -> None:
@@ -427,6 +456,8 @@ def test_which_model_is_on_this_machine(url: str, local: bool) -> None:
         "https://example.com/v1/responses",
         "file:///v1/messages",
         "example.com/v1/messages",
+        "https://example..com/v1/messages",
+        "https://example.com:99999/v1/messages",
     ],
 )
 def test_an_address_that_is_not_taken(url: str) -> None:
@@ -492,6 +523,7 @@ extra = {{ reasoning_effort = "high" }}
         (f"{LOCAL}key = 'sk-secret-123'", "'key' must be the name of an environment variable, and never the key"),
         (f"{LOCAL}key = ['sk-secret-123']", "'key' must be the name of an environment variable"),
         (f"{LOCAL}extra = {{ day = 2026-12-22 }}", "date is not JSON serializable"),
+        (f"{LOCAL}cache = 'key'\nextra = {{ key = 'x' }}", "'extra' can't hold 'key'"),
         (f"{LOCAL}extra = {{ stream = true }}", "'extra' can't hold 'stream'"),
         (f'{LOCAL}cache = "messages"', "'cache' must be true, false or the name of a field"),
         (f'{LOCAL}cache = ""', "'cache' must be true, false or the name of a field"),
