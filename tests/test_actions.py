@@ -154,10 +154,14 @@ def test_the_log_takes_the_label_of_the_tool(tmp_path: Path) -> None:
 def test_what_could_not_be_read_is_told_without_the_path_of_the_machine(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def closed(path: Path) -> bytes:
-        raise PermissionError(13, "Permission denied", str(path))
-
     box = toolbox(tmp_path)
+    read = Path.read_bytes
+
+    def closed(path: Path) -> bytes:
+        if path.name == "a.txt":
+            raise PermissionError(13, "Permission denied", str(path))
+        return read(path)
+
     monkeypatch.setattr(Path, "read_bytes", closed)
     assert used(box, "search", text="one").text == "no line holds it\n(1 file could not be read)"
     assert used(box, "read", path="a.txt").text == "Permission denied"
