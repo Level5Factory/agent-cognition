@@ -11,8 +11,8 @@ import traceback
 from collections.abc import Sequence
 from pathlib import Path
 
-from agent_cognition import __version__, checks, measure
-from agent_cognition.events import LogError, Writer
+from agent_cognition import __version__, bench, checks, measure
+from agent_cognition.events import LogError, Writer, read
 from agent_cognition.history import HistoryError
 
 PASS, FAIL, NOT_CHECKED = 0, 1, 2
@@ -23,6 +23,11 @@ Exit code {PASS} is pass, {FAIL} is fail, and {NOT_CHECKED} is not checked, whic
 SETTINGS = f"the settings, {checks.SETTINGS} unless given; the checks run in the folder that holds them"
 
 MEASURE = "Count review rounds, repeated failures, people's comments, reverts and later fixes. Less is better."
+BENCH = f"""Let agents try tasks with a known answer, and count what each one solves, costs and takes.
+Every try is added to the log.  What the log knows already is not tried again.
+Exit code {PASS} means that every try got an answer, and {NOT_CHECKED} that some did not."""
+AGENTS = "a file that names the agents to try, and the command that starts each"
+UNFIT = "try no agent; see that each check refuses the untouched project and takes the solution"
 REVIEW = "a comment that fits this regular expression is a review; its first group, if any, is the reviewed commit"
 
 
@@ -60,6 +65,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     count.add_argument("--review-comment", type=_pattern, metavar="PATTERN", help=REVIEW)
     count.add_argument("--json", action="store_true", help="print the report as JSON")
     count.set_defaults(command=_measure)
+    trial = commands.add_parser("bench", help="try agents at tasks with a known answer", description=BENCH)
+    trial.add_argument("tasks", type=Path, metavar="FOLDER", help="holds the tasks, one file for each")
+    what = trial.add_mutually_exclusive_group(required=True)
+    what.add_argument("--agents", type=Path, metavar="FILE", help=AGENTS)
+    what.add_argument("--prove", action="store_true", help=UNFIT)
+    trial.add_argument("--agent", action="append", default=[], metavar="NAME", help="only this one; may be repeated")
+    trial.add_argument("--only", action="append", default=[], metavar="TASK", help="only this one; may be repeated")
+    trial.add_argument("--times", type=_above_zero, default=1, metavar="N", help="tries of each task; 1")
+    trial.add_argument("--log", type=Path, default=Path("bench.jsonl"), metavar="FILE", help="the log; bench.jsonl")
+    trial.add_argument("--json", action="store_true", help="print the counts as JSON")
+    trial.set_defaults(command=_bench)
     arguments = parser.parse_args(argv)
     for name in ("SIGTERM", "SIGHUP"):  # when one stops this program, the check that runs is stopped too
         number = getattr(signal, name, None)
@@ -130,6 +146,13 @@ def _measure(arguments: argparse.Namespace) -> int:
     return PASS
 
 
+def _often(chance: float | None) -> str:
+    """How often chance alone does the same, for a person.  It is never called impossible."""
+    if chance is None:
+        return ""
+    return f" (by chance in {'less than 1%' if chance < 0.01 else format(chance, '.0%')} of cases)"
+
+
 def _counted(found: measure.Measured) -> str:
     def cell(value: float | None) -> str:
         return "unknown" if value is None else f"{value:.4g}"
@@ -139,7 +162,54 @@ def _counted(found: measure.Measured) -> str:
     lines = ["  ".join(text.rjust(len(head)) for text, head in zip(row, heads, strict=True)) for row in [heads, *rows]]
     for one in found.differences:
         averages = f"{cell(one.labelled)} with {found.label}, {cell(one.others)} without"
-        often = "" if one.chance is None else "less than 1%" if one.chance < 0.01 else f"{one.chance:.0%}"
-        chance = often and f" (by chance in {often} of cases)"
-        lines.append(f"{one.measure.replace('_', ' ')}: {averages}: {one.says}{chance}")
+        lines.append(f"{one.measure.replace('_', ' ')}: {averages}: {one.says}{_often(one.chance)}")
+    return "\n".join(lines)
+
+
+def _bench(arguments: argparse.Namespace) -> int:
+    try:
+        tasks = bench.tasks(arguments.tasks, arguments.only)
+        if arguments.prove:
+            return _proven(tasks)
+        agents = bench.agents(arguments.agents, arguments.agent)
+        known = read(arguments.log).events if arguments.log.exists() else []
+        log = Writer(arguments.log)
+        for one in bench.trials(tasks, agents, arguments.times, bench.recorded(known, tasks, agents, arguments.times)):
+            log.add(bench.KIND, one.record())
+            print(_tried(one), file=sys.stderr, flush=True)
+        results = bench.recorded(read(arguments.log).events, tasks, agents, arguments.times)
+    except (bench.BenchError, LogError, OSError) as error:
+        print(f"the bench stopped: {error}", file=sys.stderr)
+        return NOT_CHECKED
+    found = bench.report(results)
+    _print(json.dumps(found.record(), indent=2) if arguments.json else _scored(found))
+    return NOT_CHECKED if any(score.not_checked for score in found.scores) else PASS
+
+
+def _proven(tasks: Sequence[bench.Task]) -> int:
+    wrong = [text for task in tasks for text in bench.unfit(task)]
+    _print("\n".join([*wrong, f"{len(tasks)} tasks, {len(wrong)} faults in them"]))
+    return FAIL if wrong else PASS
+
+
+def _tried(one: bench.Result) -> str:
+    cost = "" if one.cost is None else f", ${one.cost:.2f}"
+    answer = {"pass": "solved", "fail": "not solved"}.get(one.answer, one.answer)
+    return f"{answer:<11}  {one.agent}  {one.task}  {one.reason} ({one.seconds:.0f} s{cost})"
+
+
+def _scored(found: bench.Report) -> str:
+    def cell(value: float | None, form: str) -> str:
+        return "unknown" if value is None else format(value, form)
+
+    rows = [["agent", "solved", "with a fault", "not checked", "cost", "tokens in", "tokens out", "seconds"]]
+    for one in found.scores:
+        solved = (f"{one.solved} of {one.tries}", f"{one.faults_solved} of {one.faults_tried}", str(one.not_checked))
+        tokens = (cell(one.input_tokens, ",.0f"), cell(one.output_tokens, ",.0f"))
+        rows.append([one.agent, *solved, cell(one.cost, ".3f"), *tokens, cell(one.seconds, ".0f")])
+    widths = [max(len(row[n]) for row in rows) for n in range(len(rows[0]))]
+    lines = ["  ".join(text.rjust(width) for text, width in zip(row, widths, strict=True)) for row in rows]
+    for two in found.differences:
+        averages = f"{two.first} {cell(two.first_average, '.3g')}, {two.second} {cell(two.second_average, '.3g')}"
+        lines.append(f"{two.measure}: {averages}: {two.says}{_often(two.chance)}")
     return "\n".join(lines)

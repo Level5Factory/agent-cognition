@@ -2,7 +2,7 @@
 
 Each package is one issue, opened when its milestone starts. Each milestone is a new minor version. The design is in [ARCHITECTURE.md](ARCHITECTURE.md), and the reasons are in [PLAN.md](PLAN.md).
 
-**Done:** C1 to C4 in v0.1.0, and C5 in v0.1.1.
+**Done:** C1 to C4 in v0.1.0, and C5 in v0.1.1. The benchmark runner of C6 is in v0.1.2.
 
 | Milestone | What a project can do afterwards |
 | --- | --- |

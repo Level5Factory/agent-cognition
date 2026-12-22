@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:bench-result:1",
+  "title": "Bench result",
+  "description": "One try of an agent at a task: the data of an event of the kind bench-result. null means unknown.",
+  "type": "object",
+  "required": [
+    "v", "task", "task_digest", "kind", "fault", "agent", "agent_digest", "vendor", "model", "attempt", "answer",
+    "reason", "seconds", "cost", "input_tokens", "output_tokens", "printed", "check_printed"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "task": { "type": "string" },
+    "task_digest": { "description": "Two results with the same digest are of the same task.", "type": "string" },
+    "kind": { "description": "What sort of work the task is.", "type": "string" },
+    "fault": { "description": "What was planted in the task, if anything.", "type": ["string", "null"] },
+    "agent": { "type": "string" },
+    "agent_digest": { "description": "Changes when the settings of the agent change.", "type": "string" },
+    "vendor": { "type": ["string", "null"] },
+    "model": { "type": ["string", "null"] },
+    "attempt": { "description": "1 for the first try of the task by this agent.", "type": "integer", "minimum": 1 },
+    "answer": { "description": "pass means solved.", "enum": ["pass", "fail", "not checked"] },
+    "reason": { "type": "string" },
+    "seconds": { "description": "How long the agent took.", "type": "number", "minimum": 0 },
+    "cost": { "description": "In dollars, as the agent told it.", "type": ["number", "null"] },
+    "input_tokens": { "type": ["number", "null"] },
+    "output_tokens": { "type": ["number", "null"] },
+    "printed": { "description": "The end of what the agent printed.", "type": "string" },
+    "check_printed": { "description": "The end of what the hidden check printed.", "type": "string" }
+  }
+}

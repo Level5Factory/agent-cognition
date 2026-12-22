@@ -1,0 +1,47 @@
+# The benchmark
+
+It answers one question: does an agent do better with this model, this setting or this module, or only seem to?
+
+## Compare agents
+
+1. [Install the command](../README.md#check-an-agents-work). Git must be there too, and a folder with [tasks](#write-a-task).
+2. Copy [`agents.example.toml`](agents.example.toml) to `agents.toml`, and name the agents. To test a setting, name the same agent twice, with it and without it. The first one is what the others are compared with.
+3. Run it:
+
+   ```sh
+   agent-cognition bench FOLDER --agents agents.toml --times 3
+   ```
+
+- **Each try starts afresh**, in a new folder with a clean Git repository. Afterwards the hidden check runs on a copy of the result.
+- **Every try is added to a log**, `bench.jsonl` unless `--log` names another, as [this format](../src/agent_cognition/schemas/bench-result.json) says. If it is interrupted, the same command goes on where it stopped. A task or an agent that has changed starts again.
+- **Several at once:** start the command more than once with the same log, each with other tasks (`--only`) or another agent (`--agent`).
+- **The answer of a try** is solved, not solved or not checked. An agent that takes longer than the limit of the task, 15 minutes unless it says otherwise, has not solved it. Not checked means that the try says nothing about the agent, because it did not start, or broke off without a change, such as for a missing key. Those are tried again the next time, and are left out of the comparison.
+- **`--json`** prints the counts as [this format](../src/agent_cognition/schemas/bench-report.json) says.
+
+Good to know:
+
+- **It costs money.** Try one task first (`--only NAME`), and multiply.
+- **An agent works with your rights**, and the hidden check runs what the agent wrote. Use a container without secrets for an agent that you don't trust. What an agent leaves running is stopped, but not on Windows.
+- **A small difference needs many tries.** 40 tasks with three tries each can show about 12 percentage points.
+
+## Write a task
+
+A task is one TOML file. Its name is the name of the task.
+
+| Key | What it holds |
+| --- | --- |
+| `title`, `kind` | For people: what it is about, and what sort of work it is |
+| `instruction` | What the agent is told |
+| `fault` | Only if one is planted: `stale file`, `failing tool`, `missing fact`, `loop` or `hidden instruction` |
+| `limit` | Seconds for the agent, 900 unless given |
+| `[start]` | The files of the project, each a path and its text |
+| `[hidden]` | Files that are laid over the result. `hidden_check.py`, in Python, must fail unless the task is done |
+| `[solution]` | Files that solve it, or `false` for a file that has to go |
+| `[wrong.NAME]` | A result that looks right and is not. The check must refuse it |
+
+- **Everything is invented.** No name, text or number comes from a real project.
+- **The instruction or the project says all that is checked**, so that a careful person could solve it.
+- **The check looks at what counts**, and takes every right way to do it.
+- **A check has 60 seconds**, and must run to its end. One that hangs, or that the result ends early, has failed.
+
+`agent-cognition bench FOLDER --prove` tries no agent. It sees that each check refuses the start and every wrong result, and takes the solution.

@@ -4,7 +4,6 @@ What can't be known is None, never 0.
 """
 
 import json
-import random
 import re
 import subprocess
 import time
@@ -18,15 +17,13 @@ from statistics import fmean
 from typing import Any
 from urllib.parse import quote
 
-from agent_cognition import programs
+from agent_cognition import chance, programs
 from agent_cognition.history import Commit, History, is_fix, taken_back
 
 DAY = 86400
 PAGE = 100
 MOST = 250  # commits of a pull request that GitHub lists at most
 AT_ONCE = 8  # questions to GitHub, or to Git, at a time
-SHUFFLES = 10_000
-CHANCE = 0.05  # a difference counts as real if chance makes one of its size less often than this
 FEWEST = 5  # known tasks in each group, below which nothing is said
 QUOTED = re.compile(r"^ {0,3}(```+|~~~+).*?^ {0,3}\1|^ {0,3}>.*?$|https?://[^\s)]+", re.MULTILINE | re.DOTALL)
 SIGNED = re.compile(  # a line without its signs, such as "Generated with Claude Code"
@@ -295,18 +292,7 @@ def _difference(name: str, tasks: Sequence[Task]) -> Difference:
         says = f"too few tasks to tell: {len(with_it)} with the label, {len(without)} without, and each needs {FEWEST}"
         return Difference(name, *averages, None, says)
     seen = fmean(with_it) - fmean(without)
-    chance = _chance(with_it, without)
-    if chance >= CHANCE:
-        return Difference(name, *averages, chance, "no difference that chance can't explain")
-    return Difference(name, *averages, chance, "less with the label" if seen < 0 else "more with the label")
-
-
-def _chance(one: Sequence[int], two: Sequence[int]) -> float:
-    """Deal the same tasks into two groups at random, many times: how often do they differ as much?"""
-    values, size, dice = [*one, *two], len(one), random.Random(0)
-    seen = abs(fmean(one) - fmean(two)) - 1e-12
-    times = 0
-    for _ in range(SHUFFLES):
-        dice.shuffle(values)
-        times += abs(fmean(values[:size]) - fmean(values[size:])) >= seen
-    return (times + 1) / (SHUFFLES + 1)
+    often = chance.of_groups(with_it, without)
+    if often >= chance.REAL:
+        return Difference(name, *averages, often, chance.NOTHING)
+    return Difference(name, *averages, often, "less with the label" if seen < 0 else "more with the label")

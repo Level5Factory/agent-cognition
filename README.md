@@ -2,7 +2,7 @@
 
 A light engine that helps AI agents do better work, with any vendor's model. It is built in small parts, and a project uses only those that help it.
 
-**What works today:** `agent-cognition check`, which proves an agent's work, and `agent-cognition measure`, which counts whether anything helps. Neither needs a model. The rest is on the [roadmap](docs/ROADMAP.md).
+**What works today:** `agent-cognition check`, which proves an agent's work, `agent-cognition measure`, which counts whether anything helps in your project, and `agent-cognition bench`, which compares agents on tasks with a known answer. None of them needs a model of its own. The rest is on the [roadmap](docs/ROADMAP.md).
 
 ## Check an agent's work
 
@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.1
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.2
    ```
 
    `pipx install` takes the same address.
@@ -75,6 +75,16 @@ agent-cognition measure OWNER/NAME --last 40 --compare with-check  # those with 
 For a fair trial, give the label to every other pull request before the work on it starts, and do about 20 of each. The answer says how often chance alone would make a difference of that size, and says "too few tasks to tell" when that is so. What can't be known is shown as unknown, never as 0.
 
 The counts are signs, not proof. A fix that adds lines without replacing any is not seen, for example, and lines where only a version differs are left out. Reverts and later fixes are unknown until the 14 days are over; `--days` sets another number. The [format](src/agent_cognition/schemas/measure-report.json) of `--json` is published.
+
+## Compare agents, models or settings
+
+`bench` gives each agent the same tasks: an invented project, an instruction, and a check that the agent never sees. It counts what each one solves, costs and takes, and says whether chance could explain the difference.
+
+```sh
+agent-cognition bench FOLDER --agents agents.toml --times 3
+```
+
+An agent is a command, so it can come from any vendor. [bench/README.md](bench/README.md) shows how to name agents and how to write tasks of your own.
 
 ## More
 
