@@ -30,7 +30,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - id: review
-        uses: Level5Factory/common-agent-infrastructure-operations/actions/review@17553a40ce51e28a9669a7933653a99bd6a7db71
+        uses: Level5Factory/common-agent-infrastructure-operations/actions/review@4ef3e51df36372b881d117ee0610b68910119644
         with:
           claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -47,7 +47,7 @@ jobs:
       checks: read
       statuses: read
     steps:
-      - uses: Level5Factory/common-agent-infrastructure-operations/actions/merge@17553a40ce51e28a9669a7933653a99bd6a7db71
+      - uses: Level5Factory/common-agent-infrastructure-operations/actions/merge@4ef3e51df36372b881d117ee0610b68910119644
         with:
           checks: |
             build: build
