@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -53,14 +54,20 @@ def test_every_change_is_taken_back(folder: Path) -> None:
     assert all_of(folder) == second
 
 
-def test_the_copies_stay_out_of_the_project_and_out_of_reach_of_others(folder: Path) -> None:
+@pytest.mark.parametrize("ignored", [None, "", "log.jsonl\n!undo.git\n"])
+def test_the_copies_stay_out_of_the_project_and_out_of_reach_of_others(folder: Path, ignored: str | None) -> None:
     subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
     (folder / ".env").write_text("a secret")
+    if ignored is not None:
+        (folder / ".agent-cognition").mkdir()
+        (folder / ".agent-cognition/.gitignore").write_text(ignored)
     Snapshots(folder).take()
-    shown = subprocess.run(
-        ["git", "status", "--short", "-uall"], cwd=folder, capture_output=True, text=True, check=True
+    subprocess.run(["git", "-c", "core.safecrlf=false", "add", "-A"], cwd=folder, check=True, capture_output=True)
+    known = subprocess.run(["git", "ls-files"], cwd=folder, capture_output=True, text=True, check=True).stdout.split()
+    assert ".env" in known
+    assert [name for name in known if name.startswith(".agent-cognition")] == (
+        [] if ignored is None else [".agent-cognition/.gitignore"]
     )
-    assert ".env" in shown.stdout and ".agent-cognition" not in shown.stdout
     if sys.platform != "win32":
         assert (folder / ".agent-cognition/undo.git").stat().st_mode & 0o77 == 0
 
@@ -320,6 +327,55 @@ def test_the_rights_of_what_comes_back(folder: Path, monkeypatch: pytest.MonkeyP
     assert rights() == first
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such rights")
+def test_a_private_file_that_was_gone_is_private_again(folder: Path) -> None:
+    def rights() -> dict[str, int]:
+        return {name: (folder / name).stat().st_mode & 0o777 for name in names}
+
+    names = {"key": 0o600, "team": 0o640, "own": 0o700, "own/x": 0o644, "own/ä b/y": 0o755, "out/log": 0o600}
+    for name, mode in names.items():
+        place = folder / name
+        if name != "own":
+            place.parent.mkdir(exist_ok=True)
+            place.write_bytes(b"1")
+            place.chmod(mode)
+    (folder / "own").chmod(0o700)
+    copies, start = Snapshots(folder), Snapshots(folder).take()  # which passes over out/log
+    first = rights()
+    before = copies.take(["out/log"])
+    assert (first, before.split("-")[1] != start.split("-")[1]) == (names, True)
+    (folder / "a.txt").chmod(0o600)
+    (folder / "src").chmod(0o700)
+    last = copies.take()
+    for copy in (before, start, last):
+        for name in ("key", "team", "out/log", "a.txt"):
+            (folder / name).unlink()
+        for name in ("own", "src"):
+            shutil.rmtree(folder / name)
+        copies.restore(copy)
+        assert rights() == first
+        closed = [(folder / name).stat().st_mode & 0o77 == 0 for name in ("a.txt", "src")]
+        assert closed == [copy == last] * 2
+    (folder / "new").write_bytes(b"x")
+    (folder / "new").chmod(0o600)
+    now, _ = copies.restore(before)
+    assert not (folder / "new").exists()
+    copies.restore(now)
+    assert (folder / "new").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows has junctions")
+def test_a_junction_is_a_plain_folder(folder: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
+    other = tmp_path_factory.mktemp("other")
+    (other / "x").write_bytes(b"1")
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(folder / "j"), str(other)], check=True, capture_output=True)
+    copies = Snapshots(folder)
+    before = copies.take()
+    (other / "x").write_bytes(b"2")
+    assert copies.restore(before)[1] == ["j/x"]
+    assert (other / "x").read_bytes() == b"1"
+
+
 def test_an_undo_that_fails_names_a_copy_of_what_was_there(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     copies = Snapshots(folder)
     before, git = copies.take(), copies._git
@@ -446,30 +502,57 @@ def test_a_new_file_that_can_not_be_deleted(folder: Path) -> None:
 
 
 def test_a_store_that_came_with_the_project(folder: Path) -> None:
+    copies = Snapshots(folder)
+    before = copies.take()
+    moved = folder.rename(folder.with_name("moved"))
+    (moved / "a.txt").write_bytes(b"x")
+    assert Snapshots(moved).restore(before)[1] == ["a.txt"]  # it is still the same one
+    shutil.copytree(moved, folder)
+    there = {path: path.is_file() and path.read_bytes() for path in folder.rglob("*")}
+    copies = Snapshots(folder)
+    for use in (copies.take, lambda: copies.restore(before), lambda: copies.changed(before, before)):
+        with pytest.raises(SnapshotError, match=r"undo\.git was not made here"):
+            use()
+    assert {path: path.is_file() and path.read_bytes() for path in folder.rglob("*")} == there
+    shutil.rmtree(copies.store)
+    assert copies.take().split("-")[0] == before.split("-")[0]
+
+
+@pytest.mark.parametrize("held", ["config", "index", "refs/replace/x", "objects/x", "made/x"])
+def test_any_part_of_a_store_that_came_with_the_project(folder: Path, held: str) -> None:
+    place = folder / ".agent-cognition/undo.git" / held
+    place.parent.mkdir(parents=True)
+    place.write_bytes(b"x")
+    for _ in range(2):
+        with pytest.raises(SnapshotError, match="was not made here"):
+            Snapshots(folder).take()
+    assert place.read_bytes() == b"x"
+
+
+def test_what_the_engine_takes_from_its_store(folder: Path) -> None:
     ran = folder.parent / f"{folder.name}-ran"
     config = f'[core]\nfsmonitor = {program(ran)}\n[filter "x"]\nclean = {program(ran)}\nrequired\n'
-    store = folder / ".agent-cognition/undo.git"
+    copies, first = Snapshots(folder), all_of(folder)
+    before, store = copies.take(), copies.store
+    subprocess.run(["git", "init", "-q", "--bare", str(store / "other")], check=True)
     for place in (store, store / "other"):  # the second is where the first says that its settings are
-        subprocess.run(["git", "init", "-q", "--bare", str(place)], check=True)
         (place / "config").write_text(config)
         (place / "info/attributes").write_text("* filter=x\n")
     (store / "commondir").write_text("other")
-    if sys.platform != "win32":  # what a Git that trusts it would do
-        subprocess.run(["git", f"--git-dir={store}", f"--work-tree={folder}", "add", "a.txt"], cwd=folder, check=True)
-        ran.unlink()
-    copies, first = Snapshots(folder), all_of(folder)
-    before = copies.take()
     (folder / "a.txt").write_bytes(b"x")
-    (store / "config").write_text(config)
+    if sys.platform != "win32":  # what a Git that trusts it would do
+        own = {**os.environ, "GIT_DIR": str(store), "GIT_WORK_TREE": str(folder), "GIT_INDEX_FILE": f"{ran}-index"}
+        subprocess.run(["git", "add", "a.txt"], cwd=folder, env=own, check=True)
+        ran.unlink()
+    old, new = (copies._git("rev-parse", f"{copy.split('-')[1]}:a.txt").strip() for copy in (before, copies.take()))
+    copies._git("replace", old, new)
     assert copies.restore(before)[1] == ["a.txt"]
     assert all_of(folder) == first
     assert not ran.exists() and not (store / "commondir").exists()
-    if sys.platform != "win32":
-        assert store.stat().st_mode & 0o77 == 0
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows seldom lets anybody make a link")
-@pytest.mark.parametrize("name", ["", "undo.git", "undo.git/in-use", "undo.git/index", "undo.git/refs/heads/copies"])
+@pytest.mark.parametrize("name", ["", "undo.git", "undo.git/in-use"])
 def test_a_store_that_leads_elsewhere(folder: Path, name: str) -> None:
     link, other = folder / ".agent-cognition" / name, folder / "src"
     link.parent.mkdir(parents=True, exist_ok=True)
@@ -487,6 +570,19 @@ def test_a_copy_that_the_engine_did_not_make(folder: Path) -> None:
         other = copies._git("commit-tree", tree, "-p", commit, given=about).strip()
         with pytest.raises(SnapshotError, match="the engine did not make"):
             copies.restore(f"{tree}-{other}")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows seldom lets anybody make a link")
+@pytest.mark.parametrize("name", ["made", "index", "config", "refs/heads/copies"])
+def test_a_part_of_the_store_that_leads_elsewhere(folder: Path, name: str) -> None:
+    copies = Snapshots(folder)
+    copies.take()
+    (copies.store / name).unlink()
+    (copies.store / name).symlink_to(folder / "a.txt")
+    first = all_of(folder)
+    with pytest.raises(SnapshotError, match=f"{name} leads elsewhere"):
+        copies.take()
+    assert all_of(folder) == first
 
 
 def test_copies_that_can_not_be_made(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -11,9 +11,10 @@ import stat
 import subprocess
 import tempfile
 from collections.abc import Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from functools import cache
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 from agent_cognition import programs
 from agent_cognition.events import LogError, locked
@@ -23,10 +24,11 @@ OWN = ".agent-cognition"
 PLACE = Path(OWN, "undo.git")
 NEW = "does not have a commit checked out"  # what Git says of a repository inside that is still empty
 LOST = ("could not open directory", "unable to unlink")  # it only warns that it left something out, or in place
-KEPT = {"index", "index.lock", "in-use", "objects", "refs"}  # all that the engine takes from its store
+LOCK, MADE = "in-use", "made"
+KEPT = {".gitignore", "index", "index.lock", LOCK, MADE, "objects", "refs"}  # all that the engine takes from its store
 NOBODY = {f"GIT_{who}_{what}": "nobody" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
 # Each copy is a commit on the one before.  Its name is that of its tree, which is the same for the same files, and its
-# own.  Its message says which of the files asked for were `missing`, and what Git `passed` over.
+# own.  Its message says which of the files asked for were `missing`, what Git `passed` over, and what was `closed`.
 LAST = "refs/heads/copies"
 ID = re.compile("[0-9a-f]{40}(?:[0-9a-f]{24})?")
 REPOSITORY = "160000 "  # how the line of a repository inside begins
@@ -46,6 +48,8 @@ class Snapshots:
     def __init__(self, folder: Path) -> None:
         self.folder = folder.resolve()
         self.store = self.folder / PLACE
+        os.umask(umask := os.umask(0o077))
+        self.usual = 0o777 & ~umask  # what others may do with a new folder
 
     def take(self, names: Iterable[str] = ()) -> str:
         """Copy the files as they are now, and those with these names in any case.  The answer names the copy."""
@@ -64,7 +68,7 @@ class Snapshots:
             others = self._since(old, LAST)[1]
             # What has to go may be in no copy yet, because Git ignores it by now.
             back = dict.fromkeys(self._about(old)["missing"], False)
-            back |= dict.fromkeys(self._tree(old), True)
+            back |= dict.fromkeys(tree := self._tree(old), True)
             back |= {name: held is not None for name, held in others.items()}
             way = set(self._in_the_way(back)).difference(self._tree())
             now = self._take(way, (name for name, is_file in back.items() if is_file and not self._mode(name)))
@@ -72,7 +76,7 @@ class Snapshots:
             files, others = self._since(old, self._commit(now))
             held = {name: known for name, known in others.items() if known}
             try:
-                self._write(self._with(old, held) if held else old, files)
+                self._write(self._with(old, held) if held else old, files, self._closed_since(old, tree))
             except (SnapshotError, OSError) as error:
                 raise SnapshotError(f"{error} (what was there until now is in the copy {now})") from None
             return now, list(files)
@@ -80,22 +84,24 @@ class Snapshots:
     @contextmanager
     def _alone(self) -> Iterator[None]:
         """One process at a time, or it could lose a copy that another has just named."""
-        self._no_links(self.store.parent, self.store, self.store / "in-use")
+        self._no_links(self.store.parent, self.store, self.store / LOCK)
         home(self.folder)
         self.store.mkdir(exist_ok=True)
         self.store.chmod(0o700)  # there are secrets among the files
         try:
-            with open(self.store / "in-use", "a+b", buffering=0) as file, locked(file, "the copies"):
+            with open(self.store / LOCK, "a+b", buffering=0) as file, locked(file, "the copies"):
                 self._set_up()
                 yield
         except LogError as error:
             raise SnapshotError(str(error)) from None
 
     def _set_up(self) -> None:
-        """Write the settings anew each time: a project can bring its own, and Git runs the commands that they name."""
+        """Write the settings anew each time, because Git runs the commands that they name."""
         for folder in ("", "objects", "refs", "refs/heads"):
             place = self.store / folder
             self._no_links(*(place.iterdir() if place.is_dir() else ()))
+        self._see_made()
+        (self.store / ".gitignore").write_text("*\n", encoding="utf-8")  # whatever the one above it says
         for place in (*self.store.iterdir(), self.store / "objects/info"):
             if place.is_dir() and place.name not in KEPT:
                 shutil.rmtree(place)
@@ -108,6 +114,17 @@ class Snapshots:
         (info / "exclude").write_text(f"/{OWN}/\n{skipped}", encoding="utf-8", newline="\n")
         (info / "attributes").write_text(PLAIN, encoding="utf-8", newline="\n")
 
+    def _see_made(self) -> None:
+        """Take no store that came with the project: its copies could hold anything.
+
+        The system notes when a file was made or last got its rights, and nobody can set that: a clone has another time.
+        """
+        made, when = self.store / MADE, str((self.store / LOCK).stat().st_ctime_ns)
+        if {place.name for place in self.store.iterdir()} <= {LOCK, MADE} and not made.is_dir():
+            made.write_text(when, encoding="utf-8")
+        elif not made.is_file() or made.read_bytes() != when.encode():
+            raise SnapshotError(f"{PLACE.as_posix()} was not made here, so it can't be trusted. Delete it first")
+
     def _no_links(self, *places: Path) -> None:
         for place in filter(is_link, places):
             name = place.relative_to(self.folder).as_posix()
@@ -117,13 +134,14 @@ class Snapshots:
         """Copy the files.  Those that are `gone` are known to be missing."""
         self._forget_repositories()  # which are there if the engine was stopped in the next step
         self._git("add", "-A", "--ignore-errors", passing=NEW)
-        self._forget_repositories()
+        files = self._forget_repositories()
         modes = {name: self._mode(name) for name in names}
         self._see_outside(modes)
         if there := sorted(name for name, mode in modes.items() if stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
             self._git("--literal-pathspecs", "add", "-f", *FROM_INPUT, given="\0".join(there))
             self._see_kept(there)
         missing = sorted({*gone, *(name for name, mode in modes.items() if not mode)})
+        closed = self._closed([*files, *there])
         tree = self._git("write-tree").strip()
         # What Git passes over, each file or a whole folder: nobody can tell later what was in it, or that it was not.
         states = self._git("status", *STATES).split("\0")
@@ -132,18 +150,33 @@ class Snapshots:
         if last and last[1] == tree:
             known = self._about(last[0])
             still = not any(map(self._mode, known["missing"]))
-            if still and known["passed"] == passed and set(missing) <= set(known["missing"]):
+            same = (known["passed"], known["closed"]) == (passed, closed)
+            if still and same and set(missing) <= set(known["missing"]):
                 return f"{tree}-{last[0]}"
-        about, parent = json.dumps({"missing": missing, "passed": passed}), ("-p", last[0]) if last else ()
-        commit = self._git("commit-tree", tree, *parent, given=about).strip()
+        about, parent = {"missing": missing, "passed": passed, "closed": closed}, ("-p", last[0]) if last else ()
+        commit = self._git("commit-tree", tree, *parent, given=json.dumps(about)).strip()
         self._git("update-ref", LAST, commit, last[0] if last else "")
         return f"{tree}-{commit}"
 
-    def _forget_repositories(self) -> None:
-        """Git looks at the changes in a repository inside that it knows, and runs the commands of its settings."""
-        inside = [line for line in self._git("ls-files", "-s", "-z").split("\0") if line.startswith(REPOSITORY)]
-        if inside:
+    def _forget_repositories(self) -> list[str]:
+        """Git looks at the changes in a repository inside that it knows, and runs the commands of its settings.
+
+        The answer names the files that Git knows.
+        """
+        lines = self._git("ls-files", "-s", "-z").split("\0")[:-1]
+        if inside := [line for line in lines if line.startswith(REPOSITORY)]:
             self._git("update-index", "-z", "--index-info", given="".join(f"0{line[6:]}\0" for line in inside))
+        return [line.partition("\t")[2] for line in lines if not line.startswith(REPOSITORY)]
+
+    def _closed(self, names: Iterable[str]) -> dict[str, int]:
+        """The rights of those files, and of their folders, that fewer can read than new ones."""
+        found = {}
+        for name in sorted(_places(names)):
+            with suppress(FileNotFoundError):
+                mode = os.lstat(self.folder / name).st_mode
+                if not stat.S_ISLNK(mode) and self.usual & (0o555 if stat.S_ISDIR(mode) else 0o444) & ~mode:
+                    found[name] = stat.S_IMODE(mode)
+        return found
 
     def _see_outside(self, names: Iterable[str]) -> None:
         """Git keeps no file of a repository inside, unless it kept some before the folder became one."""
@@ -172,11 +205,11 @@ class Snapshots:
                 return commit
         raise SnapshotError(f"there is no copy {copy}")
 
-    def _about(self, commit: str) -> dict[str, list[str]]:
-        """What a copy says beside its files: those that were asked for and `missing`, and what Git `passed` over."""
+    def _about(self, commit: str) -> dict[str, Any]:
+        """What a copy says beside its files: see LAST."""
         try:
             found = json.loads(self._git("show", "-s", "--format=%B", commit))
-            return {part: list(found[part]) for part in ("missing", "passed")}
+            return {"missing": list(found["missing"]), "passed": list(found["passed"]), "closed": dict(found["closed"])}
         except (ValueError, TypeError, KeyError):
             raise SnapshotError(f"the engine did not make the copy {commit}") from None
 
@@ -224,17 +257,31 @@ class Snapshots:
         changed += [name for name, held in others.items() if held != differ.get(name)]
         return {name: differ.get(name) for name in sorted(changed)}, others
 
-    def _write(self, copy: str, names: Iterable[str]) -> None:
-        """Bring back a copy, which changes the files with these names.  Each keeps the rights of the one before it."""
-        os.umask(umask := os.umask(0o077))
-        rights = {name: mode if stat.S_ISREG(mode := self._mode(name)) else ~umask for name in names}
+    def _closed_since(self, old: str, tree: Iterable[str]) -> dict[str, int]:
+        """The rights in a copy of these files, and those that a later one knows of files that the old one lacks."""
+        closed: dict[str, int] = {}
+        for about in self._git("log", "--format=%B", f"{old}..{LAST}").splitlines()[::-1]:
+            closed = (json.loads(about)["closed"] if about else {}) | closed  # what was known first counts
+        mine: dict[str, int] = self._about(old)["closed"]
+        held = _places(tree)
+        return {name: mode for name, mode in closed.items() if name not in held} | mine
+
+    def _write(self, copy: str, names: Iterable[str], closed: Mapping[str, int]) -> None:
+        """Bring back a copy, which changes the files with these names.
+
+        Each keeps the rights of the one before it.  Where none is, it is as closed as it was, or like a new one.
+        """
+        rights = {}
+        for name in names:
+            mode = self._mode(name)
+            rights[name] = mode if stat.S_ISREG(mode) else closed.get(name, self.usual)
         folders = {up: self._mode(str(up)) for name in rights for up in PurePosixPath(name).parents}
         try:
             self._git("read-tree", "--reset", "-u", copy, umask=0o077)  # so that nobody reads one before it is closed
         finally:
             for up, there in folders.items():
                 if stat.S_ISDIR(mode := self._mode(str(up))) and mode != there:
-                    new = mode | 0o777 & ~umask
+                    new = closed.get(str(up), mode | self.usual)
                     (self.folder / up).chmod(stat.S_IMODE(there if stat.S_ISDIR(there) else new))
             for name, there in rights.items():
                 if stat.S_ISREG(mode := self._mode(name)) and mode != there:
@@ -261,7 +308,8 @@ class Snapshots:
         """What Git answers.  It may complain only of what the text to let pass says."""
         own = {name: held for name, held in os.environ.items() if not name.upper().startswith("GIT_")}
         own |= {"GIT_DIR": str(self.store), "GIT_WORK_TREE": str(self.folder), "GIT_CONFIG_NOSYSTEM": "1"}
-        own |= {"GIT_CONFIG_GLOBAL": os.devnull, "LC_ALL": "C", **NOBODY, **(where or {})}
+        own |= {"GIT_CONFIG_GLOBAL": os.devnull, "HOME": str(self.store), "XDG_CONFIG_HOME": str(self.store)}
+        own |= {"GIT_NO_REPLACE_OBJECTS": "1", "LC_ALL": "C", **NOBODY, **(where or {})}
         settings = ["core.autocrlf=false", "core.longpaths=true", "gc.auto=0", "advice.addEmbeddedRepo=false"]
         settings.append(f"core.excludesFile={os.devnull}")  # only the project says what is passed over
         settings.append(f"core.hooksPath={os.devnull}")
@@ -288,6 +336,16 @@ class Snapshots:
 
 def _fail(error: OSError) -> None:
     raise SnapshotError(f"the folder {Path(error.filename).name} can't be opened, so what is in it can't be kept")
+
+
+def _places(names: Iterable[str]) -> set[str]:
+    """The files with these names, and their folders."""
+    places: set[str] = set()
+    for name in names:
+        while name and name not in places:
+            places.add(name)
+            name = name.rpartition("/")[0]
+    return places
 
 
 def _listed(told: str) -> Iterator[tuple[str, str | None]]:

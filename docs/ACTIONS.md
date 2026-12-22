@@ -14,12 +14,14 @@ Before each action that can change something, the engine keeps a copy of the pro
 
 - **Git keeps the copies**, in `.agent-cognition/undo.git`. The project need not use Git, and its own history is not touched. Without Git 2.28 or newer on the machine, nothing can be changed.
 - **No copy, no change.** That also holds for a file in a repository inside the project, and if a file or folder can't be read. Open it, or name it in `.gitignore`.
+- **The copies count only where they were made.** If `undo.git` came with a clone, or you copied or restored the whole project, or gave all its files other rights, nothing can be changed until you delete `undo.git`.
 - **All files go back, not only those of one action.** What you changed since then goes back too. The undo keeps a copy of that as well, and its entry in the log names it. If it can't keep something that would be lost, it changes nothing.
 - **Give each agent a folder of its own**, such as a Git worktree. What others change at the same time counts as changed by the action, and goes back with it.
 - **What `.gitignore` names is not covered**, nor is a repository inside the project or a folder such as `node_modules`. Only a file that `write`, `replace` or `delete` changes is kept in any case, from before its first change. An undo leaves the others as they are, also if `.gitignore` has changed since. So call a command `undoable` only if it changes no other files.
-- **Files that the agent may not see are copied too**, such as `.env`, because a command can change them. The copies stay on this machine, and your own Git passes over them. On Linux and macOS only you can open their folder. On Windows, see to its rights yourself.
-- **Only files go back.** One that was deleted gets the rights of a new file. A message that was sent, or a row in a database, does not.
+- **Files that the agent may not see are copied too**, such as `.env`, because a command can change them. The copies stay on this machine, and your own Git passes over them, whatever your `.gitignore` says. On Linux and macOS only you can open their folder. On Windows, see to its rights yourself.
+- **Only files go back.** One that was deleted is as closed to others as it was, and else has the rights of a new file. On Windows, the files behind a junction go back too. A message that was sent, or a row in a database, does not.
 - **To free the space**, delete the folder `undo.git` between two runs.
+- **If the engine was killed**, a file such as `index.lock` can stay in `undo.git`. Then each change fails and names it. Delete it once no Git works there any more.
 
 ## Give an agent your own commands
 
@@ -86,4 +88,4 @@ if answer.value is not None:
 - **`allowed`** is the most that the agent may change: `nothing` unless you set it. It is not even told about a tool that can do more.
 - **An outcome is `done`, `failed` or `refused`.** Its text is meant for the agent, so that it can go on.
 - **The log holds the action before it happens**, and its outcome afterwards, in published formats: [action](../src/agent_cognition/schemas/action.json), [outcome](../src/agent_cognition/schemas/outcome.json) and [undo](../src/agent_cognition/schemas/undo.json). The outcome names the number of its action. An action without an outcome may have happened or not.
-- **The log holds private things too:** each text that the agent read or wrote, and what commands printed. So keep it out of Git and to yourself.
+- **The log holds private things too:** each text that the agent read or wrote, and what commands printed. So keep it out of Git and to yourself. The best place is `.agent-cognition`, because an undo takes back a log that is elsewhere in the project.
