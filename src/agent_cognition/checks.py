@@ -156,9 +156,11 @@ def _command(check: Check, folder: Path) -> Result:
 def _finish(command: list[str], folder: Path, file: IO[bytes], timeout: float) -> int | str:
     """The exit code, or why there is none.  When time runs out, all that the command started is stopped with it."""
     process = subprocess.Popen(
-        command, cwd=folder, stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT, start_new_session=True
+        command, cwd=folder, stdin=subprocess.PIPE, stdout=file, stderr=subprocess.STDOUT, start_new_session=True
     )
     try:
+        if process.stdin:  # nothing to read; Windows would take DEVNULL for a console with a person at it
+            process.stdin.close()
         code = process.wait(timeout)
     except subprocess.TimeoutExpired:
         stopped = _stop(process)

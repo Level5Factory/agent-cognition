@@ -14,6 +14,12 @@ from agent_cognition import checks, cli, events, schema
 PYTHON = json.dumps(sys.executable)
 
 
+@pytest.fixture(autouse=True)
+def soon(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A check that hangs should not hold up the tests for ten minutes."""
+    monkeypatch.setattr(checks, "TIMEOUT", 30.0)
+
+
 def settings(folder: Path, text: str) -> Path:
     path = folder / "cognition.toml"
     path.write_text(text, encoding="utf-8")
@@ -59,6 +65,11 @@ def test_a_command_stopped_by_a_signal_proves_nothing(tmp_path: Path) -> None:
 def test_a_command_runs_in_the_folder_of_the_settings(tmp_path: Path) -> None:
     found = report(tmp_path, command("import os; print(os.getcwd())"))
     assert os.path.samefile(found.checks[0].output, tmp_path)
+
+
+def test_a_command_finds_nobody_to_ask(tmp_path: Path) -> None:
+    found = report(tmp_path, command("import sys; print(sys.stdin.isatty(), repr(sys.stdin.read()))"))
+    assert found.checks[0].output == "False ''"
 
 
 def test_the_end_of_the_output_is_kept(tmp_path: Path) -> None:
