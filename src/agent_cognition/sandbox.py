@@ -18,13 +18,13 @@ from typing import Any
 
 from agent_cognition import process
 from agent_cognition.actions import TEXT, Arguments, Tool, named, some, why
-from agent_cognition.workspace import Impossible, Refused, Workspace, is_folder, is_link, left_out, walk
+from agent_cognition.workspace import Impossible, Refused, Workspace, is_folder, is_link, left_out, shown, walk
 
 TIMEOUT = 60.0  # seconds, unless the settings say otherwise
 MEMORY = "1g"
 LARGEST = 200_000_000  # bytes of all files together
 MOST = 100_000  # files and folders that a script may leave, beside the files that it had
-UNABLE = 125  # the exit code if the container could not be started at all
+UNABLE = 125  # the exit code if the container could not be started, unless the script ended with it
 KILLED = 137  # and if the script was killed, mostly because of its memory
 REMOVAL = 30.0  # seconds to remove a container that was stopped
 NOBODY = 65534  # the usual number of a user without rights
@@ -223,16 +223,16 @@ def _run(program: str, table: Mapping[str, Any], copy: Path, keep: bool, script:
             if not ended and not _removed(program, name):  # only the program that watches the container was stopped
                 left = f"\n(its container {name} could not be removed, so it may still run, and its files stay)"
         text, cut = process.ending(out)
-    shown = "\n".join([end.reason, *(["(only the end is shown)"] if cut else []), text]).rstrip()
+    told = "\n".join([end.reason, *(["(only the end is shown)"] if cut else []), text]).rstrip()
     if end.code == UNABLE:
-        raise Impossible(f"the container did not start: {text.replace(str(copy), '/project')}")
+        told = f"{told.replace(str(copy), '/project')}\n(the container itself probably did not start)"
     if end.code == KILLED:
-        shown += f"\n(it was killed, as happens if a script needs more memory than {memory})"
+        told += f"\n(it was killed, as happens if a script needs more memory than {memory})"
     if left:
-        raise _StillRunning(shown + left)
+        raise _StillRunning(told + left)
     if end.code != 0:
-        raise Impossible(shown)
-    return shown
+        raise Impossible(told)
+    return told
 
 
 def _user(program: str, copy: Path) -> list[str]:
@@ -273,9 +273,9 @@ def _changes(files: Workspace, copy: Path, had: Mapping[str, bytes]) -> tuple[di
             if more > MOST:
                 raise Refused(f"the script left more than {MOST} new files and folders")
             if is_link(place) or not (place.is_file() or place.is_dir()):
-                raise Refused(f"the script made {name}, which is neither a file nor a folder")
+                raise Refused(f"the script made {shown(name)}, which is neither a file nor a folder")
             if place.is_dir():
-                dropped += [name] if left_out(one) else []
+                dropped += [shown(name)] if left_out(one) else []
                 continue
             left[name] = place
             size += place.stat().st_size
@@ -292,6 +292,8 @@ def _changes(files: Workspace, copy: Path, had: Mapping[str, bytes]) -> tuple[di
         place, real = files.place(name)
         if new is None and is_link(files.folder / name):
             raise Refused(f"{name} is a link, and a link can't be deleted")
+        if name not in had and real != name:  # it could be a place that no copy holds
+            raise Refused(f"{name} leads elsewhere in the project, through a link that the script did not have")
         _see_unchanged(files.folder, name, place, had, gone)
         if changed.get(real, new) != new:
             raise Refused(f"{name} and another name lead to one file, and the script changed them in two ways")
@@ -314,6 +316,8 @@ def _see_unchanged(folder: Path, name: str, place: Path, had: Mapping[str, bytes
     for up in place.relative_to(folder).parents[:-1]:
         if (folder / up).is_file() and up.as_posix() not in gone:
             raise Refused(f"{up.as_posix()} is a file that the script did not have")
+        if os.path.lexists(folder / up / ".git"):
+            raise Refused(f"{up.as_posix()} is a repository inside the project, and of those no copy is kept")
 
 
 def _keep(files: Workspace, changed: Mapping[str, bytes | None]) -> None:

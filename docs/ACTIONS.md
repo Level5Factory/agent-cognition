@@ -82,6 +82,7 @@ run = ["python", "-"]
 - **A container shares the kernel of your machine.** That stops mistakes and most attacks, but not every one. For code that you expect to attack you, set up [gVisor](https://gvisor.dev) as Docker's runtime.
 - **Disk space is not limited**, except by the time that a script has. But if it leaves more than 200 MB, or more than 100,000 new files and folders, none of its changes is kept.
 - **A project with a repository inside it** can have scripts that change nothing, but no others.
+- **A script does not see a link to a folder**, and can't write through one, because no copy might hold what it changes there.
 
 ## What an agent can't reach
 

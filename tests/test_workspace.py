@@ -371,6 +371,21 @@ def test_how_deep_a_file_can_be(files: Workspace) -> None:
     assert files.names("a/**") == ["a/" * 100 + "b"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such rights")
+def test_a_link_into_a_closed_folder(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    (files.folder / "shut").symlink_to("src/user/name.py")
+    look = os.stat
+
+    def stat(path: Any, *more: Any, **named: Any) -> os.stat_result:
+        if str(path).endswith("src/user/name.py"):
+            raise PermissionError(13, "Permission denied", str(path))
+        return look(path, *more, **named)
+
+    monkeypatch.setattr(os, "stat", stat)
+    assert "shut" in files.names()
+    assert files.search("def") == (["src/cart.py:1: def total(prices):"], 1, ["shut", "src/user/name.py"])
+
+
 def test_nobody_looks_where_a_link_leads(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
     try:
         for name, goal in {"in": "src", "far": "../elsewhere", ".venv": "../elsewhere", "file": "README.md"}.items():

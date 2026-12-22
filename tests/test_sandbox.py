@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition import actions, process, sandbox
+from agent_cognition import actions, events, process, sandbox
 from agent_cognition.actions import Change, Outcome, Toolbox
 from agent_cognition.settings import SettingsError
 from agent_cognition.workspace import Workspace
@@ -256,13 +256,12 @@ def test_a_change_through_a_link_can_be_undone(folder: Path) -> None:
     (folder / ".local/conf.json").write_text("old")
     (folder / "conf.json").symlink_to(".local/conf.json")
     (folder / "same.csv").symlink_to("a.csv")
-    (folder / "nowhere").symlink_to("later")
     box = toolbox(folder)
-    outcome = ran(box, "edit", "open('conf.json', 'w').write('new'); open('nowhere', 'w').write('new')")
-    assert (outcome.answer, outcome.changed) == ("done", [".local/conf.json", "later"]) and outcome.before
+    outcome = ran(box, "edit", "open('conf.json', 'w').write('new')")
+    assert (outcome.answer, outcome.changed) == ("done", [".local/conf.json"]) and outcome.before
     assert (folder / "conf.json").is_symlink() and (folder / ".local/conf.json").read_text() == "new"
     box.undo(outcome.before)
-    assert (folder / ".local/conf.json").read_text() == "old" and not (folder / "later").exists()
+    assert (folder / ".local/conf.json").read_text() == "old"
     assert ran(box, "edit", "open('same.csv', 'w').write('x')").changed == ["a.csv"]
     outcome = ran(box, "edit", "open('same.csv', 'w').write('y'); open('a.csv', 'w').write('z')")
     assert outcome.text == (
@@ -322,11 +321,26 @@ def test_a_script_that_leaves_very_many_files(folder: Path, monkeypatch: pytest.
 def test_a_link_to_a_folder_is_not_replaced(folder: Path) -> None:
     (folder / "in").symlink_to("src")
     box, first = toolbox(folder), held(folder)
-    outcome = ran(box, "edit", "open('in', 'w').write('x')")
-    assert outcome.text.startswith("nothing was changed: in is a folder with files that the script did not have")
-    outcome = ran(box, "edit", "import os; os.mkdir('in'); open('in/cart.py', 'w').write('x')")
-    assert outcome.text.startswith("nothing was changed: in/cart.py is there already, but the script did not have it")
+    why = "leads elsewhere in the project, through a link that the script did not have"
+    assert ran(box, "edit", "open('in', 'w').write('x')").text.startswith(f"nothing was changed: in {why}")
+    for name in ("cart.py", "new"):
+        outcome = ran(box, "edit", f"import os; os.mkdir('in'); open('in/{name}', 'w').write('x')")
+        assert outcome.text.startswith(f"nothing was changed: in/{name} {why}")
     assert held(folder) == first
+
+
+@posix
+def test_no_change_goes_where_no_copy_is_kept(folder: Path) -> None:
+    (folder / ".gitignore").write_text(".local/\n")
+    for name in (".local", "node_modules/a", "empty"):
+        (folder / name).mkdir(parents=True)
+    (folder / "one").symlink_to(".local")
+    (folder / "two").symlink_to("node_modules/a")
+    subprocess.run(["git", "init", "-q", str(folder / "empty")], check=True)
+    box = toolbox(folder)
+    for name, why in {"one": "leads elsewhere", "two": "leads elsewhere", "empty": "is a repository inside"}.items():
+        outcome = ran(box, "edit", f"import os; os.mkdir({name!r}); open('{name}/new', 'w').write('x')")
+        assert outcome.answer == "refused" and why in outcome.text and not list(folder.rglob("new"))
 
 
 @posix
@@ -350,10 +364,21 @@ def test_a_file_outside_does_not_count(
 
 
 @posix
+def test_a_name_that_is_no_text_can_be_shown(folder: Path) -> None:
+    log = events.Writer(folder / ".agent-cognition/log.jsonl")
+    box, script = toolbox(folder), "import os; os.mkdir(b'.\\xff'); open(b'.\\xff/x', 'w')"
+    outcome = box.act(box.action({"tool": "edit", "script": script}), log)
+    assert outcome.text == "exit code 0\n(what it wrote to these folders was not kept: .?)"
+    assert events.read(log.path).events[-1].data["text"] == outcome.text
+
+
+@posix
 def test_a_large_file_can_go(folder: Path) -> None:
     (folder / "data/large").write_bytes(b"1" * 2_000_000)
-    outcome = ran(toolbox(folder), "edit", "import os; os.remove('data/large')")
-    assert (outcome.answer, outcome.changed) == ("done", ["data/large"])
+    box = toolbox(folder)
+    outcome = ran(box, "edit", "import os; os.remove('data/large')")
+    assert (outcome.answer, outcome.changed) == ("done", ["data/large"]) and outcome.before
+    assert box.undo(outcome.before) == ["data/large"] and (folder / "data/large").exists()
 
 
 @posix
@@ -395,7 +420,8 @@ def test_a_script_deletes_no_link(folder: Path) -> None:
         ("open('cognition.toml', 'w').write('x')", "refused", "belongs to the rules"),
         ("open('.env', 'w').write('x')", "refused", "may hold a secret"),
         ("open('src/.git', 'w').write('gitdir: /x')", "refused", "belongs to the rules"),
-        ("import os; os.symlink('a.csv', b'\\xff')", "refused", "which is neither a file nor a folder"),
+        ("import os; os.symlink('a.csv', b'\\xff')", "refused", "made ?, which is neither a file nor a folder"),
+        ("raise SystemExit(125)", "failed", "exit code 125"),
         ("open(b'\\xff', 'w').write('x')", "failed", "a sign that no path has"),
         ("print('Text' * 2); open('.env', 'w').write('x')", "refused", "\nexit code 0\nTextText"),
         ("import os; os.makedirs('d/' * 101); open('d/' * 101 + 'x', 'w')", "failed", "more than 100 folders"),
@@ -453,7 +479,8 @@ def test_a_container_that_can_not_be_removed(
 @posix
 def test_a_container_that_can_not_start(folder: Path) -> None:
     outcome = ran(toolbox(folder, image="missing"), "look", "")
-    assert (outcome.answer, outcome.text) == ("failed", "the container did not start: No such image")
+    text = "exit code 125\nNo such image\n(the container itself probably did not start)"
+    assert (outcome.answer, outcome.text) == ("failed", text)
     outcome = ran(toolbox(folder, program="no-such-program"), "look", "")
     assert outcome.text == "scripts need 'no-such-program', which is not here"
 

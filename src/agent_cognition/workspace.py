@@ -121,7 +121,7 @@ class Workspace:
             try:
                 lines = self._text(name).replace("\r\n", "\n").split("\n")  # counted as in read
             except (Refused, Impossible, OSError):  # it is too large, holds no text or is closed to this account
-                unread.append(name.encode("utf-8", "replace").decode())
+                unread.append(shown(name))
                 continue
             for number, line in enumerate(lines, 1):
                 if text in line:
@@ -245,7 +245,7 @@ class Workspace:
         """Whether it is no link to a folder.  Where nobody may look, only its own name can tell."""
         try:
             return not is_link(place) or not self.place(name)[0].is_dir()
-        except (Refused, Impossible):
+        except (Refused, Impossible, OSError):  # such as a folder that is closed to this account
             return not left_out(place.name)
 
     def _bytes(self, place: Path, name: str) -> bytes:
@@ -368,6 +368,11 @@ def encodes(text: str) -> bool:
     except UnicodeEncodeError:
         return False
     return True
+
+
+def shown(name: str) -> str:
+    """A name as it can be printed or sent, also if it holds a half sign, as Linux allows."""
+    return name.encode("utf-8", "replace").decode()
 
 
 def _encoded(text: str) -> bytes:
