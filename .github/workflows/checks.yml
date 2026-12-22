@@ -1,5 +1,5 @@
-# The checks that automatic merging waits for. The shared workflow reports each as `checks / build` and so on, after the
-# name of the job here, and review-and-merge.yml waits for those names.
+# The checks that automatic merging waits for. The shared workflow reports its own as `checks / build` and so on, after the
+# name of the job here. `tests` stands for the tests on every system and version below.
 name: checks
 
 on:
