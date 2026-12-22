@@ -1,12 +1,14 @@
 """The files of a project, as far as an agent may see and change them.
 
-Every path is looked at after its links are followed, so that none leads out of the folder.  What decides over the agent
-itself, and what may hold a secret, is out of its reach.
+Every path is looked at after its links are followed, so that none leads out of the folder.  Nothing outside is even
+looked at, because on Windows that alone can call another machine.  What decides over the agent itself, and what may
+hold a secret, is out of its reach.
 """
 
 import contextlib
 import os
 import re
+import sys
 from collections.abc import Iterator, Sequence
 from pathlib import Path, PurePosixPath
 
@@ -66,7 +68,7 @@ class Workspace:
 
         A folder that can't be opened is among them, with a slash at its end.
         """
-        return sorted(name for name in self._all() if encodes(name) and policy.covers(pattern, name))
+        return sorted(name for name in self._all(pattern) if encodes(name))
 
     def search(self, text: str, pattern: str = "**") -> tuple[list[str], int, list[str]]:
         """The first lines that hold a text, each with its file and number.  Then how many there are, and which files
@@ -74,7 +76,7 @@ class Workspace:
         if not text or "\n" in text:
             raise Impossible("the text to look for must be a part of one line")
         found, count, unread = [], 0, []
-        for name in sorted(name for name in self._all() if policy.covers(pattern, name)):
+        for name in sorted(self._all(pattern)):
             try:
                 lines = self._text(name).replace("\r\n", "\n").split("\n")  # counted as in read
             except (Refused, Impossible, OSError):  # it is too large, holds no text or is closed to this account
@@ -134,17 +136,29 @@ class Workspace:
         inside = given.relative_to(self.folder).as_posix() if given.is_relative_to(self.folder) else given.name
         if why := self._kept(inside):
             raise Refused(f"{path} {why}")
-        try:
-            place = _end(given)
-        except (OSError, RuntimeError) as error:
-            why = getattr(error, "strerror", None) or "its links go round in a circle"
-            raise Impossible(f"{path} can't be followed: {why}") from None
-        if place == self.folder or not place.is_relative_to(self.folder):
+        place = self._end(given)
+        if not place or place == self.folder:
             raise Refused(f"{path} is not a file inside the project's folder")
         name = place.relative_to(self.folder).as_posix()
         if why := self._hidden(name):
             raise Refused(why)
         return place, name
+
+    def _end(self, place: Path) -> Path | None:
+        """Where the links of a path lead in the end, or None if that is outside of the folder."""
+        for _ in range(LINKS):
+            if not place.is_relative_to(self.folder):
+                return None
+            inside = [one for one in (place, *place.parents) if one != self.folder and one.is_relative_to(self.folder)]
+            link = next((one for one in reversed(inside) if os.path.islink(one)), None)
+            if not link:
+                end = place.resolve()  # on Windows, with the letters as the disk has them
+                return end if end.is_relative_to(self.folder) else None
+            goal = os.readlink(link)
+            if sys.platform == "win32" and re.match(r"\\\\\?\\\w:", goal):  # the long form of C:\...
+                goal = goal[4:]
+            place = Path(os.path.normpath(link.parent / goal / place.relative_to(link)))
+        raise Impossible(f"the links of {place.name} go round in a circle")
 
     def _hidden(self, name: str) -> str:
         """Why an agent may not see a file, or nothing."""
@@ -164,22 +178,25 @@ class Workspace:
         """Where the rules and secrets at the top of the project really are, because each can be a link."""
         for one in self.folder.iterdir() if self.folder.is_dir() else ():
             if why := _reserved(one.name):
-                with contextlib.suppress(OSError, RuntimeError):  # it leads to itself
-                    place = _end(one)
-                    if place != self.folder and place.is_relative_to(self.folder):
+                with contextlib.suppress(OSError, Impossible):  # it leads to itself
+                    if (place := self._end(one)) and place != self.folder:
                         yield _plain(place.relative_to(self.folder).as_posix()), why
 
-    def _all(self) -> Iterator[str]:
+    def _all(self, pattern: str) -> Iterator[str]:
+        """What a pattern names, and the closed folders that it leads into, with a slash at their end."""
         closed: list[OSError] = []
         for folder, folders, files in os.walk(self.folder, onerror=closed.append):
             folders[:] = sorted(one for one in folders if one not in SKIPPED and (one[0] != "." or one == ".github"))
             for file in files:
                 name = Path(folder, file).relative_to(self.folder).as_posix()
-                if not self._hidden(name):
+                if policy.covers(pattern, name) and not self._hidden(name):
                     yield name
         for error in closed:
+            if Path(error.filename) == self.folder:
+                raise error
             name = Path(error.filename).relative_to(self.folder).as_posix()
-            if not self._hidden(name):
+            seen = self.paths is None or any(policy.enters(one, name) for one in self.paths)
+            if seen and policy.enters(pattern, name) and not self._kept(name):
                 yield f"{name}/"
 
     def _bytes(self, place: Path, name: str) -> bytes:
@@ -200,16 +217,6 @@ class Workspace:
         if "\0" in text:
             raise Impossible(f"{name} holds no text")
         return text
-
-
-def _end(place: Path) -> Path:
-    """Where the links of a path lead in the end.  Python stops halfway if one on the way goes round in a circle."""
-    for _ in range(LINKS):
-        after = place.resolve()
-        if after == place:
-            return after  # on Windows, with the letters as the disk has them
-        place = after
-    raise RuntimeError("too many links")
 
 
 def _put(place: Path, new: bytes, old: bytes | None) -> None:

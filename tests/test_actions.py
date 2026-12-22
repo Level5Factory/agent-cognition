@@ -44,7 +44,8 @@ def test_an_agent_may_only_look_at_first(tmp_path: Path) -> None:
     assert used(box, "list").text == "a.txt"
     assert used(box, "list", files="*.py").text == "no file has such a name"
     assert used(box, "search", text="two").text == "a.txt:2: two"
-    assert used(box, "search", text="2").text == "no line holds it"
+    assert used(box, "search", text="2").text == "no line holds it, in 1 file"
+    assert used(box, "search", text="two", files="src").text == "no line holds it, in 0 files"
     for outcome in (
         used(box, "write", path="a.txt", text=""),
         used(box, "replace", path="a.txt", old="one", new="1"),
@@ -193,7 +194,7 @@ def test_what_could_not_be_read_is_told_without_the_path_of_the_machine(
 
     monkeypatch.setattr(Path, "read_bytes", closed)
     why = "(not searched, because they are too large, closed or not text in UTF-8: a.txt)"
-    assert used(box, "search", text="one").text == f"no line holds it\n{why}"
+    assert used(box, "search", text="one").text == f"no line holds it, in 0 files\n{why}"
     assert used(box, "read", path="a.txt").text == "Permission denied"
 
 
@@ -253,7 +254,16 @@ def test_a_command_that_fails(tmp_path: Path) -> None:
 
 
 def test_a_command_gets_no_secrets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("SOME_API_KEY", "Github_Token", "DB_PASSWORD", "SSH_AUTH_SOCK", "KEPT_TOKEN", "PLAIN"):
+    for name in (
+        "SOME_API_KEY",
+        "Github_Token",
+        "DB_PASSWORD",
+        "SSH_AUTH_SOCK",
+        "KEPT_TOKEN",
+        "PLAIN",
+        "DB_PASS",
+        "A_PAT",
+    ):
         monkeypatch.setenv(name, "a mark")
     monkeypatch.setenv("DATABASE_URL", "postgres://me:pass@host/a mark")
     monkeypatch.setenv("PLAIN_URL", "postgres://me@host:80/a mark")

@@ -1,11 +1,14 @@
+import contextlib
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from agent_cognition import workspace
-from agent_cognition.policy import covers
+from agent_cognition.policy import covers, enters
 from agent_cognition.workspace import Impossible, Refused, Workspace
 
 
@@ -56,6 +59,29 @@ def files(tmp_path: Path) -> Workspace:
 )
 def test_patterns(pattern: str, name: str, fits: bool) -> None:
     assert covers(pattern, name) is fits
+
+
+@pytest.mark.parametrize(
+    ("pattern", "folder", "can"),
+    [
+        ("**", "a/b", True),
+        ("*", "a", False),
+        ("*.py", "a", False),
+        ("**/*.py", "a/b", True),
+        ("a/**", "a", True),
+        ("a/**", "a/b", True),
+        ("a/**/x/*.py", "a/b/c", True),
+        ("a/*.py", "a", True),
+        ("a/*.py", "a/b", False),
+        ("a/*/c", "a/b", True),
+        ("a/b", "a/b", False),
+        ("b/**", "a", False),
+        ("a/b/c", "a", True),
+        ("**/" * 5000 + "b", "a/" * 40 + "a", True),
+    ],
+)
+def test_folders_that_a_pattern_can_lead_into(pattern: str, folder: str, can: bool) -> None:
+    assert enters(pattern, folder) is can
 
 
 def test_reading(files: Workspace) -> None:
@@ -113,8 +139,49 @@ def test_a_folder_that_nobody_can_open(files: Workspace, monkeypatch: pytest.Mon
     (files.folder / "docs").mkdir()
     monkeypatch.setattr(os, "scandir", closed)
     assert files.names() == [".github/workflows/ci.yml", "README.md", "docs/", "src/cart.py", "src/user/"]
-    assert files.search("sum", "src/**") == (["src/cart.py:2: return sum(prices)"], 1, ["src/user/"])
-    assert Workspace(files.folder, ["src/**"]).names() == ["src/cart.py", "src/user/"]
+    for pattern in ("src/**", "src/**/*.py"):
+        assert files.search("sum", pattern) == (["src/cart.py:2: return sum(prices)"], 1, ["src/user/"])
+    assert files.search("name", "src/user/*.py") == ([], 0, ["src/user/"])
+    assert files.names("*.md") == ["README.md"] and files.names("src/*.py") == ["src/cart.py"]
+    for path in ("src/**", "src/**/*.py"):
+        assert Workspace(files.folder, [path]).names() == ["src/cart.py", "src/user/"]
+    assert Workspace(files.folder, ["src/*.py"]).names() == ["src/cart.py"]
+
+
+def test_a_project_that_nobody_can_open(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    def closed(path: str) -> object:
+        raise PermissionError(13, "Permission denied", path)
+
+    monkeypatch.setattr(os, "scandir", closed)
+    with pytest.raises(PermissionError):
+        files.names()
+
+
+def test_what_is_outside_is_not_even_looked_at(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    outside = ["//evil.example/share/x", "//./pipe/x", "../outside.txt"]
+    outside += ["\\\\evil.example\\share\\x", "\\\\.\\pipe\\x"] if sys.platform == "win32" else []
+    with contextlib.suppress(OSError):  # some systems make no links
+        for number, path in enumerate(list(outside)):
+            (files.folder / f"{number}.txt").symlink_to(path)
+            outside.append(f"{number}.txt")
+    looked: list[str] = []
+
+    def watched(now: Callable[..., Any]) -> Callable[..., Any]:
+        def look(path: object, *more: Any, **rest: Any) -> Any:
+            looked.append(str(path))
+            return now(path, *more, **rest)
+
+        return look
+
+    for place, name in ((os.path, "islink"), (os, "readlink"), (os, "stat"), (os, "lstat"), (Path, "resolve")):
+        monkeypatch.setattr(place, name, watched(getattr(place, name)))
+    for path in outside:
+        with pytest.raises(Refused, match="is not a file inside"):
+            files.read(path)
+    assert files.search("private", "*.txt")[0] == []
+    monkeypatch.undo()
+    top = [str(files.folder), *map(str, files.folder.parents)]
+    assert [path for path in looked if not path.startswith(str(files.folder)) and path not in top] == []
 
 
 def test_a_full_disk_costs_no_text(files: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:

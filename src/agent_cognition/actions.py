@@ -27,8 +27,9 @@ TIMEOUT = 600.0  # seconds, unless a tool sets its own
 LISTED = 500  # names of files that are shown at once
 NAMED = 5  # of those that could not be searched
 HOLE = re.compile(r"\{(\w+)\}", re.ASCII)
-SECRET = re.compile("KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH", re.IGNORECASE)  # in the name of a variable
-PASSWORD = re.compile(r"://[^/@\s]*:[^/@\s]+@")  # in its value, such as the address of a database
+# What tells that a variable holds a secret: its name, or its value, such as the address of a database.
+SECRET = re.compile("KEY|TOKEN|SECRET|PASS|_PWD|_PAT$|CREDENTIAL|AUTH|COOKIE", re.IGNORECASE)
+PASSWORD = re.compile(r"://[^/@\s]*:[^/@\s]+@")
 TEXT, NUMBER = {"type": "string"}, {"type": "integer"}
 Arguments = Mapping[str, Any]
 
@@ -143,12 +144,16 @@ def _list(files: Workspace, given: Arguments) -> str:
 
 
 def _search(files: Workspace, given: Arguments) -> str:
-    found, count, unread = files.search(given["text"], given.get("files", "**"))
+    pattern = given.get("files", "**")
+    found, count, unread = files.search(given["text"], pattern)
+    if not found:  # an agent that asked for too few files would take it for a proof
+        searched = sum(name not in unread for name in files.names(pattern))
+        found = [f"no line holds it, in {searched} file{'' if searched == 1 else 's'}"]
     more = [f"({count - len(found)} more lines hold it)"] if count > len(found) else []
     if unread:
         names = ", ".join(unread[:NAMED]) + (f" and {len(unread) - NAMED} more" if len(unread) > NAMED else "")
         more += [f"(not searched, because they are too large, closed or not text in UTF-8: {names})"]
-    return "\n".join([*(found or ["no line holds it"]), *more])
+    return "\n".join([*found, *more])
 
 
 FILES = "Which files, as a pattern: * is any name, and ** any number of folders."

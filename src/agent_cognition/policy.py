@@ -55,7 +55,18 @@ def load(path: Path) -> Vendors:
 
 def covers(pattern: str, name: str) -> bool:
     """Whether a pattern names a file: * is any part of one name, ? one sign of it, and ** any number of folders."""
-    parts = name.split("/")
+    return _whole(pattern, name)[-1]
+
+
+def enters(pattern: str, folder: str) -> bool:
+    """Whether a pattern can name a file somewhere in a folder."""
+    whole = _whole(pattern, folder)
+    return any(whole if pattern.split("/")[-1] == "**" else whole[:-1])
+
+
+def _whole(pattern: str, name: str) -> list[bool]:
+    """After each part of a pattern, whether it can have used up the whole name by then."""
+    parts, found = name.split("/"), []
     reached = {0}  # how many parts of the name the pattern can have used up so far
     for wanted in pattern.split("/"):
         if wanted == "**":
@@ -63,6 +74,7 @@ def covers(pattern: str, name: str) -> bool:
         else:
             plain = wanted.replace("[", "[[]")  # some projects have it in the names of files
             reached = {at + 1 for at in reached if at < len(parts) and fnmatchcase(parts[at], plain)}
+        found.append(len(parts) in reached)
         if not reached:
-            return False
-    return len(parts) in reached
+            return [*found, False]  # and so are all that follow
+    return found
