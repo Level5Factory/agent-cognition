@@ -47,9 +47,10 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 3 | `agent_cognition.events` | The event log: adding, reading and replaying |
 | 4 | `agent_cognition.files` | Comparing JSON files with a schema |
 | 5 | `agent_cognition.checks` | The settings of the checks, and running them |
-| 6 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 7 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 8 | `agent_cognition.cli` | The command line |
+| 6 | `agent_cognition.programs` | Finding a program of the system, never one that lies in the project |
+| 7 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 8 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 9 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 

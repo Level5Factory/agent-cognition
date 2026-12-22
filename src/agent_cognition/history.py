@@ -6,6 +6,8 @@ from collections.abc import Container, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from agent_cognition import programs
+
 FIX = re.compile(r"\b(fix(e[sd])?|bug(fix)?|hotfix|regression|repairs?|repaired)\b", re.IGNORECASE)
 CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? +#(\d+)\b", re.IGNORECASE)
 REVERTS = re.compile(r"^Reverts (?:[\w.-]+/[\w.-]+)?#(\d+)\b", re.MULTILINE)
@@ -37,14 +39,14 @@ class History:
             raise HistoryError(f"there is no branch {branch} here")
 
     def git(self, *arguments: str) -> str:
-        command = ["git", "-c", "core.quotepath=off", "-c", "log.showSignature=false", *arguments]
-        try:
-            done = subprocess.run(command, cwd=self.folder, capture_output=True, stdin=subprocess.DEVNULL)
-        except OSError as error:
-            raise HistoryError(f"git did not start: {error}") from None
+        program = programs.find("git")
+        if not program:
+            raise HistoryError("git is needed, and it is not here")
+        command = [program, "-c", "core.quotepath=off", "-c", "log.showSignature=false", *arguments]
+        done = subprocess.run(command, cwd=self.folder, capture_output=True, stdin=subprocess.DEVNULL)
         if done.returncode:
             raise HistoryError(f"git {arguments[0]}: {done.stderr.decode('utf-8', 'replace').strip()}")
-        return done.stdout.decode("utf-8", "replace")
+        return done.stdout.decode("utf-8", "surrogateescape")  # so that Git knows each path again
 
     def has(self, commit: str) -> bool:
         return self._says_yes("rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}")

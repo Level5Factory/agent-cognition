@@ -18,6 +18,7 @@ from statistics import fmean
 from typing import Any
 from urllib.parse import quote
 
+from agent_cognition import programs
 from agent_cognition.history import Commit, History, is_fix, taken_back
 
 DAY = 86400
@@ -30,8 +31,9 @@ FEWEST = 5  # known tasks in each group, below which nothing is said
 QUOTED = re.compile(r"^ {0,3}(```+|~~~+).*?^ {0,3}\1|^ {0,3}>.*?$|https?://[^\s)]+", re.MULTILINE | re.DOTALL)
 SIGNED = re.compile(  # a line without its signs, such as "Generated with Claude Code"
     r"(this (comment|reply|review|message) (was|is) )?(automatically )?(generated|written|posted|reviewed|created) "
-    r"(by|with|using) ((an|a|the|our|github|google|openai) )*(claude|codex|copilot|gemini|cursor|ai|bot)"
-    r"( (code|cli|agent|assistant|bot|app|review|opus|sonnet|haiku|fable|pro|flash|\d+))*( on behalf of .*)?"
+    r"(by|with|using) ((an|a|the|our|github|google|openai) )*(ai|bot|claude|chatgpt|gpt|codex|copilot|gemini|jules|"
+    r"cursor|devin|aider|grok|deepseek|qwen)"
+    r"( (code|cli|agent|assistant|bot|app|review|opus|sonnet|haiku|fable|pro|flash|mini|\d+o?))*( on behalf of .*)?"
 )
 MEASURES = ("review_rounds", "repeated_failures", "comments_by_people", "reverts", "later_fixes")
 Ask = Callable[[str], Any]
@@ -82,10 +84,10 @@ class Measured:
 
 def github(path: str) -> Any:
     """Ask GitHub through its own command, which knows who is asking."""
-    try:
-        done = subprocess.run(["gh", "api", path], capture_output=True, stdin=subprocess.DEVNULL)
-    except OSError:
-        raise MeasureError("GitHub's command gh is needed, and it did not start: https://cli.github.com") from None
+    program = programs.find("gh")
+    if not program:
+        raise MeasureError("GitHub's command gh is needed, and it is not here: https://cli.github.com")
+    done = subprocess.run([program, "api", path], capture_output=True, stdin=subprocess.DEVNULL)
     if done.returncode:
         raise MeasureError(f"GitHub did not answer {path}: {done.stderr.decode('utf-8', 'replace').strip()}")
     return json.loads(done.stdout)
