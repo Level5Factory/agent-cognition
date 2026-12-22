@@ -22,7 +22,7 @@ PYTHON = {"True": "true", "False": "false", "None": "null"}
 OTHER_MEANINGS = set("01234567aevxuUN'\r\n")  # after a backslash, in Python, JavaScript or a shell, but not in JSON
 DEEPEST = 64  # objects and lists inside each other
 CLOSING = {"{": "}", "[": "]"}
-DOUBTS = 100  # after so many, the rest is not read, because each may take as long as the whole answer
+DOUBTS = 100  # after so many failed reads, the rest is not read, because each may take as long as the whole answer
 Message = dict[str, str]  # its role, "user" or "assistant", and its content
 Call = Callable[[Sequence[Message]], str]  # gives a conversation to a model, and returns what it says
 
@@ -40,6 +40,9 @@ TOKEN = re.compile(
     """,
     re.VERBOSE | re.DOTALL,
 )
+# What may stand before the JSON in a block, or after it.  No comment goes past a fence, because each block could take as
+# long to read as the whole answer then.
+SPACE = re.compile(r"(?:\s|\ufeff|\u200b|//(?:(?!`{3}|~{3})[^\n])*+|/\*(?:(?!\*/|`{3}|~{3}).)*+\*/)*+", re.DOTALL)
 IN_TEXT = re.compile(r'\\(u[0-9a-fA-F]{4}|.)|[\x00-\x1f"]', re.DOTALL)
 # All that can begin, end or hide an answer.  "json" is a bracket that JSON could follow.  "part" ends a name, unless
 # it only leads to a block, as in: This is for "a.txt":
@@ -106,9 +109,12 @@ class Contract:
         if examples:
             lines += ["For example:", "", f"```json\n{json.dumps(examples[0], ensure_ascii=False, indent=2)}\n```"]
         if _flat(self.schema):
-            required = self.schema.get("required", [])
-            lines += ["", "What it holds:", ""]
-            for name, held in self.schema.get("properties", {}).items():
+            required, named = self.schema.get("required", []), self.schema.get("properties", {})
+            if about := self.schema.get("description"):
+                lines += ["", f"What it is: {about}"]
+            if named or self.schema.get("additionalProperties") is False:
+                lines += ["", "What it holds:", ""]
+            for name, held in named.items():
                 needed = "" if name in required else ", may be left out"
                 lines.append(f"- {json.dumps(name, ensure_ascii=False)}{needed}: {_described(held)}")
             if self.schema.get("additionalProperties") is False:
@@ -238,7 +244,7 @@ def _objects(said: str) -> tuple[list[_Found], list[_Found], Notes]:
     """
     blocks: list[_Found] = []
     bare: list[_Found] = []
-    doubts: list[Unclear] = []
+    doubts: list[Unclear | None] = []  # each failed read, and nothing where that says nothing about the answer
     settled = 0  # the doubts about what turned out to be thinking
     notes: Notes = []
     unlabelled: list[str] = []  # blocks that hold something else
@@ -258,8 +264,11 @@ def _objects(said: str) -> tuple[list[_Found], list[_Found], Notes]:
             if closers:
                 doubts.append(Unclear("a block stands inside a bracket that is not closed before it"))
             found, at = _block(said, mark, doubts)
-            blocks += found
-            if not found and not mark["label"]:
+            if mark["label"] or any(isinstance(one.value, dict) for one in found):
+                blocks += found
+            elif any(_names(one.value) for one in found):
+                bare += found  # a list of objects is an answer only if it looks like one
+            else:
                 unlabelled.append(said[start:at])
         elif mark["json"] and not closers:
             try:
@@ -282,22 +291,25 @@ def _objects(said: str) -> tuple[list[_Found], list[_Found], Notes]:
             closers.pop()
         elif not closers and (blocks or bare):
             doubts.append(Unclear(f"a bracket is closed that was never opened{_near(said, start)}"))
-    if len(doubts) > settled or len(doubts) >= DOUBTS:
-        raise doubts[min(settled, DOUBTS - 1)]
+    for doubt in doubts[settled:]:
+        if doubt:
+            raise doubt
+    if len(doubts) >= DOUBTS:
+        raise Unclear("it holds too much that can't be read")
     if bare and not blocks and any(mark["part"] for text in unlabelled for mark in MARK.finditer(text)):
         raise Unclear("a block without a label holds other JSON, or a part of it")
     return blocks, bare, notes
 
 
-def _block(said: str, mark: re.Match[str], doubts: list[Unclear]) -> tuple[list[_Found], int]:
+def _block(said: str, mark: re.Match[str], doubts: list[Unclear | None]) -> tuple[list[_Found], int]:
     """The JSON in a block, if that is what it holds, and where the block ends."""
     fence, label = mark["fence"].strip(), mark["label"].casefold()
     inside = _past_space(said, mark.end())
-    if label in JSON or (not label and said.startswith("{", inside)):
+    if label in JSON or (not label and said.startswith(("{", "["), inside)):
         try:
             found = _in_block(said, inside, fence)
         except Unclear as error:
-            doubts.append(error)
+            doubts.append(error if label or said[inside] == "{" else None)
         else:
             if not label:
                 found[-1].notes.append(("a block without its label", mark.start()))
@@ -325,9 +337,8 @@ def _in_block(said: str, at: int, fence: str) -> list[_Found]:
 
 
 def _past_space(said: str, at: int) -> int:
-    while (found := TOKEN.match(said, at)) and found.lastgroup in ("space", "odd", "comment"):
-        at = found.end()
-    return at
+    found = SPACE.match(said, at)
+    return found.end() if found else at
 
 
 def _near(said: str, at: int) -> str:

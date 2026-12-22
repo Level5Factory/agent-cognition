@@ -148,6 +148,9 @@ def test_a_part_of_a_damaged_object_is_never_taken_for_the_answer(damage: str, l
         f"Do this: [{DELETE}]\n{block(READ)}",
         f"Do this: [[1, {DELETE}]]\n{block(READ)}",
         f'"tool": "write", "args":\n{block(DELETE)}',
+        f"First: ```\n[{DELETE}]\n```\nNo, do this:\n{block(READ)}",
+        f"First: ```\n[1, {DELETE}]\n```\nNo, do this:\n{block(READ)}",
+        f"```\n[{DELETE}]\n```",
         f"[{DELETE}, {DELETE}]",
         f"[{DELETE}, ",
         f"[1, {DELETE}",
@@ -209,7 +212,16 @@ def test_lines_may_end_as_on_windows() -> None:
 def test_the_text_around_a_block_is_free() -> None:
     said = 'I use [1] and {first}, {}, ["a", "b"] or {"b": 2}.\n\n```c\nint main() { "x": 1 }\n```\n\n'
     assert understood(said + block(READ)) == (json.loads(READ), [])
+    for other in ('[[models]]\nname = "a"', "[ann@home]$ ls", '["a", "b"]', "[1, 2]", '[{"b": 2}]'):
+        assert understood(f"{block(other, '')}\n{block(READ)}")[0] == json.loads(READ)
     assert understood(f'As ```x``` and [2] say about ["a", "b"], {READ}. [ ] Done {{}}')[0] == json.loads(READ)
+
+
+def test_a_schema_with_few_words_makes_a_short_prompt() -> None:
+    assert ANY.asks().endswith("ends with ```.")
+    told = Contract("note", {"type": "object", "description": "A note.", "properties": {"a": {}}}).asks()
+    assert told.endswith('\n\nWhat it is: A note.\n\nWhat it holds:\n\n- "a", may be left out: anything')
+    assert Contract("none", {"type": "object", "additionalProperties": False}).asks().endswith("- nothing else")
 
 
 def test_no_beginning_of_an_answer_is_used() -> None:
@@ -299,6 +311,13 @@ def test_a_long_answer_is_read_in_good_time() -> None:
         "/*" * 50_000,
         '{"": "}' * 120_000 + "}",
         "</think>{/*}" * 40_000,
+        "```/*" * 50_000,
+        "```/*" * 50_000 + "*/",
+        "```//" * 50_000,
+        "```“" * 50_000 + "”",
+        "```[“" * 50_000,
+        "```{“\\”" * 50_000,
+        "~~~\n[[" * 50_000,
         '":\n' + "\n" * 200_000,
         '":\n\n' * 60_000,
     ]:

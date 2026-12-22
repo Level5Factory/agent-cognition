@@ -103,7 +103,7 @@ agent-cognition answer step.json --ask       # what to add to your prompt
 agent-cognition answer step.json reply.md    # the object that the model gave
 ```
 
-It repairs the format only and never guesses. An answer with two different objects, a missing end, a part of other JSON beside it or a backslash that can be read in two ways is refused with exit code 1, and what is printed then is the text to send back to the model. The answer must be one object, and the first of your schema's `examples`, if it has any, is shown to the model. In Python, `contract.ask` does the whole exchange with any function that calls a model.
+It repairs the format only and never guesses. An object in the text around a block is ignored if it shares no name with the one in the block, and so is a block with another label, such as `python`. An answer with two different objects, a missing end, a part of other JSON beside it or a backslash that can be read in two ways is refused with exit code 1, and what is printed then is the text to send back to the model. The answer must be one object, and the first of your schema's `examples`, if it has any, is shown to the model. In Python, `contract.ask` does the whole exchange with any function that calls a model.
 
 ## More
 
