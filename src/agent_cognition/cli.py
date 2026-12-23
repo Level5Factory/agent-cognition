@@ -19,6 +19,7 @@ from agent_cognition import (
     checks,
     contract,
     loop,
+    mcp,
     measure,
     models,
     policy,
@@ -38,6 +39,7 @@ CHECK = f"""\
 Run the checks that {settings.FILE} names, and say whether the work is proven.
 Exit code {PASS} is pass, {FAIL} is fail, and {NOT_CHECKED} is not checked, which is never a pass."""
 SETTINGS = f"the settings, {settings.FILE} unless given; the checks run in the folder that holds them"
+HELD = "read the settings from the input, so that nobody can change them meanwhile; FILE only names their folder"
 
 MEASURE = "Count review rounds, repeated failures, people's comments, reverts and later fixes. Less is better."
 BENCH = f"""Let agents try tasks with a known answer, and count what each one solves, costs and takes.
@@ -62,6 +64,9 @@ and {NOT_CHECKED} that there was no run, that the model gave no answer, or that 
 If the settings name checks, a goal is reached only when none of them fails.  They run what the agent wrote, so its
 role must allow what is permanent, or a person is asked."""
 RUNS = f"the settings, {settings.FILE} unless given; {policy.FILE} is looked for beside them"
+MCP = """\
+Offer the checks as a tool to an agent that speaks the Model Context Protocol, over the standard input and output.
+The agent's own program starts this command.  It ends when that program closes its side."""
 CONTEXT = "where the run stands in your work, such as stage=build; kept in the log; may be repeated"
 WIDEST = 200  # characters of an action that a person is shown
 
@@ -95,6 +100,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     check = commands.add_parser("check", help="prove the work, without a model", description=CHECK, formatter_class=raw)
     check.add_argument("names", nargs="*", metavar="NAME", help="a check to run; all of them unless one is named")
     check.add_argument("--settings", type=Path, default=Path(settings.FILE), metavar="FILE", help=SETTINGS)
+    check.add_argument("--stdin", action="store_true", help=HELD)
     check.add_argument("--json", action="store_true", help="print the report as JSON")
     check.add_argument("--log", type=Path, metavar="FILE", help="also add the report to this event log")
     check.set_defaults(command=_check)
@@ -145,6 +151,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     worker.add_argument("--json", action="store_true", help="print the result as JSON")
     worker.add_argument("--unproven", action="store_true", help="take the model's word instead of running the checks")
     worker.set_defaults(command=_run)
+    server = commands.add_parser("mcp", help="offer the checks to an agent that speaks MCP", description=MCP)
+    server.add_argument("--settings", type=Path, default=Path(settings.FILE), metavar="FILE", help=SETTINGS)
+    server.add_argument("--log", type=Path, metavar="FILE", help="also add each report to this event log")
+    server.set_defaults(command=_mcp)
     arguments = parser.parse_args(argv)
     for name in ("SIGTERM", "SIGHUP"):  # when one stops this program, the check that runs is stopped too
         number = getattr(signal, name, None)
@@ -167,7 +177,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _check(arguments: argparse.Namespace) -> int:
     file: Path = arguments.settings
     try:
-        report = checks.run(checks.load(file), file.parent, arguments.names)
+        held = sys.stdin.buffer.read() if arguments.stdin else None
+        report = checks.run(checks.load(file, held), file.parent, arguments.names)
     except SettingsError as error:
         report = checks.Report("not checked", str(error))
     if arguments.log:
@@ -184,6 +195,11 @@ def _print(text: str) -> None:
         print(text, flush=True)
     except OSError:  # nobody reads it, or a disk is full; the exit code still tells the answer
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # or Python fails again when it ends
+
+
+def _mcp(arguments: argparse.Namespace) -> int:
+    mcp.Server(arguments.settings, sys.stdout.buffer, arguments.log).serve(sys.stdin.buffer)
+    return PASS
 
 
 def _answer(arguments: argparse.Namespace) -> int:

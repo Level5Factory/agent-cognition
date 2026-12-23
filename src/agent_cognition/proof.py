@@ -9,7 +9,7 @@ from agent_cognition import actions, checks
 from agent_cognition.actions import Action, Toolbox
 from agent_cognition.checks import Check, Report
 from agent_cognition.events import Event
-from agent_cognition.points import Part, Say
+from agent_cognition.points import CHECKS, Part, Say
 from agent_cognition.snapshots import SnapshotError, Snapshots
 
 TEST = re.compile(  # in the names of tests, whatever the language
@@ -24,8 +24,8 @@ class Proof(Part):
     and `answer` too.
 
     A check runs what the agent wrote.  With the `box` of the agent, it is therefore an action like any other: it needs
-    the right to change something for good, or a person's approval.  An agent that may not see every file is only told
-    which check failed.  One that has changed nothing, and can't, has nothing to prove.
+    the right to change something for good, or a person's approval, and no guard may refuse it.  An agent that may not
+    see every file is only told which check failed.  One that has changed nothing, and can't, has nothing to prove.
     """
 
     def __init__(self, chosen: Sequence[Check], folder: Path, box: Toolbox | None = None) -> None:
@@ -56,11 +56,15 @@ class Proof(Part):
     def _report(self) -> Report:
         """Run the checks.  They can change tests too, so the log names copies from before and after that."""
         commands = {check.name: list(check.run) for check in self.checks if check.run}
-        why = self.box.permit(Action("check", commands, "permanent"), self.log) if self.box and commands else ""
-        runs = commands and not why
-        before = {"before": self._copy()} if runs else {}
-        report = checks.run(self.checks, self.folder, barred=why and f"it runs what the agent wrote, and {why}")
-        self.log.add(checks.KIND, report.record() | before | ({"after": self._copy()} if runs else {}))
+        why = self.box.permit(Action(CHECKS, commands, "permanent"), self.log) if self.box and commands else ""
+        if why or not commands:
+            report = checks.run(self.checks, self.folder, barred=why and f"it runs what the agent wrote, and {why}")
+            self.log.add(checks.KIND, report.record())
+            return report
+        before = self._copy()
+        self.log.add(checks.BEGIN, {"v": 1, "before": before})  # or nobody would know of it if the run is cut off now
+        report = checks.run(self.checks, self.folder)
+        self.log.add(checks.KIND, {**report.record(), "before": before, "after": self._copy()})
         return report
 
     def _copy(self) -> str:
@@ -86,11 +90,16 @@ class ChangedTests(Part):
             self._seen += [""] if self._open else []  # the run was cut off in that change
             self._open = data["changes"] != "nothing"
         elif event.kind == actions.OUTCOME:
-            if "before" in data or (self._open and data["answer"] != "refused"):
+            begun = data["answer"] != "refused" and data.get("begun", True)
+            if "before" in data or (self._open and begun):
                 self._seen += [data.get("before", ""), data.get("after", "")]
             self._open = False
+        elif event.kind == checks.BEGIN:
+            self._seen += [*([""] if self._open else []), data["before"]]  # the change before may have no known end
+            self._open = True
         elif event.kind == checks.KIND and "before" in data:
             self._seen += [data["before"], data["after"]]
+            self._open = False
         elif event.kind == actions.UNDO:
             self._seen.append(data["to"])
 

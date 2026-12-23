@@ -18,6 +18,7 @@ from agent_cognition.settings import SettingsError, tables
 
 Answer = Literal["pass", "fail", "not checked"]
 KIND = "check"  # of an event that holds a report
+BEGIN = "checking"  # of one from before that, in a run
 TIMEOUT = 600.0  # seconds, unless a check sets its own
 COMPARE = "import sys; sys.path.insert(0, sys.argv.pop(1)); from agent_cognition import files; files.main(sys.argv[1:])"
 
@@ -73,9 +74,10 @@ class Report:
         return "; ".join(f"{one.name}: {one.reason}" for one in self.checks if one.answer == "not checked")
 
 
-def load(path: Path) -> tuple[Check, ...]:
-    """Read the checks from a settings file.  Every mistake in it is a SettingsError."""
-    return tuple(_check(name, table, f"{path}: the check {name!r}") for name, table in tables(path, "checks").items())
+def load(path: Path, held: bytes | None = None) -> tuple[Check, ...]:
+    """Read the checks from a settings file, or from what it held before.  Every mistake in it is a SettingsError."""
+    found = tables(path, "checks", held)
+    return tuple(_check(name, table, f"{path}: the check {name!r}") for name, table in found.items())
 
 
 def _check(name: str, table: dict[str, Any], where: str) -> Check:

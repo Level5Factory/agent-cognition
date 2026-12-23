@@ -120,13 +120,26 @@ def test_a_check_may_run_only_if_the_agent_may_do_that(folder: Path) -> None:
 
     asked: Any = None
     why = "it runs what the agent wrote, and "
-    end = "check can change something for good, and that is not allowed here"
+    end = "the checks can change something for good, and that is not allowed here"
     assert reasons([DONE]) == ["reached", "not checked", why + end]
     asked = []
     end = "the person who was asked said no: not now"
     assert reasons([DONE], "not now", yes=False) == ["reached", "not checked", "not now", why + end]
-    assert asked == [("check", "permanent", "lines")]
+    assert asked == [("the checks", "permanent", "lines")]
     assert reasons([LONGER, DONE]) == ["reached", "pass", "", "exit code 0"]
+
+
+def test_a_rule_of_the_project_holds_for_the_checks_but_no_limit(folder: Path) -> None:
+    class Careful(Part):
+        def before_action(self, action: Action) -> Say:
+            return Say(stop="that is enough", refuse="nothing for good" if action.changes == refused else "")
+
+    refused = "permanent"
+    found, _, reports = ran(folder, [DONE], parts=[Careful()])
+    assert (found.ending, found.proof, reports) == ("reached", "not checked", ["not checked"])
+    refused = ""
+    found, _, reports = ran(folder, [DONE], code="0", run_id="two", parts=[Careful()])
+    assert (found.ending, found.proof, reports[-1]) == ("reached", "pass", "pass")
 
 
 def test_a_check_that_runs_nothing_needs_no_right(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -201,6 +214,30 @@ def test_tests_that_the_checks_change_are_told(folder: Path) -> None:
     assert found.changed_tests == ("b_test.go", "tests/test_a.py")
 
 
+def test_tests_that_a_check_changed_before_the_run_was_cut_off(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def cut(*_: Any, **__: Any) -> None:
+        (folder / "b_test.go").unlink()
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(checks, "run", cut)
+        ran(folder, [DONE], run_id="one")
+    begun = [event.data for event in events.read(folder / "log").events if event.kind == checks.BEGIN]
+    assert [schema.problems(data, schema.published("checking")) for data in begun] == [[]]
+    found, _, _ = ran(folder, [DONE], run_id="one", prove=False)
+    assert (found.ending, found.changed_tests) == ("reached", None)  # it may have changed more than is known
+
+
+def test_an_action_that_never_began_changed_no_test(folder: Path) -> None:
+    long = said(tool="write", path="x" * 300, text="")
+    found, script, _ = ran(folder, [long, LONGER, DONE])
+    assert "failed: a name in the path is too long" in script.asked[1][-1]["content"]
+    assert found.changed_tests == ()
+    outcomes = [event.data for event in events.read(folder / "log").events if event.kind == "outcome"]
+    assert all(schema.problems(data, schema.published("outcome")) == [] for data in outcomes)
+    assert [data.get("begun", True) for data in outcomes] == [False, True, True]
+
+
 def test_the_end_of_a_run_in_an_older_log(folder: Path) -> None:
     story = loop.Story()
     older = {"v": 1, "ending": "reached", "text": "It is.", "used": {}}
@@ -273,6 +310,11 @@ def test_changed_tests_after_a_change_of_which_nobody_knows_the_end(folder: Path
         ([begun, unknown], None),
         ([begun, unknown, looked, ("outcome", {})], None),
         ([begun, unknown, begun, ended], changed),
+        ([begun, ("outcome", {"answer": "failed", "begun": False})], ()),
+        ([("checking", {"before": first}), ("check", {"before": first, "after": then})], changed),
+        ([("checking", {"before": first})], None),
+        ([begun, ("checking", {"before": then}), ("check", {"before": then, "after": then})], None),
+        ([("checking", {"before": first}), begun, ended], changed),
         ([begun], None),  # it was cut off
         ([begun, looked, ("outcome", {})], None),
         ([begun, begun, ended], None),  # and nobody knows how the tests were before that

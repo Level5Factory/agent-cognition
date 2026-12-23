@@ -62,12 +62,13 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 18 | `agent_cognition.roles` | What an agent in some role may use, see and change, and when a person is asked |
 | 19 | `agent_cognition.checks` | The checks that the settings name, and running them |
 | 20 | `agent_cognition.proof` | Running the checks before a run may end, and which tests were changed |
-| 21 | `agent_cognition.loop` | The loop, in which a model picks one action after another |
-| 22 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 23 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 24 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 25 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 26 | `agent_cognition.cli` | The command line |
+| 21 | `agent_cognition.mcp` | Offering the checks to an agent that speaks the Model Context Protocol |
+| 22 | `agent_cognition.loop` | The loop, in which a model picks one action after another |
+| 23 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 24 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 25 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 26 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 27 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 
@@ -103,7 +104,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Command line, with JSON out and clear exit codes | Scripts, CI, and projects in any language |
 | Python library | Projects on Python 3.11 or later |
 | Five call points: before and after a model call, before and after an action, and before "done" | An agent loop that already exists |
-| MCP server, an optional extra | Any agent that speaks MCP |
+| MCP server, which offers the checks as a tool | Any agent that speaks MCP |
 
 A project names its checks, limits, models and permissions in `cognition.toml`. A second file, `agent-policy.toml`, lists the vendors that may receive the project's data. Without that list, no hosted model is called. [MODELS.md](MODELS.md) describes both, [LIMITS.md](LIMITS.md) the limits of a run, [ACTIONS.md](ACTIONS.md) says how to give an agent tools, and [LOOP.md](LOOP.md) how to start a run or to use the five points in a loop of your own.
 

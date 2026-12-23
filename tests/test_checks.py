@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import signal
@@ -236,6 +237,14 @@ def test_a_mistake_in_the_settings_is_not_a_pass(tmp_path: Path, text: str) -> N
     assert cli.main(["check", "--settings", str(tmp_path / "cognition.toml")]) == cli.NOT_CHECKED
 
 
+def test_settings_from_the_input(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = settings(tmp_path, "this is not TOML")
+    held = f"[checks.here]\nrun = [{json.dumps(sys.executable)}, '-c', 'open(\"seen\", \"w\")']"
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(held.encode())))
+    assert cli.main(["check", "--stdin", "--settings", str(path)]) == cli.PASS
+    assert (tmp_path / "seen").exists()  # it ran in the folder of the file
+
+
 def test_the_command_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path, log = settings(tmp_path, command("print('oh no'); raise SystemExit(1)")), tmp_path / "log.jsonl"
     arguments = ["check", "--settings", str(path), "--log", str(log)]
@@ -272,7 +281,7 @@ def test_a_command_from_a_relative_path(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_a_command_that_can_not_be_stopped_is_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(process, "_stop", lambda running: running.kill() or bool(running.wait() and False))
+    monkeypatch.setattr(process, "stop", lambda running: running.kill() or bool(running.wait() and False))
     found = report(tmp_path, command("import time; time.sleep(60)", "timeout = 0.5"))
     assert (found.answer, found.checks[0].reason) == ("not checked", "it still runs after 0.5 seconds")
 

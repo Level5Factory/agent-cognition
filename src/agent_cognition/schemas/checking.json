@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:checking:1",
+  "title": "Checking",
+  "description": "The checks begin in a run: the data of an event of the kind checking. Without a check after it, nobody knows what they did.",
+  "type": "object",
+  "required": ["v", "before"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "before": {
+      "description": "The copy of the project's files from before the checks. Empty if there could be none.",
+      "type": "string"
+    }
+  }
+}

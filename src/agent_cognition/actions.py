@@ -84,12 +84,14 @@ class Outcome:
     after: str | None = None  # the copy from after it, if there could be one
     changed: Sequence[str] = ()  # the files that differ between the two
     detail: str | None = None  # what only a person is told, because it can name files that the agent may not see
+    begun: bool = True  # False if it failed before it could change anything
 
     def record(self) -> dict[str, Any]:
         """The outcome as schemas/outcome.json describes it."""
         found: dict[str, Any] = {"v": 1, "answer": self.answer, "text": self.text, "seconds": self.seconds}
         found |= {} if self.detail is None else {"detail": self.detail}
         found |= {} if self.before is None else {"before": self.before}
+        found |= {} if self.begun else {"begun": False}
         return found | ({} if self.after is None else {"after": self.after, "changed": list(self.changed)})
 
 
@@ -196,12 +198,7 @@ class Toolbox:
             return Outcome("refused", f"there is no tool {action.tool!r}")
         if wrong := schema.problems({**action.arguments, "tool": action.tool}, tool.schema()):
             return Outcome("refused", f"the arguments do not fit: {'; '.join(wrong)}")
-        if why := self._forbids(action):
-            return Outcome("refused", why)
-        for guard in self.guards:
-            if why := guard(action):
-                return Outcome("refused", why)
-        if why := self._asked(action, log):
+        if why := self.permit(action, log):
             return Outcome("refused", why)
         if tool.changes == "nothing":
             return self._tried(tool, action.arguments)
@@ -212,7 +209,7 @@ class Toolbox:
             return Outcome("refused", str(error))
         except (Impossible, SnapshotError, OSError) as error:
             text, detail = self._told(error)
-            return Outcome("failed", text, detail=detail)
+            return Outcome("failed", text, detail=detail, begun=False)
         outcome = replace(self._tried(tool, action.arguments), before=before)
         judged = tool.changes == "undoable" and not tool.obeys  # what is done for good stays, so its files stay too
         try:
@@ -229,16 +226,13 @@ class Toolbox:
         return self._taken_back(outcome, before, wrong[0]) if wrong else outcome
 
     def permit(self, action: Action, log: Writer | None = None) -> str:
-        """Why the engine may not do this for the agent, or nothing.  A person is asked if need be."""
-        return self._forbids(action) or self._asked(action, log)
-
-    def _forbids(self, action: Action) -> str:
-        if self.may(action.changes) or self.may_ask(action.changes):
-            return ""
-        what = {"undoable": "files", "permanent": "something for good"}.get(action.changes)
-        return f"{action.tool} can change {what}, and that is not allowed here"
-
-    def _asked(self, action: Action, log: Writer | None) -> str:
+        """Why this may not be done, or nothing.  A person is asked if need be, once no rule is against it."""
+        if not self.may(action.changes) and not self.may_ask(action.changes):
+            what = {"undoable": "files", "permanent": "something for good"}.get(action.changes)
+            return f"{action.tool} can change {what}, and that is not allowed here"
+        for guard in self.guards:
+            if why := guard(action):
+                return why
         if self.may(action.changes):
             return ""
         if not self.approve:

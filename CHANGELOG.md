@@ -2,6 +2,13 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.12
+
+- `agent-cognition mcp` offers the checks as a tool to every agent that speaks the Model Context Protocol, in the revision 2026-07-28 and in those before it that begin with a handshake.
+- `agent-cognition check --stdin` reads the settings from the input, so that nobody can change them meanwhile.
+- A part that you wrote is asked before the checks run a command too, as the `permanent` action `points.CHECKS`. In a loop of your own, `Proof` needs the `box` for that.
+- If a run is cut off while the checks run, the log says that they had begun. So it is known that they may have changed tests.
+
 ## 0.1.11
 
 - `agent-cognition run` runs the project's checks when the model says that the goal is reached, and lets it go on if one fails. They run what the agent wrote, so its role must allow what is `permanent`, or a person is asked. `--unproven` leaves them out. If something could not be checked, the exit code is 2.

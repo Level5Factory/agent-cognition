@@ -69,10 +69,10 @@ def run(
             process.stdin.close()
         code = process.wait(timeout)
     except subprocess.TimeoutExpired:
-        reason = "it was stopped after" if _stop(process) else "it still runs after"
+        reason = "it was stopped after" if stop(process) else "it still runs after"
         return End(None, f"{reason} {timeout:g} seconds", late=True)
     except BaseException:  # a person or a signal interrupts this program
-        _stop(process)
+        stop(process)
         raise
     if alone and sys.platform != "win32":
         with contextlib.suppress(OSError):  # nothing was left
@@ -80,7 +80,7 @@ def run(
     return End(code, f"exit code {code}") if code >= 0 else End(None, f"it was stopped by signal {-code}")
 
 
-def _stop(process: subprocess.Popen[bytes]) -> bool:
+def stop(process: subprocess.Popen[bytes]) -> bool:
     """Whether the command could be stopped.  One that runs as another user can't be."""
     with contextlib.suppress(OSError):
         if sys.platform == "win32":
