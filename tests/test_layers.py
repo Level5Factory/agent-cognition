@@ -32,6 +32,7 @@ LAYERS = [
     "checks",
     "proof",
     "mcp",
+    "hooks",
     "loop",
     "history",
     "chance",

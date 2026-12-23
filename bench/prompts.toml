@@ -31,3 +31,7 @@ why = "An answer that can't be used. The model is told what is wrong, and in one
 fixed_chars = 558
 why = """What an agent of somebody else is told by `agent-cognition mcp`: its one tool, and when to call it. It stays the \
 same as long as the server runs, so that it is paid for in full only once."""
+
+[back]
+step_chars = 171
+why = "How `agent-cognition hook` sends an agent back to work, without the report of the checks. Three times at most."
