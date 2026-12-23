@@ -64,7 +64,7 @@ Give it more time than your checks need together. If an agent stops the command 
 | A check failed | goes back to work, and is told what failed | nothing |
 | A check failed again, after 3 times or without any change since the last one | ends | that the work is not proven, and why |
 | Something could not be checked, such as for a missing command | ends, because it can seldom mend that | what could not be checked |
-| No file has changed since the last turn | ends, and nothing is run | nothing, or that the work is still not proven |
+| No file has changed since the checks of the last turn began | ends, and nothing is run | nothing, or that the work is still not proven |
 | You stopped the agent, or it broke off | ends, and nothing is run | nothing |
 
 - **It is an early warning, not a gate.** An agent goes on without the hook if that breaks, takes too long or is switched off, and an agent may change the checks. So let `agent-cognition check` run in CI too, where the agent can't reach it.
@@ -75,5 +75,5 @@ Give it more time than your checks need together. If an agent stops the command 
 - **The hook starts the commands that `cognition.toml` names, with your rights.** That is why it belongs into the settings of a project that you trust, and not into those of your user account: there it would also run what a stranger's project names, once you start the agent in it.
 - **The checks run what the agent wrote, and nobody is asked before.** The agent is also shown what a failing one prints. So use the hook with an agent that may run commands anyway, or in a container where nothing can be lost.
 - **An agent that was sent back is always checked again**, even if no file has changed. What it mended may be elsewhere, such as a missing package.
-- **Git tells it whether a file has changed.** For that it keeps copies of the project's files, as [an undo](ACTIONS.md#take-a-change-back) does, in a repository of its own. Without Git on the machine, the checks run at every turn. They also run again in the next turn if a file changed while they ran, because nobody can tell if they saw that change. So let Git ignore what your checks write, such as a report.
+- **Git tells it whether a file has changed.** For that it keeps copies of the project's files, as [an undo](ACTIONS.md#take-a-change-back) does, in a repository of its own. Without Git on the machine, the checks run at every turn. They also run again in the next turn if a file changed while they ran, because nobody can tell if they saw that change. So let Git ignore what your checks write, such as a report. Otherwise they may run at every turn, and if one fails, an agent is sent back that has changed nothing.
 - **Each turn is kept** in `.agent-cognition/turns.jsonl`, with the report of the checks. Git passes over that folder. You can delete the file at any time. The next turn runs the checks then, whether a file has changed or not.

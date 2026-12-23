@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.14
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.15
    ```
 
    `pipx install` takes the same address.
@@ -70,7 +70,7 @@ The checks run what the agent wrote, with your rights, and it is shown what a fa
 **In CI**, one line does the same, here in a step of GitHub Actions. Only exit code 0 is a pass. Use it instead of the steps that run the same commands, not beside them:
 
 ```yaml
-- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.14 agent-cognition check
+- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.15 agent-cognition check
 ```
 
 **To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md`, to CI and to the settings of your agents. It leaves nothing else behind.
@@ -87,12 +87,14 @@ agent-cognition measure OWNER/NAME --last 40 --compare with-check  # those with 
 | Count | What it means |
 | --- | --- |
 | Review rounds | How many states of the change were reviewed before the merge. If your reviews are comments, `--review-comment` takes a regular expression that finds them. Its first group, if there is one, is the reviewed commit; without one, each such comment is a round |
-| Repeated failures | How often a check failed again, on a later commit of the same pull request, even if it passed when it was run again. After a forced push it is unknown, because GitHub no longer names the commits from before |
+| Repeated failures | How often a check failed again, on a later commit of the same pull request, even if it passed when it was run again. After a forced push it is unknown, because GitHub no longer names the commits from before. If your review is a check too, leave it out by name, such as `--leave-out "call / review"`, or each round that asks for changes counts twice |
 | Comments by people | Comments before the merge that no bot wrote, and that no AI signed in a line of its own, such as "Generated with Claude Code". The names it knows are in [`measure.py`](src/agent_cognition/measure.py) |
 | Reverts | Changes within 14 days that take this one back |
 | Later fixes | Changes within 14 days that are called a fix, or close an issue with the label `bug`, and replace lines that this one brought in |
 
 For a fair trial, give the label to every other pull request before the work on it starts, and do about 20 of each. The answer says how often chance alone would make a difference of that size, and says "too few tasks to tell" when that is so. What can't be known is shown as unknown, never as 0.
+
+It looks at the default branch; `--branch NAME` takes another one. A review before the first push is only known if it leaves a comment on the pull request, which `--review-comment` can find.
 
 The counts are signs, not proof. A fix that adds lines without replacing any is not seen, for example, and lines where only a version differs are left out. Reverts and later fixes are unknown until the 14 days are over; `--days` sets another number. The [format](src/agent_cognition/schemas/measure-report.json) of `--json` is published.
 

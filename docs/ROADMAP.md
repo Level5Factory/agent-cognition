@@ -2,7 +2,7 @@
 
 Each package is one issue, opened when its milestone starts. Each milestone is a new minor version. The design is in [ARCHITECTURE.md](ARCHITECTURE.md), and the reasons are in [PLAN.md](PLAN.md).
 
-**Done:** C1 to C4 in v0.1.0, C5 in v0.1.1, and C6 in v0.1.2, which completes milestone 0. The 40 tasks of C6 came just after that version, so take them from the repository. C7 is in v0.1.3, C8 in v0.1.4, C9 in v0.1.5, and C10 in v0.1.6 and v0.1.7. C11 is in v0.1.8 and v0.1.9, and C12 in v0.1.10, but for its baseline: nobody has measured yet how many tasks the plain loop solves. C15 is in v0.1.11, ahead of its milestone, C13 in v0.1.12, and C14 in v0.1.13, which completes milestone 1. C32 is in v0.1.14.
+**Done:** C1 to C4 in v0.1.0, C5 in v0.1.1, and C6 in v0.1.2, which completes milestone 0. The 40 tasks of C6 came just after that version, so take them from the repository. C7 is in v0.1.3, C8 in v0.1.4, C9 in v0.1.5, and C10 in v0.1.6 and v0.1.7. C11 is in v0.1.8 and v0.1.9, and C12 in v0.1.10, but for its baseline: nobody has measured yet how many tasks the plain loop solves. C15 is in v0.1.11, ahead of its milestone, C13 in v0.1.12, and C14 in v0.1.13, which completes milestone 1. C32 is in v0.1.14, and C33 in v0.1.15.
 
 | Milestone | What a project can do afterwards |
 | --- | --- |
@@ -37,6 +37,8 @@ S is one pull request, M is two to four, and L is five or more.
 | C14 | Hook adapters for existing coding agents | 1 | M | C4, C12 |
 | C15 | Checks inside the loop, and changed tests flagged | 2 | M | C4, C12 |
 | C32 | The `usage` command: tokens, what came from a cache, and cost, for each run, model and day, from the log | 2 | S | C12 |
+| C33 | `measure` for a branch of your choice, and without the failures of a check that you name | 2 | S | C5 |
+| C34 | Tasks for a memory in the benchmark: the same work with and without it, such as a rejected approach that should not come back | 2 | M | C6 |
 | C16 | Diagnosis and targeted retries | 2 | M | C15 |
 | C17 | Model routing: cheap first, deeper when a check fails, and only where a switch is worth more than the cache | 2 | S | C8, C16 |
 | C18 | Readers, state and the list of possible actions | 3 | M | C12 |

@@ -92,7 +92,7 @@ agent-cognition usage LOG --by day         # or by model
 | `sent before` | How much of all that was sent the call before had sent, too, so that the server could have kept it |
 | `from a cache` | How much of all that the model read came from its server's cache |
 
-The first call of a run counts too, so `sent before` never comes to 100%. If a cache gave more than 20 points less than was sent before, the command says so, and the table above tells what the server needs. It says nothing about prompts of fewer than 4,096 tokens on average, because some servers keep nothing of these. What a server doesn't tell is shown as unknown, never as 0. With `--json` it prints [this format](../src/agent_cognition/schemas/usage-report.json).
+The first call of a run counts too, so `sent before` never comes to 100%. If a cache gave more than 20 points less than was sent before, the command says so. The [table of the servers](#pay-less-for-what-the-model-has-read-already) tells what each one needs. It says nothing about prompts of fewer than 4,096 tokens on average, because some servers keep nothing of these. What a server doesn't tell is shown as unknown, never as 0. If only some calls lack a number, such as one that was cut off, a `+` behind the sum says so, and the two shares leave out each call that does not tell what came from a cache. If none tells it, `sent before` is about all calls. With `--json` it prints [this format](../src/agent_cognition/schemas/usage-report.json).
 
 ## Measure how much a model can take
 

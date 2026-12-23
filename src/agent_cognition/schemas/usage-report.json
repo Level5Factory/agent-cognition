@@ -13,7 +13,20 @@
   },
   "$defs": {
     "count": { "type": "integer", "minimum": 0 },
-    "tokens": { "description": "Of all these calls.", "type": ["integer", "null"], "minimum": 0 },
+    "tokens": {
+      "description": "Of all these calls. null if not every call told it, such as one that was cut off.",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "part": {
+      "type": "object",
+      "required": ["calls", "sum"],
+      "additionalProperties": false,
+      "properties": {
+        "calls": { "description": "How many calls told it.", "$ref": "#/$defs/count" },
+        "sum": { "type": "number", "minimum": 0 }
+      }
+    },
     "share": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
     "use": {
       "type": "object",
@@ -31,12 +44,24 @@
         "written_tokens": { "$ref": "#/$defs/tokens" },
         "output_tokens": { "$ref": "#/$defs/tokens" },
         "cost": { "description": "In the currency of the prices in the settings.", "type": ["number", "null"], "minimum": 0 },
+        "partly": {
+          "description": "What is known of the numbers that are null, if some calls told them. Left out if there is none.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "input_tokens": { "$ref": "#/$defs/part" },
+            "cached_tokens": { "$ref": "#/$defs/part" },
+            "written_tokens": { "$ref": "#/$defs/part" },
+            "output_tokens": { "$ref": "#/$defs/part" },
+            "cost": { "$ref": "#/$defs/part" }
+          }
+        },
         "seconds": { "type": "number", "minimum": 0 },
         "repeated_share": {
-          "description": "How much of all that was sent the call before had sent, too, in characters. A server could have kept it.",
+          "description": "How much of all that was sent the call before had sent, too, in characters. A server could have kept it. Of the calls that cached_share is about, or of all calls if it is null.",
           "$ref": "#/$defs/share"
         },
-        "cached_share": { "description": "How many of all tokens that were read came from a cache.", "$ref": "#/$defs/share" }
+        "cached_share": { "description": "How many of all tokens that were read came from a cache, in the calls that told it.", "$ref": "#/$defs/share" }
       }
     }
   }

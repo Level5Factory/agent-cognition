@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition import contract, events, governor, models, policy, schema
+from agent_cognition import contract, events, governor, models, policy, schema, usage
 from agent_cognition.contract import Contract, Message
 from agent_cognition.models import CallError, Model, Reply, Scripted
 from agent_cognition.policy import Vendor
@@ -613,6 +613,21 @@ def test_the_guide(tmp_path: Path) -> None:
         "quick": True,
         "here": False,
     }
+
+
+def test_usage_counts_what_the_engine_wrote(server: Server, tmp_path: Path) -> None:
+    """The tests of `usage` write their events themselves, so here are true ones."""
+    server.answers = [chat("No JSON."), chat("```json\n{}\n```"), error(400, "No.")]
+    log = events.Writer(tmp_path / "log.jsonl")
+    call = models.connect(model(server), VENDORS, log)
+    assert contract.ask(call, "Hello", Contract("nothing", {"type": "object"}), log=log).value == {}
+    with pytest.raises(CallError):
+        call(HELLO)
+    (use,) = usage.uses(events.read(log.path).events)
+    found = use.record()
+    assert (found["calls"], found["unusable"], found["partly"]["input_tokens"]) == (3, 1, {"calls": 2, "sum": 24})
+    first, second = (sum(len(message["content"]) for message in asked[2]["messages"]) for asked in server.asked[:2])
+    assert use.shares == (first / (first + second), 10 / 24)
 
 
 def test_half_of_a_sign_is_not_sent() -> None:
