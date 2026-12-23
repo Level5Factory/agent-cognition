@@ -296,7 +296,8 @@ class _Shown(Part):
             if "detail" in event.data:
                 print(f"    {_line(event.data['detail'])}", file=sys.stderr)
         elif event.kind == checks.KIND and event.data["answer"] == "not checked":
-            print(f"    not checked: {_line(event.data['reason'])}", file=sys.stderr)
+            why = [f"{one['name']}: {one['reason']}" for one in event.data["checks"] if one["answer"] == "not checked"]
+            print(f"    not checked: {_line('; '.join(why))}", file=sys.stderr)
 
 
 def _line(text: str) -> str:

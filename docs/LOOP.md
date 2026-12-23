@@ -54,8 +54,8 @@ The engine has a small loop of its own: a model picks one action, sees what came
 Good to know:
 
 - **Checks can do whatever the agent wrote,** once you or the role let them run. Start an agent that you don't trust in a container or a virtual machine.
-- **The model is shown what a failing check prints**, as with any command. If its vendor or its role has `paths`, it is only told which check failed. To let it see more, give it a tool that runs the same command.
-- **A check proves less if the agent changed what it runs.** The tests that were there before the run and are not as they were, or gone, are named at the end. What counts as a test goes by its name, such as `tests/`, `spec/`, `test_dates.py` or `dates.spec.ts`, so look yourself if yours have other names. To rule it out, leave them out of `change` in the [role](ACTIONS.md#give-each-agent-a-role).
+- **The model is shown what a failing check prints**, as with any command. That can be a part of any file. If its vendor or its role has `paths`, it is only told which check failed. To let it see more, give it a tool that runs the same command.
+- **A check proves less if the agent changed what it runs.** The tests that were there before the run and are not as they were, or gone, are named at the end, also if a check did that itself. What counts as a test goes by its name, such as `tests/`, `spec/`, `test_dates.py` or `dates.spec.ts`, so look yourself if yours have other names. To rule it out, leave them out of `change` in the [role](ACTIONS.md#give-each-agent-a-role).
 - **If the role lets the agent ask,** you are shown the action and type `yes`, or say why not. When nobody is there to answer, such as in CI, the agent isn't offered what would need an approval.
 - **Without an argument, the goal is read from the input,** as UTF-8. That suits a long one, and [the benchmark](../bench/README.md).
 - **The conversation only grows.** It begins with the rules, how to answer and the goal. Each action and what came of it are added at the end, and nothing before them changes, so [a server can keep what it has read](MODELS.md#pay-less-for-what-the-model-has-read-already) and you pay less for it. The result tells how many tokens came from its cache. The engine sends the whole conversation each time, because a model remembers nothing by itself.
@@ -103,10 +103,10 @@ def step(ask, do):
 
 If your loop uses the engine's `Toolbox` or `models.connect`, give them `points.log`, and the `Toolbox` also `guards=[points.guard]`. They then report by themselves, and your loop only asks before a call of the model and before the end. With `contract.ask`, set `times=1`, so that this holds for each new try too.
 
-**To run the project's checks before the end** in your loop too, add two parts to the list:
+**To run the project's checks before the end** in your loop too, add two parts to the list, in this order:
 
 - `proof.Proof(checks.load(settings), folder)` runs them. That is what the agent wrote, with your rights, so ask a person first if your agent may not do that. If it has a `Toolbox`, give it as `box=`, and the role decides as above. Build the box first then, and set `box.guards = (points.guard,)` once there are points. `answer` tells whether they passed.
-- `proof.ChangedTests(folder)` names the tests that were changed. It goes by the copies in the outcomes of a `Toolbox`. For a tool of your own, take them yourself, before and after it, with `snapshots.Snapshots(folder).take()`, and give them to the `Outcome` as `before` and `after`. Without them the note says that nobody can tell.
+- `proof.ChangedTests(folder)` names the tests that were changed. It goes by the copies in the outcomes of a `Toolbox`. For a tool of your own, take them yourself, before and after it, with `snapshots.Snapshots(folder).take()`, and give them to the `Outcome` as `before` and `after`. Without them the note may say that nobody can tell. `Proof` takes its own, because a check can change a test too.
 
 **To add a rule of your own**, write a part. It learns what happens from the events of the log, and may answer at any of the points:
 

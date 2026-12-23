@@ -15,7 +15,12 @@
       "description": "Checks that are set up and were not asked for, so the answer says nothing about them.",
       "type": "array",
       "items": { "type": "string" }
-    }
+    },
+    "before": {
+      "description": "Only in the log of a run: the copy of the files from before the checks ran. Empty if there could be none.",
+      "type": "string"
+    },
+    "after": { "description": "The copy from after them.", "type": "string" }
   },
   "$defs": {
     "answer": { "enum": ["pass", "fail", "not checked"] },

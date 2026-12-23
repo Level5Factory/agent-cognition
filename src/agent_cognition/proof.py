@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Sequence
+from contextlib import suppress
 from pathlib import Path
 
 from agent_cognition import actions, checks
@@ -46,24 +47,32 @@ class Proof(Part):
         if idle or not self.checks:
             return Say()
         report = self._report()
-        self.log.add(checks.KIND, report.record())
         if report.answer == "fail":
             hidden = "What the checks printed is left out, because you may not see every file."
             sees_all = not self.box or not self.box.workspace.shown()
             return Say(refuse=report.shown() if sees_all else f"{report.answer}: {report.reason}. {hidden}")
-        return Say() if report.answer == "pass" else Say(note=f"{report.answer}: {report.reason}.")
+        return Say() if report.answer == "pass" else Say(note=f"{report.answer}: {report.unproven()}.")
 
     def _report(self) -> Report:
+        """Run the checks.  They can change tests too, so the log names copies from before and after that."""
         commands = {check.name: list(check.run) for check in self.checks if check.run}
-        if self.box and commands and (why := self.box.permit(Action("check", commands, "permanent"), self.log)):
-            return Report("not checked", f"the checks run what the agent wrote, and {why}")
-        return checks.run(self.checks, self.folder)
+        why = self.box.permit(Action("check", commands, "permanent"), self.log) if self.box and commands else ""
+        runs = commands and not why
+        before = {"before": self._copy()} if runs else {}
+        report = checks.run(self.checks, self.folder, barred=why and f"it runs what the agent wrote, and {why}")
+        self.log.add(checks.KIND, report.record() | before | ({"after": self._copy()} if runs else {}))
+        return report
+
+    def _copy(self) -> str:
+        with suppress(SnapshotError, OSError):
+            return Snapshots(self.folder).take()
+        return ""  # nobody can tell then
 
 
 class ChangedTests(Part):
     """Knows which tests from before the run are not as they were.  A check proves less if it runs them.
 
-    It goes by the copies that the outcomes of a `Toolbox` name.
+    It goes by the copies that the outcomes of a `Toolbox` name, and those of `Proof`.
     """
 
     def __init__(self, folder: Path) -> None:
@@ -80,6 +89,8 @@ class ChangedTests(Part):
             if "before" in data or (self._open and data["answer"] != "refused"):
                 self._seen += [data.get("before", ""), data.get("after", "")]
             self._open = False
+        elif event.kind == checks.KIND and "before" in data:
+            self._seen += [data["before"], data["after"]]
         elif event.kind == actions.UNDO:
             self._seen.append(data["to"])
 
@@ -90,7 +101,7 @@ class ChangedTests(Part):
             return ()
         try:
             changed = self.copies.changed(seen[0], seen[-1], made=False)
-        except SnapshotError:
+        except (SnapshotError, OSError):
             return None
         return tuple(name for name in changed if TEST.search(name))
 
@@ -98,4 +109,4 @@ class ChangedTests(Part):
         changed = self.changed()
         if changed is None:
             return Say(note="Nobody can tell whether tests were changed.")
-        return Say(note=f"The agent changed these tests: {', '.join(changed)}." if changed else "")
+        return Say(note=f"These tests were changed or removed: {', '.join(changed)}." if changed else "")

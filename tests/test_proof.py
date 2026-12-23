@@ -115,28 +115,33 @@ def test_a_check_may_run_only_if_the_agent_may_do_that(folder: Path) -> None:
         held = [event for event in events.read(folder / "log").events if event.kind in kinds]
         assert all(schema.problems(event.data, schema.published(kinds[event.kind])) == [] for event in held)
         (folder / "log").unlink()
-        return [found.ending, str(found.proof), *(event.data["reason"] for event in held)]
+        told = [event.data["checks"][0]["reason"] if event.kind == "check" else event.data["reason"] for event in held]
+        return [found.ending, str(found.proof), *told]
 
     asked: Any = None
-    why = "the checks run what the agent wrote, and "
+    why = "it runs what the agent wrote, and "
     end = "check can change something for good, and that is not allowed here"
     assert reasons([DONE]) == ["reached", "not checked", why + end]
     asked = []
     end = "the person who was asked said no: not now"
     assert reasons([DONE], "not now", yes=False) == ["reached", "not checked", "not now", why + end]
     assert asked == [("check", "permanent", "lines")]
-    assert reasons([LONGER, DONE]) == ["reached", "pass", "", "1 of 1 checks passed"]
+    assert reasons([LONGER, DONE]) == ["reached", "pass", "", "exit code 0"]
 
 
-def test_a_check_that_runs_nothing_needs_no_right(folder: Path) -> None:
+def test_a_check_that_runs_nothing_needs_no_right(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (folder / "rules.json").write_text('{"type": "array"}')
-    (folder / "a.json").write_text("[]")
-    more = '[checks.lines]\nschema = "rules.json"\njson = ["a.json"]\n'
-    settings = CHECKS[: CHECKS.index("[checks")] + more
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setitem(globals(), "CHECKS", settings)
-        found, _, reports = ran(folder, [DONE], role="careful")
-    assert (found.proof, reports) == ("pass", ["pass"])
+    (folder / "a.json").write_text("{}")
+    more = '[checks.rules]\nschema = "rules.json"\njson = ["a.json"]\n'
+    monkeypatch.setitem(globals(), "CHECKS", CHECKS + more)
+    mend = said(tool="write", path="a.json", text="[]")
+    found, script, reports = ran(folder, [DONE, mend, DONE], role="careful")
+    assert (found.proof, reports) == ("not checked", ["fail", "not checked"])
+    shown = script.asked[1][-1]["content"]
+    assert "fail: rules failed." in shown and "not checked  lines  it runs what the agent wrote" in shown
+    monkeypatch.setitem(globals(), "CHECKS", CHECKS[: CHECKS.index("[checks")] + more)
+    found, _, reports = ran(folder, [DONE], role="careful", run_id="two")
+    assert (found.proof, reports[-1]) == ("pass", "pass")
 
 
 def test_an_agent_that_may_not_see_all_is_not_shown_what_a_check_prints(folder: Path) -> None:
@@ -186,6 +191,17 @@ def test_changed_tests_are_told(folder: Path) -> None:
     assert found.changed_tests == ()
 
 
+def test_tests_that_the_checks_change_are_told(folder: Path) -> None:
+    rewrites = "open('tests/test_a.py', 'w').close()"
+    found, _, reports = ran(folder, [DONE], code=rewrites)
+    assert (found.proof, reports, found.changed_tests) == ("pass", ["pass"], ("tests/test_a.py",))
+    (folder / "tests/test_a.py").write_text("one\n")
+    code = f"__import__('os').remove('b_test.go') or 1 if __import__('os').path.exists('b_test.go') else {rewrites}"
+    found, _, reports = ran(folder, [DONE, LONGER, DONE], code=code, run_id="two")
+    assert (found.proof, reports[-2:]) == ("pass", ["fail", "pass"])
+    assert found.changed_tests == ("b_test.go", "tests/test_a.py")
+
+
 def test_the_end_of_a_run_in_an_older_log(folder: Path) -> None:
     story = loop.Story()
     older = {"v": 1, "ending": "reached", "text": "It is.", "used": {}}
@@ -232,6 +248,16 @@ def test_nobody_can_tell_without_the_copies(folder: Path) -> None:
     assert (found.ending, found.changed_tests) == ("reached", None)
 
 
+def test_a_run_ends_also_if_the_copies_can_not_be_opened(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_: Any, **__: Any) -> str:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Snapshots, "take", broken)
+    monkeypatch.setattr(Snapshots, "changed", broken)
+    found, _, reports = ran(folder, [DONE], code="0")
+    assert (found.ending, found.proof, reports, found.changed_tests) == ("reached", "pass", ["pass"], None)
+
+
 def test_changed_tests_after_a_change_of_which_nobody_knows_the_end(folder: Path) -> None:
     first = Snapshots(folder).take()
     (folder / "tests/test_a.py").write_text("two")
@@ -270,13 +296,17 @@ def test_in_a_loop_of_your_own(folder: Path) -> None:
     (folder / "tests/test_a.py").unlink()
     at.after_action(Outcome("done", "", before=before, after=Snapshots(folder).take()))
     assert good.answer is None  # to what was done since then
-    assert at.before_done() == Say(note="The agent changed these tests: tests/test_a.py.")
+    assert at.before_done() == Say(note="These tests were changed or removed: tests/test_a.py.")
+    at = Points(folder / "log", [proof("0"), tests := ChangedTests(folder)])
     at.before_action(Action("shell", {}, "permanent"))
-    at.after_action(Outcome("done", ""))
+    at.after_action(Outcome("done", ""))  # nobody took copies
     assert at.before_done() == Say(note="Nobody can tell whether tests were changed.")
+    assert tests.changed() is None
     assert "fail: lines failed." in Points(folder / "log", [proof("1")]).before_done().refuse
     missing = Proof([checks.Check("lines", ("no-such-command",))], folder)
-    assert Points(folder / "log", [missing]).before_done() == Say(note="not checked: lines could not be checked.")
+    assert Points(folder / "log", [missing]).before_done() == Say(
+        note="not checked: lines: the command 'no-such-command' was not found."
+    )
     assert missing.answer == "not checked"
     assert Points(folder / "log", [Proof([], folder)]).before_done() == Say()
 

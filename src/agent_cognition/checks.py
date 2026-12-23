@@ -68,6 +68,10 @@ class Report:
         left_out = f" Left out: {', '.join(self.left_out)}." if self.left_out else ""
         return "\n".join([*lines, f"{self.answer}: {self.reason}.{left_out}"])
 
+    def unproven(self) -> str:
+        """What could not be checked, and why, in one line."""
+        return "; ".join(f"{one.name}: {one.reason}" for one in self.checks if one.answer == "not checked")
+
 
 def load(path: Path) -> tuple[Check, ...]:
     """Read the checks from a settings file.  Every mistake in it is a SettingsError."""
@@ -101,12 +105,22 @@ def _texts(value: Any, where: str) -> tuple[str, ...]:
     return tuple(value)
 
 
-def run(checks: Sequence[Check], folder: Path, names: Sequence[str] = ()) -> Report:
-    """Run the checks in the folder, all of them or those named, one after the other."""
+def run(checks: Sequence[Check], folder: Path, names: Sequence[str] = (), barred: str = "") -> Report:
+    """Run the checks in the folder, all of them or those named, one after the other.
+
+    `barred` says why no command may run, if so.
+    """
     if unknown := set(names) - {check.name for check in checks}:
         raise SettingsError(f"no check is called {', '.join(sorted(unknown))}")
     chosen = [check for check in checks if not names or check.name in names]
-    results = tuple(_command(check, folder) if check.run else _files(check, folder) for check in chosen)
+    results = tuple(
+        _files(check, folder)
+        if not check.run
+        else Result(check.name, "not checked", barred)
+        if barred
+        else _command(check, folder)
+        for check in chosen
+    )
     failed = [result.name for result in results if result.answer == "fail"]
     unproven = [result.name for result in results if result.answer == "not checked"]
     left_out = tuple(check.name for check in checks if check not in chosen)
