@@ -24,7 +24,8 @@
     "reason": { "type": "string" },
     "seconds": { "description": "How long the agent took.", "type": "number", "minimum": 0 },
     "cost": { "description": "In dollars, as the agent told it.", "type": ["number", "null"] },
-    "input_tokens": { "type": ["number", "null"] },
+    "input_tokens": { "description": "All that the agent's model read, also from a cache.", "type": ["number", "null"] },
+    "cached_tokens": { "description": "Those of them that came from a cache. Results from before version 0.1.10 lack it.", "type": ["number", "null"] },
     "output_tokens": { "type": ["number", "null"] },
     "printed": { "description": "The end of what the agent printed.", "type": "string" },
     "check_printed": { "description": "The end of what the hidden check printed.", "type": "string" }

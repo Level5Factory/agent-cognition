@@ -61,20 +61,28 @@ class Impossible(ValueError):
 
 
 class Workspace:
-    """One folder, and the patterns of the files in it that the agent's model may see, if not all."""
+    """One folder, and the patterns of the files in it that the agent's model may see, if not all.
 
-    def __init__(self, folder: Path, paths: Sequence[str] | None = None) -> None:
+    Files that decide over the agent or tell what it did, but have a name of their own, are given as `rules`.
+    """
+
+    def __init__(self, folder: Path, paths: Sequence[str] | None = None, rules: Iterable[Path] = ()) -> None:
         self.folder = folder.resolve()
         self._seen = [] if paths is None else [paths]  # a file must fit a pattern of each list
         self._changed: list[Sequence[str]] = []
-        self._linked = tuple(self._targets())
+        self._linked = tuple(self._targets(rules))
 
     def only(self, paths: Sequence[str] | None = None, change: Sequence[str] | None = None) -> "Workspace":
         """The same folder for an agent that sees less of it, and changes less of what it sees."""
         less = Workspace(self.folder)
+        less._linked = self._linked
         less._seen = [*self._seen, *([] if paths is None else [paths])]
         less._changed = [*self._changed, *(one for one in (paths, change) if one is not None)]
         return less
+
+    def shown(self) -> list[list[str]]:
+        """The lists of patterns that say what the agent may see, always written the same way.  None of them is all."""
+        return [list(one) for one in sorted({tuple(sorted(set(one))) for one in self._seen})]
 
     def sees_all(self) -> bool:
         """Whether the agent may see each file that no rule closes to all agents."""
@@ -238,10 +246,12 @@ class Workspace:
         whys = {_reserved(name), *(why for place, why in self._linked if plain[: len(place)] == place)}
         return RULES if RULES in whys else max(whys)
 
-    def _targets(self) -> Iterator[tuple[tuple[str, ...], str]]:
-        """Where the rules and secrets at the top of the project really are, because each can be a link."""
-        for one in self.folder.iterdir() if self.folder.is_dir() else ():
-            if why := _reserved(one.name):
+    def _targets(self, rules: Iterable[Path]) -> Iterator[tuple[tuple[str, ...], str]]:
+        """Where the rules, and the secrets at the top of the project, really are, because each can be a link."""
+        given = ((rule.resolve(), RULES) for rule in rules)  # by a person, so it may lead anywhere
+        top = self.folder.iterdir() if self.folder.is_dir() else ()
+        for one, why in [*given, *((one, _reserved(one.name)) for one in top)]:
+            if why:
                 with contextlib.suppress(OSError, Impossible):  # it leads to itself
                     if (place := self._end(one)) and place != self.folder:
                         yield _plain(place.relative_to(self.folder).as_posix()), why

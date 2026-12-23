@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:run:1",
+  "title": "Run",
+  "description": "The beginning of a run: the data of an event of the kind run.",
+  "type": "object",
+  "required": ["v", "goal"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "goal": { "description": "What the agent was asked to do.", "type": "string" },
+    "model": { "description": "What the project calls the model.", "type": "string" },
+    "shown": {
+      "description": "Which files the model may see: a file must fit a pattern of each list. No list is all files. The run can only go on with an agent that may see the same.",
+      "type": "array",
+      "items": { "type": "array", "items": { "type": "string" } }
+    },
+    "limits": { "description": "The most that the run may use, by name. Null is no limit.", "type": "object" },
+    "context": {
+      "description": "Where the run stands in the project's work, such as its stage, role, task or situation. Each may have several names.",
+      "type": "object",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+    }
+  }
+}

@@ -10,6 +10,7 @@ What the engine must do is in [`docs/SPEC.md`](docs/SPEC.md), the plan in [`docs
 - **"Not checked" is never a pass.** When you cannot tell, say so.
 - **Keep the layers.** A part imports only the layers above its own in the architecture's table. A new part is added to that table and to the test.
 - **Tests plant a fault.** Each test must be able to fail. Never skip or loosen one to get a pass.
+- **Tokens cost money.** `bench/prompts.toml` holds what the engine adds to a prompt, and a test measures it. If a number gets worse, say in that file what it buys. The beginning of a prompt stays the same from call to call.
 - **Licences.** Permissive ones only, such as MIT, BSD, Apache-2.0 or ISC. Code without a licence is not used.
 - **Changes.** Each pull request closes its issue. A change under `src/` raises the version and adds a section to `CHANGELOG.md`. The main branch is never rewritten, and nobody pushes a tag by hand.
 - **Before you say that work is done:** `agent-cognition check` passes. It needs `pip install -e . pytest mypy ruff`.

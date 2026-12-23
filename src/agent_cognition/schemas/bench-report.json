@@ -14,11 +14,15 @@
   "$defs": {
     "count": { "type": "integer", "minimum": 0 },
     "average": { "description": "For one try.", "type": ["number", "null"] },
+    "per_solved": {
+      "description": "Of all tries that were checked, for each that was solved. null also if none was.",
+      "type": ["number", "null"]
+    },
     "score": {
       "type": "object",
       "required": [
         "agent", "vendor", "model", "tries", "solved", "not_checked", "faults_tried", "faults_solved",
-        "cost", "input_tokens", "output_tokens", "seconds"
+        "cost", "input_tokens", "cached_tokens", "output_tokens", "seconds", "cost_per_solved", "tokens_per_solved"
       ],
       "additionalProperties": false,
       "properties": {
@@ -32,8 +36,11 @@
         "faults_solved": { "$ref": "#/$defs/count" },
         "cost": { "$ref": "#/$defs/average" },
         "input_tokens": { "$ref": "#/$defs/average" },
+        "cached_tokens": { "$ref": "#/$defs/average" },
         "output_tokens": { "$ref": "#/$defs/average" },
-        "seconds": { "$ref": "#/$defs/average" }
+        "seconds": { "$ref": "#/$defs/average" },
+        "cost_per_solved": { "$ref": "#/$defs/per_solved" },
+        "tokens_per_solved": { "description": "Read and written.", "$ref": "#/$defs/per_solved" }
       }
     },
     "difference": {

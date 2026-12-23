@@ -33,6 +33,7 @@ HOLE = re.compile(r"\{(\w+)\}", re.ASCII)
 SECRET = re.compile("KEY|TOKEN|SECRET|PASS|_PWD|_PAT$|CREDENTIAL|AUTH(?!ORS?(_|$))|COOKIE", re.IGNORECASE)
 PASSWORD = re.compile(r"://[^/@\s]*:[^/@\s]+@")
 OPTION = ("-", "/") if sys.platform == "win32" else ("-",)  # how the options of a command begin
+OTHERS = 30  # names that an agent is shown if it asked for one that is not there
 TEXT, NUMBER = {"type": "string"}, {"type": "integer"}
 Arguments = Mapping[str, Any]
 
@@ -102,7 +103,7 @@ class Approval:
 
     def record(self) -> dict[str, Any]:
         """The answer as schemas/approval.json describes it."""
-        return {"v": 1, "approved": self.approved, "by": self.by, "reason": self.reason}
+        return {"v": 1, "approved": self.approved is True, "by": self.by, "reason": self.reason}
 
 
 class Toolbox:
@@ -272,7 +273,7 @@ def _list(files: Workspace, given: Arguments) -> str:
     names = files.names(given.get("files", "**"))
     more = [f"(and {len(names) - LISTED} more, so ask for fewer with 'files')"] if len(names) > LISTED else []
     more += ["(a name with / at its end is a folder that can't be opened)"] if any(n[-1] == "/" for n in names) else []
-    return "\n".join([*names[:LISTED], *more]) or "no file has such a name"
+    return "\n".join([*names[:LISTED], *more]) or _others(files)
 
 
 def _search(files: Workspace, given: Arguments) -> str:
@@ -285,6 +286,13 @@ def _search(files: Workspace, given: Arguments) -> str:
     if unread:
         more += [f"(not searched, because they are too large, closed or not text in UTF-8: {some(unread)})"]
     return "\n".join([*found, *more])
+
+
+def _others(files: Workspace) -> str:
+    """What to look at instead, for an agent that guessed a name."""
+    names = files.names()
+    more = f"\n(and {len(names) - OTHERS} more)" if len(names) > OTHERS else ""
+    return "no file has such a name; there are these:\n" + "\n".join(names[:OTHERS]) + more if names else "no file"
 
 
 def _file(files: Workspace, given: Arguments) -> list[str]:

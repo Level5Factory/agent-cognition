@@ -165,6 +165,10 @@ A model reads its whole prompt again at every step. Many servers keep what they 
 
 **What shows that it works:** each call has its cached, kept and other tokens in the log, with the cost, and so has each run and each agent in the benchmark. A test fails if anything before the newest message changes between two steps. Whether a cheaper prompt also solves as many tasks is measured like everything else.
 
+**It is measured on every change, for every module.** `bench/prompts.toml` holds how many characters the engine adds to a prompt at the start and at each step, and which share of a prompt is the same as in the call before. A test measures them without a model on every pull request. A module that adds something to a prompt adds a case of its own there. Whoever makes a number worse writes down what it buys. A better number is written down too, so it can only be given up on purpose.
+
+**A shorter prompt has to solve as much.** So the benchmark counts what each solved task took, with the tries that failed. Texts of the engine are shortened only if the same tasks are still solved, and a longer one stays if it saves more steps than it costs.
+
 A cache may forget at any time, and a short prompt is not kept at all. So nothing but the price and the time may depend on it.
 
 ## Design choices and evidence

@@ -3,9 +3,11 @@
 # run            the command.  The agent reads the task as its input, or finds it where {instruction} stands.
 #                {here} stands for the folder of this file.
 # vendor, model  who made it; they are only written into the results.
-# cost, input_tokens, output_tokens
+# cost, input_tokens, cached_tokens, output_tokens
 #                where the JSON that the agent prints tells them: names with dots, and * for every name.  The last one
 #                printed counts, and several are added up.  What is not told is unknown.
+# gave_up        the exit codes with which the agent says that it could not do the task.  With any other code but 0, a
+#                try that changed nothing is not counted, because the agent may not have been able to work at all.
 #
 # An agent works with your rights.  Give it a container, or at least the limits that it offers itself.
 
@@ -17,6 +19,7 @@ vendor = "Anthropic"
 model = "MODEL"
 cost = "total_cost_usd"
 input_tokens = ["usage.input_tokens", "usage.cache_creation_input_tokens", "usage.cache_read_input_tokens"]
+cached_tokens = "usage.cache_read_input_tokens"
 output_tokens = "usage.output_tokens"
 
 [agents.codex]
@@ -26,7 +29,21 @@ run = [
 vendor = "OpenAI"
 model = "MODEL"
 input_tokens = "usage.input_tokens"
+cached_tokens = "usage.cached_input_tokens"
 output_tokens = "usage.output_tokens"
+
+# The loop of this engine, with the models and roles in a cognition.toml beside this file: ../docs/LOOP.md
+[agents.plain-loop]
+run = [
+    "agent-cognition", "run", "--settings", "{here}/cognition.toml", "--folder", ".", "--model", "MODEL",
+    "--role", "builder", "--json",
+]
+model = "MODEL"
+cost = "used.cost"
+input_tokens = "used.input_tokens"
+cached_tokens = "used.cached_tokens"
+output_tokens = "used.output_tokens"
+gave_up = [1]
 
 [agents.my-own]
 run = ["python", "{here}/my_agent.py"]
