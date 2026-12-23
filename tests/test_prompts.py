@@ -73,7 +73,7 @@ def work(folder: Path) -> dict[str, float]:
 
 def long(folder: Path) -> dict[str, float]:
     """A hundred steps in a room that holds about ten, so that the older ones are cut again and again."""
-    return {"stable_share": stable_share(run(folder, *reads(100), room=16_000))}
+    return {"stable_share": stable_share(run(folder, *reads(100), room=32_000))}
 
 
 def slip(folder: Path) -> dict[str, float]:

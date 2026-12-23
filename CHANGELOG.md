@@ -4,7 +4,7 @@ Before 1.0 a minor version may change the interface, so pin the minor version.
 
 ## 0.1.10
 
-- `agent-cognition run` gives a goal to any model, which works on it one action at a time until it is reached or a limit ends the run. A run that was stopped or cut off can go on.
+- `agent-cognition run` gives a goal to any model, which works on it one action at a time until it is reached or a limit ends the run. A run that was stopped or cut off can go on, also with another model, if that one may see the same files and has the same tools.
 - `points.Points` gives any other agent loop the same: it is asked before and after a call of the model, before and after an action, and before the agent is done.
 - The conversation of a run only grows at its end, so a server can read the rest from its cache. The result tells how many tokens came from there.
 - `agent-cognition bench` tells how many of the tokens that an agent's model read came from a cache, if the agent says so, and what each solved task took in money and tokens.

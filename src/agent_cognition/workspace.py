@@ -80,6 +80,10 @@ class Workspace:
         less._changed = [*self._changed, *(one for one in (paths, change) if one is not None)]
         return less
 
+    def shown(self) -> list[list[str]]:
+        """The lists of patterns that say what the agent may see, always written the same way.  None of them is all."""
+        return [list(one) for one in sorted({tuple(sorted(set(one))) for one in self._seen})]
+
     def sees_all(self) -> bool:
         """Whether the agent may see each file that no rule closes to all agents."""
         return not self._seen

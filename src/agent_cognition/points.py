@@ -14,6 +14,8 @@ from agent_cognition.contract import Message
 from agent_cognition.events import Event, Writer
 from agent_cognition.models import Model, Reply
 
+DONE = "done"  # the tool with which an agent ends its run in the engine's own loop
+
 
 @dataclass(frozen=True)
 class Say:
@@ -82,9 +84,9 @@ class Points:
         return _together(part.before_action(action) for part in self.parts)
 
     def guard(self, action: Action) -> str:
-        """The same for the tools of a `Toolbox`, as one of its guards."""
+        """The same for the tools of a `Toolbox`, as one of its guards.  No limit keeps an agent from ending its run."""
         said = self.about(action)
-        return said.stop or said.refuse
+        return said.refuse if action.tool == DONE else said.stop or said.refuse
 
 
 def _together(said: Iterable[Say]) -> Say:

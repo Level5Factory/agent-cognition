@@ -17,12 +17,11 @@ from agent_cognition.contract import Call, Message
 from agent_cognition.events import Event
 from agent_cognition.governor import Governor
 from agent_cognition.models import CallError
-from agent_cognition.points import Part, Points, Say
+from agent_cognition.points import DONE, Part, Points, Say
 from agent_cognition.roles import Role
 from agent_cognition.settings import SettingsError
 from agent_cognition.workspace import Refused, Workspace, home
 
-DONE = "done"  # the tool with which an agent ends its run
 RUN, NOTE, END = "run", "note", "end"  # events in the log
 USED = (*models.COUNTS, "cost", "seconds")  # by all calls of a model
 ROOM = 100_000  # characters of what was done that a model is shown
@@ -62,7 +61,7 @@ class Step:
     more: str = ""  # what else the model is told then
 
     def size(self) -> int:
-        return len(self.said) + len(self.came) + len(self.more)
+        return _weight(self.said) + _weight(self.came) + _weight(self.more)
 
     def short(self, number: int) -> str:
         """The same in a few lines, for a list."""
@@ -89,6 +88,8 @@ class Story(Part):
     left_out: int = 0  # and before those
     refused: int = 0  # answers in a row that can't be used, up to the last one
     goal: str = ""
+    shown: list[list[str]] | None = None  # which files the agent may see, as `Workspace.shown` tells it
+    tools: set[str] = field(default_factory=set)  # that were used
     note: str = ""  # the last one that the model was given
     result: Result | None = None
     used: dict[str, float | None] = field(default_factory=lambda: dict.fromkeys(USED, 0))
@@ -99,13 +100,14 @@ class Story(Part):
     def see(self, event: Event) -> None:
         data = event.data
         if event.kind == RUN:
-            self.goal = data["goal"]
-            self._fit(len(self.goal) + SPARE)
+            self.goal, self.shown = data["goal"], data.get("shown")
+            self._fit(_weight(self.goal) + SPARE)
         elif event.kind == models.KIND:
-            sent = [len(message["content"]) for message in data["sent"]]
+            sent = [_weight(message["content"]) for message in data["sent"]]
             if data["input_tokens"]:  # in some languages and files, a token has hardly more than one character
                 self._a_token = min(A_TOKEN, sum(sent) / data["input_tokens"])
-            self._fit(sum(sent[:1]) - sum(map(len, self.older)))  # the first one holds the rules, tools and goal too
+            # The first one holds the rules, tools and goal too.
+            self._fit(sum(sent[:1]) - sum(map(_weight, self.older)))
             for name, before in self.used.items():
                 now = data.get(name)
                 self.used[name] = None if before is None or now is None else before + now
@@ -113,11 +115,12 @@ class Story(Part):
             self.refused = self.refused + 1 if data["value"] is None else 0
             if self.refused:  # a mistake in a long answer is only found in the whole, but not for ever
                 most = max(THOUGHT, self.room - self._size()) if self.refused < contract.TIMES else THOUGHT
-                self._wrong = _cut(data["said"], most), data["problems"]
+                self._wrong = _fitted(data["said"], most), data["problems"]
             self._said = data["said"] if not data["repairs"] else ""  # no example of a mistake
             if not self._said and data["value"]:
                 self._said = _joined(_thought(data["said"]), _block(data["value"]))
         elif event.kind == actions.ACTION:
+            self.tools.add(data["tool"])
             action = {"tool": data["tool"], **data["arguments"]}
             unknown = "Nobody knows whether this was done, because the run broke off. Look first."
             self.steps.append(Step(self._said or _block(action), action, unknown))
@@ -159,32 +162,36 @@ class Story(Part):
         """Cut older actions until half of the room is free, if there is none left."""
         if self._size() <= self.room:
             return
-        self.steps[-1].came = _cut(self.steps[-1].came, self.room // 4)
+        self.steps[-1].came = _fitted(self.steps[-1].came, self.room // 4)
         self.note = ""  # it may be cut too, so it is told again
         while self.steps and self._size() > self.room // 2:
             if len(self.steps) == 1 and self.steps[0].size() <= self.room // 2:
                 break
             number = self.left_out + len(self.older) + 1
             self.older.append(self.steps.pop(0).short(number))
-            while sum(map(len, self.older)) > self.room // 4 and len(self.older) > 1:
+            while sum(map(_weight, self.older)) > self.room // 4 and len(self.older) > 1:
                 del self.older[0]
                 self.left_out += 1
 
     def _size(self) -> int:
-        return sum(step.size() for step in self.steps) + sum(map(len, self.older))
+        return sum(step.size() for step in self.steps) + sum(map(_weight, self.older))
 
 
 def run(goal: str, call: Call, box: Toolbox, points: Points, about: Mapping[str, Any] | None = None) -> Result:
     """Work towards a goal until it is reached, can't be, or a limit ends it.  The points must have a `Story`.
 
-    If the log holds a part of this run, it goes on from there, unless the agent has ended it.  `about` is kept in
-    the log beside the goal, as schemas/run.json describes it.
+    If the log holds a part of this run, it goes on from there, unless the agent has ended it.  The model is shown all
+    of that part, so its agent must have the same files and tools.  `about` is kept in the log beside the goal, as
+    schemas/run.json describes it.
     """
     story = next(part for part in points.parts if isinstance(part, Story))
     if not story.goal:
-        points.log.add(RUN, {"v": 1, "goal": goal, **(about or {})})
+        points.log.add(RUN, {"v": 1, "goal": goal, "shown": box.workspace.shown(), **(about or {})})
     elif story.goal != goal:
         raise ValueError(f"the run {points.log.run} has another goal")
+    elif story.shown != box.workspace.shown() or not story.tools <= {DONE, *box.tools}:
+        why = "it holds what an agent with other 'paths' or tools was shown, which this one or its vendor may not see"
+        raise ValueError(f"the run {points.log.run} can't go on with this model and role: {why}. Begin a new run")
     if story.result and story.result.ending in ("stopped", "broken off"):
         story.result = None  # a person may have raised the limit, or brought the model back
     box.tools[DONE] = _done(points)
@@ -228,6 +235,8 @@ def start(
 ) -> Result:
     """Do all that a run needs as the settings of a project say.  Without a role, the agent may only look."""
     folder = folder or settings.parent
+    if not folder.is_dir():
+        raise SettingsError(f"there is no folder {folder}")
     if role and "role" in (context or {}):
         raise SettingsError(f"the context can't name a role beside {role!r}, which the agent has")
     its = _named(models.load(settings), model, f"{settings} has no model")
@@ -293,7 +302,17 @@ def _cut(text: str, length: int) -> str:
     return text if len(text) <= length else f"{text[:length]} (cut, to save room)"
 
 
+def _weight(text: str) -> int:
+    """How many characters a text counts for.  A digit, or a sign that is not in ASCII, can be a token by itself."""
+    dense = len(text) - len(text.encode("ascii", "ignore")) + sum(map(text.count, "0123456789"))
+    return len(text) + int((A_TOKEN - 1) * dense)
+
+
+def _fitted(text: str, room: int) -> str:
+    return _cut(text, room * len(text) // max(_weight(text), 1))
+
+
 def _thought(said: str) -> str:
     """What a model says before its action, without what it marks as thinking."""
-    after = re.sub("(?s).*</think(?:ing)?>", "", said)
+    after = re.sub(r"(?s)\A.*</think(?:ing)?>", "", said)
     return _cut(re.split(r"(?m)```|~~~|^[ \t]*\{", after, maxsplit=1)[0].strip(), THOUGHT)

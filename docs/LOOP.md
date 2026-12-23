@@ -44,8 +44,8 @@ The engine has a small loop of its own: a model picks one action, sees what came
 | `--role NAME` | What the agent may do. Without a role it may only look |
 | `--settings FILE`, `--folder DIR` | The settings and the project, if they are not in the current folder. Whoever keeps the settings elsewhere can use the same ones for many projects |
 | `--context NAME=VALUE` | Where the run stands in your work, such as `stage=build` or `task=2.1`. It is kept in the log, so that you can count by it later. A name may be given several times. `--role` is kept there as `role`, so that can't be given twice |
-| `--log FILE` | The event log, `.agent-cognition/log.jsonl` in the project unless you name another. It holds all that the model was shown and said, so keep it out of Git |
-| `--run ID` | The name of the run in the log. A run that was stopped, broken off or cut off goes on where it was if you give its name and the same goal again. If a [limit](LIMITS.md) stopped it, raise that first, or it stops again at once |
+| `--log FILE` | The event log, `.agent-cognition/log.jsonl` in the project unless you name another. It holds all that the model was shown and said, so keep it out of Git. If you put it elsewhere in the project, an undo takes it back too, and an action that is repeated isn't noticed |
+| `--run ID` | The name of the run in the log. A run that was stopped, broken off or cut off goes on where it was if you give its name and the same goal again. If a [limit](LIMITS.md) stopped it, raise that first, or it stops again at once. Only one program may work on a run at a time |
 | `--json` | Prints the result as [this format](../src/agent_cognition/schemas/run-end.json) says, with the tokens, the cost and the time that the model used |
 
 Good to know:
@@ -54,6 +54,7 @@ Good to know:
 - **Without an argument, the goal is read from the input,** as UTF-8. That suits a long one, and [the benchmark](../bench/README.md).
 - **The conversation only grows.** It begins with the rules, how to answer and the goal. Each action and what came of it are added at the end, and nothing before them changes, so [a server can keep what it has read](MODELS.md#pay-less-for-what-the-model-has-read-already) and you pay less for it. The result tells how many tokens came from its cache. The engine sends the whole conversation each time, because a model remembers nothing by itself.
 - **When it gets too long** for the model's `window`, the older actions are cut to a few lines each, and the oldest are left out. About half of the room is free then, so this is seldom, because the server has to read all of it anew after that.
+- **A run can go on with another model,** such as a larger one. That model is shown all that the run holds so far. So it must be allowed to see the same files, by the `paths` of its [vendor](MODELS.md#say-who-may-receive-the-projects-data) and of the role, and have each tool that was used. Else nothing is sent, and you begin a new run.
 - **Nobody knows whether an action was done if the run was cut off in the middle of it.** The model is told so, and looks first.
 
 ## In your own loop

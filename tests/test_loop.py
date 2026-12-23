@@ -3,6 +3,7 @@ import itertools
 import json
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -81,6 +82,19 @@ def test_an_agent_is_told_what_is_left(folder: Path) -> None:
     ran(folder, model, points(folder, limits=Limits(steps=5)))
     told = ["Little is left: 4 of 5 steps." in asked[-1]["content"] for asked in model.asked]
     assert told == [False, False, False, False, True]
+
+
+def test_no_limit_keeps_an_agent_from_ending_its_run(folder: Path) -> None:
+    here = Model("small", "http://localhost/v1/chat/completions", "m")
+
+    def model(messages: Sequence[Message]) -> str:
+        reply = Reply(said(**DONE), input_tokens=90, output_tokens=20)
+        at.after_model(here, messages, reply)
+        return reply.text
+
+    at = points(folder, limits=Limits(tokens=100))
+    assert ran(folder, model, at).ending == "reached"  # another call would only cost more
+    assert at.guard(Action("read", {"path": "a.txt"}, "nothing")).startswith("the limit is reached: 110 of 100")
 
 
 def test_an_agent_that_goes_round_in_circles(folder: Path) -> None:
@@ -401,6 +415,7 @@ def test_a_person_is_asked(
         (["--role", "king"], "has no role 'king', only writer, asker"),
         (["--settings", "other.toml"], "other.toml"),
         (["--model", "hosted"], "does not list 'one'"),
+        (["--folder", "projct"], "there is no folder projct"),
     ],
 )
 def test_what_keeps_a_run_from_beginning(
@@ -410,6 +425,7 @@ def test_what_keeps_a_run_from_beginning(
     assert cli.main(["run", GOAL, "--model", "small", *line]) == cli.NOT_CHECKED
     shown = capsys.readouterr()
     assert said in shown.out + shown.err
+    assert not (project / "projct").exists()
 
 
 def test_the_goal_and_the_context_must_say_something(
@@ -433,6 +449,36 @@ def test_the_goal_and_the_context_must_say_something(
     for wrong in ("stage", "=build", "stage="):
         with pytest.raises(SystemExit):
             work("--context", wrong, answers=[])
+
+
+def test_a_run_goes_on_only_with_an_agent_that_may_see_the_same(
+    project: Path, work: Callable[..., tuple[int, Scripted]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    def goes_on(run: str, *line: str) -> bool:
+        code, script = work("--run", run, *line, answers=[said(**DONE)])
+        shown = capsys.readouterr()
+        assert (code, len(script.asked), "there was no run" in shown.err) in ((cli.PASS, 1, False), (2, 0, True))
+        return code == cli.PASS
+
+    settings, allowed = project / "cognition.toml", project / "agent-policy.toml"
+    some = "\n[roles.some]\npaths = ['a.txt']\n[roles.reader]\ntools = ['read', 'list']\n"
+    settings.write_text(settings.read_text() + some)
+    listed = "[vendors.one]\nchecked = 2026-12-22\n"
+    allowed.write_text(listed)
+    begun = {"all": [], "few": ["--role", "some"], "count": []}
+    for run, line in begun.items():
+        first = said(tool="count") if run == "count" else said(tool="read", path="a.txt")
+        assert work("--run", run, *line, answers=[first])[0] == cli.NOT_CHECKED
+    capsys.readouterr()
+    hosted = ["--model", "hosted"]
+    allowed.write_text(f"{listed}paths = ['docs/**']\n")
+    assert not goes_on("all", *hosted)  # it holds a.txt, which this vendor may not see
+    assert not goes_on("few", *hosted, "--role", "some") and not goes_on("few")
+    assert not goes_on("count", "--role", "reader") and goes_on("count")
+    allowed.write_text(f"{listed}paths = ['a.txt', 'a.txt']\n")
+    assert goes_on("few", *hosted)  # the same files, although for another reason
+    allowed.write_text(listed)
+    assert goes_on("all", *hosted, "--role", "writer")
 
 
 def test_a_vendor_sees_only_its_paths(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -504,7 +550,9 @@ def test_the_thoughts_of_a_model() -> None:
     assert thought("I look at `a`.\nThen {b}.") == "I look at `a`.\nThen {b}."
     assert thought("<think>I try\n```\nthis\n```\n</think>\n\nI look.") == "I look."
     assert loop._thought('Now:\n  {"tool": "list"}') == "Now:"
-    assert loop._thought("\n" * 200_000) == ""
+    begun = time.monotonic()
+    assert loop._thought("\n" * 200_000) == "" and len(loop._thought("x" * 200_000)) < 2 * loop.THOUGHT
+    assert time.monotonic() - begun < 5  # and not longer and longer
     assert thought("x" * 5000) == "x" * loop.THOUGHT + " (cut, to save room)"
 
 
@@ -521,6 +569,15 @@ def test_a_small_window_holds_less(folder: Path) -> None:
     assert room(4000, "x" * 1000) == 3000
     assert room(20_000, "", 1000) == 16_000  # each character was a token, as in Chinese
     assert room(20_000, "", 1000, 250) == room(20_000, "", None) == 46_000
+
+
+def test_what_can_take_more_tokens_leaves_less_room() -> None:
+    assert [loop._weight(text) for text in ("ab c", "2026", "中文字", "Öl", "")] == [4, 10, 7, 3, 0]
+    story = Story(room=6000, begins=GOAL)
+    for event in (*told(1, "x" * 700), *told(2, "中" * 9000)):
+        story.see(event)
+    came = story.told()[-1]["content"]
+    assert 500 < came.count("中") < 700 and "(cut, to save room)" in came
 
 
 def test_many_tools_leave_less_room() -> None:

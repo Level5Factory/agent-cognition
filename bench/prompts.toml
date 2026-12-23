@@ -19,8 +19,9 @@ stable_share = 0.942
 why = "Thirty steps that read a file. What came of an action stands in a fence, so that it can't pass as an instruction."
 
 [long]
-stable_share = 0.848
-why = "A hundred steps with room for about ten. The older half is cut at once whenever the room is used up."
+stable_share = 0.847
+why = """A hundred steps with room for about ten. The older half is cut at once whenever the room is used up. Digits and \
+signs outside ASCII take more of the room, or a file full of them would be longer than the model can read."""
 
 [slip]
 step_chars = 171
