@@ -186,7 +186,6 @@ def test_changed_tests_are_told(folder: Path) -> None:
         folder, [LONGER, write("tests/test_a.py", "x"), write("latest.txt"), write("tests/test_a.py"), DONE]
     )
     assert found.changed_tests == ()  # it is as it was
-    shutil.rmtree(folder / ".agent-cognition", ignore_errors=True)
     found, _, _ = ran(folder, [DONE])
     assert found.changed_tests == ()
 
