@@ -26,7 +26,7 @@ DONE = "done"  # the tool with which an agent ends its run
 RUN, NOTE, END = "run", "note", "end"  # events in the log
 USED = (*models.COUNTS, "cost", "seconds")  # by all calls of a model
 ROOM = 100_000  # characters of what was done that a model is shown
-AROUND = 6000  # and of all else in a prompt, but for the goal
+SPARE = 3000  # and of what else can come after the beginning, such as a note; also a guess for the rules and tools
 A_TOKEN = 2.5  # characters; in most texts it has more
 SHORT = 200  # characters of each part of an older action that are left
 THOUGHT = 1000  # characters of what a model says before an action
@@ -87,30 +87,33 @@ class Story(Part):
     steps: list[Step] = field(default_factory=list)
     older: list[str] = field(default_factory=list)  # steps before these, in short
     left_out: int = 0  # and before those
+    refused: int = 0  # answers in a row that can't be used, up to the last one
     goal: str = ""
     note: str = ""  # the last one that the model was given
     result: Result | None = None
     used: dict[str, float | None] = field(default_factory=lambda: dict.fromkeys(USED, 0))
     _said: str = ""
-    _refused: tuple[str, list[str], int] | None = None  # the last answer, if it can't be used, and how many in a row
+    _wrong: tuple[str, list[str]] = ("", [])  # the last answer that can't be used, and why
+    _a_token: float = A_TOKEN
 
     def see(self, event: Event) -> None:
         data = event.data
         if event.kind == RUN:
             self.goal = data["goal"]
-            self._fit(A_TOKEN)
+            self._fit(len(self.goal) + SPARE)
         elif event.kind == models.KIND:
+            sent = [len(message["content"]) for message in data["sent"]]
             if data["input_tokens"]:  # in some languages and files, a token has hardly more than one character
-                sent = sum(len(message["content"]) for message in data["sent"])
-                self._fit(min(A_TOKEN, sent / data["input_tokens"]))
+                self._a_token = min(A_TOKEN, sum(sent) / data["input_tokens"])
+            self._fit(sum(sent[:1]) - sum(map(len, self.older)))  # the first one holds the rules, tools and goal too
             for name, before in self.used.items():
                 now = data.get(name)
                 self.used[name] = None if before is None or now is None else before + now
         elif event.kind == contract.KIND:
-            before = self._refused[2] if self._refused else 0
-            self._refused = (
-                (_cut(data["said"], THOUGHT), data["problems"], before + 1) if data["value"] is None else None
-            )
+            self.refused = self.refused + 1 if data["value"] is None else 0
+            if self.refused:  # a mistake in a long answer is only found in the whole, but not for ever
+                most = max(THOUGHT, self.room - self._size()) if self.refused < contract.TIMES else THOUGHT
+                self._wrong = _cut(data["said"], most), data["problems"]
             self._said = data["said"] if not data["repairs"] else ""  # no example of a mistake
             if not self._said and data["value"]:
                 self._said = _joined(_thought(data["said"]), _block(data["value"]))
@@ -140,7 +143,7 @@ class Story(Part):
         for step in self.steps:
             came = _joined(_fenced(step.came), step.more)
             messages += [{"role": "assistant", "content": step.said}, {"role": "user", "content": came}]
-        return contract.refused(messages, *self._refused) if self._refused else messages
+        return contract.refused(messages, *self._wrong, self.refused) if self.refused else messages
 
     def _add(self, text: str) -> None:
         if self.steps:
@@ -148,9 +151,9 @@ class Story(Part):
         else:
             self.begins = _joined(self.begins, text)
 
-    def _fit(self, a_token: float) -> None:
+    def _fit(self, begins: int) -> None:
         if self.tokens is not None:
-            self.room = max(SHORT, min(ROOM, int(self.tokens * a_token) - AROUND - len(self.goal)))
+            self.room = max(SHORT, min(ROOM, int(self.tokens * self._a_token) - begins - SPARE))
 
     def _shorten(self) -> None:
         """Cut older actions until half of the room is free, if there is none left."""
@@ -196,8 +199,8 @@ def run(goal: str, call: Call, box: Toolbox, points: Points, about: Mapping[str,
             break
         if said.note and said.note != story.note:
             points.log.add(NOTE, {"v": 1, "text": said.note})
-        try:
-            answer = contract.ask(call, story.told(), wanted, log=points.log)
+        try:  # only once, because the points are asked before each call
+            answer = contract.ask(call, story.told(), wanted, 1, points.log, story.refused)
         except CallError as error:
             _end(points, story, "broken off", f"the model gave no answer: {error}")
             break
@@ -225,16 +228,19 @@ def start(
 ) -> Result:
     """Do all that a run needs as the settings of a project say.  Without a role, the agent may only look."""
     folder = folder or settings.parent
+    if role and "role" in (context or {}):
+        raise SettingsError(f"the context can't name a role beside {role!r}, which the agent has")
     its = _named(models.load(settings), model, f"{settings} has no model")
     acts = _named(roles.load(settings), role, f"{settings} has no role") if role else Role("")
     limits = governor.load(settings)
-    vendors = policy.load(settings.with_name(policy.FILE))
+    allowed = settings.with_name(policy.FILE)
+    vendors = policy.load(allowed)
     tools = [*actions.LOOKING, *actions.CHANGING, *actions.load(settings), *sandbox.load(settings)]
     if any(tool.name == DONE for tool in tools):
         raise SettingsError(f"{settings}: no tool can have the name {DONE!r}, with which an agent ends its run")
     log = log or home(folder) / "log.jsonl"
-    points = Points(log, [Story(tokens=its.window - its.tokens), Governor(limits), *parts], run_id)
-    files = Workspace(folder, vendors[its.vendor].paths if its.vendor in vendors else None, [settings, log])
+    points = Points(log, [Story(tokens=its.reads), Governor(limits), *parts], run_id)
+    files = Workspace(folder, vendors[its.vendor].paths if its.vendor in vendors else None, [settings, allowed, log])
     box = acts.toolbox(files, tools, approve, [points.guard])
     where = {**({"role": [role]} if role else {}), **{name: list(held) for name, held in (context or {}).items()}}
     about = {"model": model, "limits": asdict(limits), "context": where}

@@ -14,7 +14,7 @@ why = """The first call with all tools for looking and changing. Half of it is t
 It says that hidden folders are left out, or an agent would take a search that found nothing for a proof."""
 
 [work]
-step_chars = 13.4
+step_chars = 14
 stable_share = 0.942
 why = "Thirty steps that read a file. What came of an action stands in a fence, so that it can't pass as an instruction."
 

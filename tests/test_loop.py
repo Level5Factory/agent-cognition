@@ -73,7 +73,7 @@ def test_a_limit_ends_a_run(folder: Path) -> None:
     found = ran(folder, model, points(folder, limits=Limits(steps=2)))
     assert (found.ending, "2 of 2 steps" in found.text) == ("stopped", True)
     assert len(model.asked) == 2
-    assert "Little is left: 2 of 3 steps" not in model.asked[1][-1]["content"]
+    assert "Little is left" not in model.asked[1][-1]["content"]  # one of two is less than 80%
 
 
 def test_an_agent_is_told_what_is_left(folder: Path) -> None:
@@ -90,9 +90,36 @@ def test_an_agent_that_goes_round_in_circles(folder: Path) -> None:
 
 
 def test_answers_that_can_not_be_read(folder: Path) -> None:
-    model = Scripted(*["I am not sure."] * 8)
-    found = ran(folder, model, points(folder, limits=Limits(failures=6)))
-    assert (found.ending, "6 of 6 failures in a row" in found.text, len(model.asked)) == ("stopped", True, 6)
+    model, at = Scripted(*["I am not sure."] * 8), points(folder, limits=Limits(failures=5))
+    found = ran(folder, model, at)
+    assert (found.ending, "5 of 5 failures in a row" in found.text, len(model.asked)) == ("stopped", True, 5)
+    answers = [event.data for event in events.read(at.log.path).events if event.kind == "answer"]
+    assert [answer["attempt"] for answer in answers] == [1, 2, 3, 4, 5]
+
+
+def test_the_points_are_asked_before_each_call(folder: Path) -> None:
+    class Once(Part):
+        asked = 0
+
+        def before_model(self) -> Say:
+            self.asked += 1
+            return Say(stop="enough" if self.asked > 2 else "")
+
+    model = Scripted("I am not sure.", "Nor now.", said(**DONE))
+    assert ran(folder, model, points(folder, Once())) == Result("stopped", "enough")
+    assert len(model.asked) == 2
+
+
+def test_a_mistake_in_a_long_answer_can_be_found(folder: Path) -> None:
+    long = said(tool="write", path="a.txt", text="x" * 5000)[:-5]
+    model = Scripted(*[long] * 3, said(**DONE))
+    ran(folder, model, points(folder))
+    shown = [len(asked[-2]["content"]) for asked in model.asked[1:]]
+    assert shown[:2] == [len(long)] * 2 and shown[2] < 2 * loop.THOUGHT  # nobody pays for it again and again
+    small = Points(folder / ".agent-cognition/log.jsonl", [Story(room=2000)])
+    model = Scripted(long, said(**DONE))
+    ran(folder, model, small)
+    assert len(model.asked[1][-2]["content"]) < 2100  # it has to fit
 
 
 def test_no_prompt_is_the_same_as_one_before(folder: Path) -> None:
@@ -331,8 +358,10 @@ def test_a_stopped_run_goes_on(
     line = ["--run", "mine", "--log", str(project / "log"), "--folder", str(project)]
     code, _ = work(*line, answers=[said(tool="read", path="a.txt")])
     assert (code, "the script holds only 1 answers" in capsys.readouterr().out) == (cli.NOT_CHECKED, True)
-    code, script = work(*line, answers=[said(**DONE)])
+    code, script = work(*line, answers=[said(tool="list"), said(**DONE)])
     assert (code, "done: one" in script.asked[0][-1]["content"]) == (cli.PASS, True)
+    begins, goes_on, action, *_ = capsys.readouterr().err.splitlines()
+    assert (begins, goes_on, action) == ("run mine", "it goes on after 1 action", "list {}")
     assert not (project / ".agent-cognition").exists()
     code, script = work(*line, answers=[])
     assert (code, script.asked) == (cli.PASS, [])
@@ -390,11 +419,17 @@ def test_the_goal_and_the_context_must_say_something(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.chdir(project)
-    monkeypatch.setattr(models, "connect", lambda *_: Scripted(said(**DONE)))
-    for given, code in ((GOAL, cli.PASS), (" \n", cli.NOT_CHECKED)):
-        monkeypatch.setattr(sys, "stdin", io.StringIO(given))
+    script = Scripted(said(**DONE))
+    monkeypatch.setattr(models, "connect", lambda *_: script)
+    goal = "a.txt nennt Öl und 油."
+    for given, code in ((goal.encode(), cli.PASS), (b" \n", cli.NOT_CHECKED), (b"\xff", cli.NOT_CHECKED)):
+        monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(given), encoding="cp1252"))  # as on Windows
         assert cli.main(["run", "--model", "small"]) == code
-    assert "there is no goal" in capsys.readouterr().err
+    assert f"## The goal\n\n{goal}\n" in script.asked[0][0]["content"]
+    shown = capsys.readouterr().err
+    assert "there was no run: there is no goal" in shown and "there was no run: 'utf-8'" in shown
+    assert work("--role", "writer", "--context", "role=judge", answers=[])[0] == cli.NOT_CHECKED
+    assert "can't name a role beside 'writer'" in capsys.readouterr().err
     for wrong in ("stage", "=build", "stage="):
         with pytest.raises(SystemExit):
             work("--context", wrong, answers=[])
@@ -432,6 +467,36 @@ def test_settings_and_log_with_other_names_stay_out_of_reach(folder: Path, monke
     assert ["belongs to the rules" in one["text"] for one in ended] == [True, True, False]
 
 
+def test_the_policy_beside_the_settings_stays_out_of_reach(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (folder / "conf").mkdir()
+    (folder / "conf/who.txt").write_text("[vendors.one]\nchecked = 2026-12-22\n")
+    settings, linked = folder / "conf/agents.txt", folder / "conf/agent-policy.toml"
+    settings.write_text(SETTINGS.replace("{python}", '"python"').replace("*.txt", "**"))
+    try:
+        linked.symlink_to("who.txt")
+    except OSError:
+        pytest.skip("this system makes no links")
+    names = ("conf/who.txt", "conf/agent-policy.toml", "conf/agents.txt", "conf/new.txt")
+    script = Scripted(*(said(tool="write", path=name, text="") for name in names))
+    monkeypatch.setattr(models, "connect", lambda *_: script)
+    loop.start(GOAL, settings, "hosted", "writer", folder)
+    log = events.read(folder / ".agent-cognition/log.jsonl").events
+    told = [event.data["text"] for event in log if event.kind == "outcome"]
+    assert ["belongs to the rules" in text for text in told] == [True, True, True, False]
+
+
+def test_an_error_in_the_middle_of_a_run(
+    work: Callable[..., tuple[int, Scripted]], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def full(*_: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Toolbox, "act", full)
+    assert work("--run", "mine", answers=[said(tool="list")])[0] == cli.NOT_CHECKED
+    shown = capsys.readouterr().err
+    assert "the run was cut off, and goes on with --run mine: " in shown and "No space left on device" in shown
+
+
 def test_the_thoughts_of_a_model() -> None:
     def thought(text: str) -> str:
         return loop._thought(f"{text}\n```json\n{{}}\n```")
@@ -454,10 +519,29 @@ def test_a_small_window_holds_less(folder: Path) -> None:
 
     assert (room(1), room(4000), room(1_000_000)) == (200, 4000, loop.ROOM)
     assert room(4000, "x" * 1000) == 3000
-    assert room(20_000, "", 1000) == 14_000  # each character was a token, as in Chinese
-    assert room(20_000, "", 1000, 250) == room(20_000, "", None) == 44_000
-    with pytest.raises(SettingsError, match="'window' must be more than 'tokens'"):
-        Model("m", "http://localhost/v1/chat/completions", "m", tokens=1000, window=1000)
+    assert room(20_000, "", 1000) == 16_000  # each character was a token, as in Chinese
+    assert room(20_000, "", 1000, 250) == room(20_000, "", None) == 46_000
+
+
+def test_many_tools_leave_less_room() -> None:
+    story = Story(tokens=20_000)
+    story.older = ["x" * 500]
+    for size in (10_500, 30_500):
+        sent = [{"role": "user", "content": "x" * size}, {"role": "assistant", "content": "x" * 7000}]
+        story.see(events.Event(1, "run", 1, "", models.KIND, {"sent": sent, "input_tokens": None}))
+        assert story.room == 50_000 - (size - 500) - loop.SPARE
+
+
+def test_the_most_that_a_prompt_can_have() -> None:
+    def model(**more: Any) -> Model:
+        return Model("m", "http://localhost/v1/chat/completions", "m", **more)
+
+    assert model().reads == 128_000 - 16_000
+    assert model(tokens=1000, window=8000).reads == model(extra={"max_tokens": 1000}, tokens=500, window=8000).reads
+    assert model(tokens=200_000).reads == 200_000  # settings that say nothing of a window stay valid
+    for wrong in ({"tokens": 1000}, {"tokens": 500, "extra": {"max_tokens": 1000}}):
+        with pytest.raises(SettingsError, match="'window' must be more than an answer can have, which is 1000 tokens"):
+            model(**wrong, window=1000)
 
 
 def test_no_tool_takes_the_place_of_the_last_one(folder: Path) -> None:
@@ -469,6 +553,7 @@ def test_no_tool_takes_the_place_of_the_last_one(folder: Path) -> None:
 
 def test_only_a_person_is_told_of_files_that_are_closed_to_the_agent(capsys: pytest.CaptureFixture[str]) -> None:
     story, shown = Story(begins="Begin."), cli._Shown()
+    shown.before_model()
     outcome = actions.Outcome("failed", "Git could not copy the files", detail="secret.txt can't be read").record()
     undo = {"v": 1, "to": "a-b", "from": "c-d", "changed": ["secret.txt"]}
     for number, (kind, data) in enumerate(

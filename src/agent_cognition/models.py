@@ -27,6 +27,7 @@ from agent_cognition.settings import SettingsError, tables
 
 KIND = "model-call"  # of the events in the log
 COUNTS = ("input_tokens", "cached_tokens", "written_tokens", "output_tokens")
+WINDOW = 128_000  # tokens, for a model whose settings don't say how many it can read and write at once
 TRIES = 3  # how often a request is sent, if the server could not take it
 LONGEST_WAIT = 60.0  # seconds; a server that asks for more is not asked again
 PAID = (504, 524)  # a gateway gave up, and the model may still be at work, so it is not asked again
@@ -85,7 +86,7 @@ class Model:
     tokens: int = 16_000  # the most that it may write, with its hidden thinking
     timeout: float = 600.0  # seconds
     extra: Mapping[str, Any] = field(default_factory=dict)  # sent as it is, for what only this model knows
-    window: int = 128_000  # the most that it may read and write at once
+    window: int | None = None  # the most that it can read and write at once
     cache: bool | str = True  # whether its server keeps what it has read; a text names the field that takes the run
     price: Mapping[str, float] | None = None  # of a million tokens, by "input", "cached", "written" and "output"
 
@@ -102,8 +103,8 @@ class Model:
             raise SettingsError("a model that is not on this machine needs a 'vendor' and an address with https")
         if not re.fullmatch(r"([A-Za-z_]\w*)?", self.key, re.ASCII):
             raise SettingsError("'key' must be the name of an environment variable, and never the key itself")
-        if self.window <= self.tokens:
-            raise SettingsError(f"'window' must be more than 'tokens', which is {self.tokens}")
+        if self.window is not None and self.window <= self.longest:
+            raise SettingsError(f"'window' must be more than an answer can have, which is {self.longest} tokens")
         named = {self.cache} if isinstance(self.cache, str) else set()
         if not all(name.isidentifier() for name in named) or named & self._set:
             raise SettingsError("'cache' must be true, false or the name of a field, such as 'prompt_cache_key'")
@@ -148,6 +149,11 @@ class Model:
         """The most tokens that an answer can have.  A server may go by a field in `extra`, if it doesn't know ours."""
         told = [self.extra.get(name) for name in ("max_tokens", "max_completion_tokens")]
         return max([self.tokens, *(count for count in told if type(count) is int)])
+
+    @property
+    def reads(self) -> int:
+        """The most tokens that a prompt can have, so that there is room for the answer."""
+        return (self.window or max(WINDOW, 2 * self.longest)) - self.longest
 
     @property
     def _most(self) -> str:

@@ -204,19 +204,25 @@ def read(said: str, contract: Contract) -> Answer:
 
 
 def ask(
-    call: Call, prompt: str | Sequence[Message], contract: Contract, times: int = TIMES, log: Writer | None = None
+    call: Call,
+    prompt: str | Sequence[Message],
+    contract: Contract,
+    times: int = TIMES,
+    log: Writer | None = None,
+    before: int = 0,
 ) -> Answer:
     """Ask a model until its answer can be used, or as often as allowed.  Every answer is added to the log.
 
     A new try shows the model its last answer and what was wrong with it, and no older one.  A prompt may also be a
     conversation, for a model that is asked again and again.  Its first message must hold `contract.asks()` then.
+    `before` tells how often it was asked for this answer already.
     """
     if times < 1:
         raise ValueError("a model must be asked at least once")
     if isinstance(prompt, str):
         prompt = [{"role": "user", "content": f"{prompt}\n\n{contract.asks()}"}]
     messages = list(prompt)
-    for attempt in range(1, times + 1):
+    for attempt in range(before + 1, before + times + 1):
         answer = read(call(messages), contract)
         if log:
             log.add(KIND, answer.record(contract.name, attempt))

@@ -65,10 +65,10 @@ def work(folder: Path) -> dict[str, float]:
     """Thirty steps of an agent that reads."""
     answers = reads(30)
     asked = run(folder, *answers)
-    outcomes = [event.data for event in events.read(folder / ".agent-cognition/log.jsonl").events]
-    came = sum(len(one["text"]) for one in outcomes if ("text" in one and "files" in one) or "seconds" in one)
+    log = events.read(folder / ".agent-cognition/log.jsonl").events
+    came = sum(len(event.data["text"]) for event in log[:-3] if event.kind == actions.OUTCOME)  # but not that of `done`
     added = size(asked[-1]) - size(asked[0]) - sum(map(len, answers)) - came
-    return {"step_chars": round(added / 30, 1), "stable_share": stable_share(asked)}
+    return {"step_chars": added / 30, "stable_share": stable_share(asked)}
 
 
 def long(folder: Path) -> dict[str, float]:

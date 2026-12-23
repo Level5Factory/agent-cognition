@@ -29,7 +29,7 @@ from agent_cognition import (
 from agent_cognition.actions import Action, Approval
 from agent_cognition.events import Event, LogError, Writer, read
 from agent_cognition.history import HistoryError
-from agent_cognition.points import Part
+from agent_cognition.points import Part, Say
 from agent_cognition.settings import SettingsError
 
 PASS, FAIL, NOT_CHECKED = 0, 1, 2
@@ -242,8 +242,9 @@ def _run(arguments: argparse.Namespace) -> int:
     asked: dict[str, list[str]] = {}
     for name, value in arguments.context:
         asked.setdefault(name, []).append(value)
+    shown = _Shown()
     try:
-        goal = arguments.goal or sys.stdin.read()
+        goal = arguments.goal or sys.stdin.buffer.read().decode("utf-8")
         if not goal.strip():
             raise SettingsError("there is no goal")
         found = loop.start(
@@ -256,10 +257,11 @@ def _run(arguments: argparse.Namespace) -> int:
             arguments.run,
             _approve if sys.stdin.isatty() else None,
             asked,
-            [_Shown()],
+            [shown],
         )
     except (ValueError, OSError) as error:
-        print(f"there was no run: {error}", file=sys.stderr)
+        lost = f"the run was cut off, and goes on with --run {shown.run}: {error}"
+        print(lost if shown.live else f"there was no run: {error}", file=sys.stderr)
         return NOT_CHECKED
     _print(json.dumps(found.record(), indent=2) if arguments.json else _plain(f"{found.ending}: {found.text}"))
     endings: dict[loop.Ending, int] = {"reached": PASS, "not reached": FAIL, "stopped": FAIL, "broken off": NOT_CHECKED}
@@ -267,11 +269,24 @@ def _run(arguments: argparse.Namespace) -> int:
 
 
 class _Shown(Part):
-    """Shows a person what an agent does while it does it."""
+    """Shows a person what an agent does while it does it, but not what was done before a run goes on."""
+
+    run = ""
+    live = False
+    _before = 0  # actions
+
+    def before_model(self) -> Say:
+        if not self.live and self._before:
+            print(f"it goes on after {self._before} action{'' if self._before == 1 else 's'}", file=sys.stderr)
+        self.live = True
+        return Say()
 
     def see(self, event: Event) -> None:
         if event.kind == loop.RUN:
+            self.run = event.run
             print(f"run {event.run}", file=sys.stderr)
+        elif not self.live:
+            self._before += event.kind == actions.ACTION
         elif event.kind == actions.ACTION:
             print(f"{event.data['tool']} {_line(json.dumps(event.data['arguments']))}", file=sys.stderr)
         elif event.kind == actions.OUTCOME:
