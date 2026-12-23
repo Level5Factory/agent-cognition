@@ -39,7 +39,6 @@ def test_what_each_run_took() -> None:
         "written_tokens": 2000,
         "output_tokens": 60,
         "cost": 1,
-        "partly": {},
         "seconds": 4,
         "repeated_share": 9000 / 19_000,  # of both calls
         "cached_share": 0.6,
@@ -70,7 +69,7 @@ def test_a_sum_without_one_of_its_parts_is_unknown(count: str) -> None:
     assert found[count] is None
     assert found["partly"] == {count: {"calls": 1, "sum": call([GOAL]).data[count]}}
     (use,) = usage.uses([call([GOAL], **untold), call([GOAL], **untold)])
-    assert (record(use)[count], record(use)["partly"]) == (None, {})
+    assert record(use)[count] is None and "partly" not in record(use)
     if count in ("input_tokens", "cached_tokens"):
         assert use.shares == (0.5, None) and not use.missed
 
@@ -119,6 +118,10 @@ def test_the_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsy
     writers = [events.Writer(cli.LOG, run) for run in ("one", "two", "three")]
     writers[0].add(loop.RUN, {"v": 1, "goal": GOAL})
     assert cli.main(["usage"]) == 2 and "holds no call of a model" in capsys.readouterr().err
+    whole = cli.LOG.read_bytes()
+    cli.LOG.write_bytes(whole + b'{"v": 1, "run": "th')
+    assert cli.main(["usage"]) == 2 and "1 lines of the log\nnothing was counted" in capsys.readouterr().err
+    cli.LOG.write_bytes(whole)
     for writer in writers:
         for sent in ([GOAL], [GOAL, "a", "b"]):
             writer.add(models.KIND, call(sent, cost=None, cached_tokens=0).data)

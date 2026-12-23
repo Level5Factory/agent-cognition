@@ -32,7 +32,7 @@
       "type": "object",
       "required": [
         "name", "calls", "unusable", "input_tokens", "cached_tokens", "written_tokens", "output_tokens", "cost",
-        "partly", "seconds", "repeated_share", "cached_share"
+        "seconds", "repeated_share", "cached_share"
       ],
       "additionalProperties": false,
       "properties": {
@@ -45,7 +45,7 @@
         "output_tokens": { "$ref": "#/$defs/tokens" },
         "cost": { "description": "In the currency of the prices in the settings.", "type": ["number", "null"], "minimum": 0 },
         "partly": {
-          "description": "What is known of the numbers that are null, if some calls told them.",
+          "description": "What is known of the numbers that are null, if some calls told them. Left out if there is none.",
           "type": "object",
           "additionalProperties": false,
           "properties": {

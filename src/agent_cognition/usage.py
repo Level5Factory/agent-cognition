@@ -61,14 +61,18 @@ class Use:
 
     def record(self) -> dict[str, Any]:
         told = {count: self.told(count) for count in COUNTS}
-        some = {count: found for count, found in told.items() if 0 < len(found) < len(self.calls)}
+        some = {
+            count: {"calls": len(found), "sum": sum(found)}
+            for count, found in told.items()
+            if 0 < len(found) < len(self.calls)
+        }
         could, did = self.shares
         return {
             "name": self.name,
             "calls": len(self.calls),
             "unusable": self.unusable,
             **{count: sum(found) if len(found) == len(self.calls) else None for count, found in told.items()},
-            "partly": {count: {"calls": len(found), "sum": sum(found)} for count, found in some.items()},
+            **({"partly": some} if some else {}),
             "seconds": sum(call.seconds for call in self.calls),
             "repeated_share": could,
             "cached_share": did,

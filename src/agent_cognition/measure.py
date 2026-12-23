@@ -123,7 +123,7 @@ def measure(
         bugs = {issue["number"] for issue in issues if "pull_request" not in issue}  # GitHub lists both
     checks = {name for known in asked for name in known.checks}
     if checks and (unknown := sorted(set(left_out) - checks)):  # or a slip of the pen would change the count
-        raise MeasureError(f"no check has the name {unknown[0]!r}, only {', '.join(sorted(checks))}")
+        raise MeasureError(f"no check that counts here has the name {unknown[0]!r}, only {', '.join(sorted(checks))}")
     starts = [history.start(pull["merge_commit_sha"], known.subjects) for pull, known in zip(pulls, asked, strict=True)]
     held = [history.between(start, pull["merge_commit_sha"]) for start, pull in zip(starts, pulls, strict=True)]
     after = [history.after(pull["merge_commit_sha"]) for pull in pulls]

@@ -404,12 +404,12 @@ def _usage(arguments: argparse.Namespace) -> int:
     except (LogError, OSError) as error:
         print(f"nothing was counted: {error}", file=sys.stderr)
         return NOT_CHECKED
+    if log.cut:
+        print(f"not counted, because a crash cut them short: {len(log.cut)} lines of the log", file=sys.stderr)
     found = usage.uses(log.events, arguments.by)[-arguments.last :]
     if not found:
         print(f"nothing was counted: {arguments.log} holds no call of a model", file=sys.stderr)
         return NOT_CHECKED
-    if log.cut:
-        print(f"not counted, because a crash cut them short: {len(log.cut)} lines of the log", file=sys.stderr)
     _print(json.dumps(usage.report(arguments.by, found), indent=2) if arguments.json else _used(arguments.by, found))
     return PASS
 

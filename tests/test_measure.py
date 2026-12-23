@@ -338,7 +338,9 @@ def test_a_check_can_be_left_out(project: Project) -> None:
 
     assert failures() == [3, 1]
     assert failures("call / review") == [1, None]  # nobody knows of a check that is left out, so not 0
-    with pytest.raises(measure.MeasureError, match="no check has the name 'review', only call / review, tests"):
+    with pytest.raises(
+        measure.MeasureError, match="no check that counts here has the name 'review', only call / review, tests"
+    ):
         failures("tests", "review")
     project.lists = {}
     assert failures("review") == [None, None]  # nobody can say that this name is wrong
@@ -531,7 +533,14 @@ def test_the_options_of_the_command_line(
     assert list(told("--last", "2")) == [7, 6]
     assert (told("--days", "3")[1]["later_fixes"], told()[1]["later_fixes"]) == (0, 1)
     assert (told("--bug-label", "idea")[2]["later_fixes"], told()[2]["later_fixes"]) == (0, 1)
-    assert (list(told("--branch", "main")), len(told("--leave-out", "tests"))) == ([7, 6, 5, 4, 3, 2, 1], 7)
+    for commit in ("1-0", "1-1"):
+        project.lists[f"commits/{commit}/check-runs"] = [
+            {"name": name, "conclusion": "failure"} for name in ("tests", "lint", "call / review")
+        ]
+    less = told("--leave-out", "lint", "--leave-out", "call / review")
+    assert (told()[1]["repeated_failures"], less[1]["repeated_failures"]) == (3, 1)
+    assert cli.main(["measure", "some/thing", "--branch", "later"]) == cli.NOT_CHECKED
+    assert "there is no branch later here" in capsys.readouterr().err
     assert (told("--review-comment", "Verdict")[2]["review_rounds"], told()[2]["review_rounds"]) == (1, None)
 
 

@@ -286,6 +286,9 @@ def test_an_agent_that_leaves_a_project_without_git(
     (part / "cognition.toml").write_text(SETTINGS)
     (part / "check.py").write_text("")
     assert end(folder, CLAUDE, file=part / "cognition.toml") == ({}, "")  # the project is still the whole folder
+    with monkeypatch.context() as patch:
+        patch.delenv("CLAUDE_PROJECT_DIR")
+        assert end(folder, {**CLAUDE, "turn_id": "7"}, file=part / "cognition.toml") == ({}, "")
     assert "which is not part of the project." in end(elsewhere, CLAUDE, file=part / "cognition.toml")[1]
 
 
