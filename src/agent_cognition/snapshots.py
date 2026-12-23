@@ -68,10 +68,11 @@ class Snapshots:
             now = self._take(names, new)
             return now, list(self._since(self._commit(old), now.partition("-")[2])[0])
 
-    def changed(self, old: str, new: str) -> list[str]:
-        """The files that changed from one copy to a later one."""
+    def changed(self, old: str, new: str, made: bool = True) -> list[str]:
+        """The files that changed from one copy to a later one, with or without those that were not there before."""
         with self._alone():
-            return list(self._since(self._commit(old), self._commit(new))[0])
+            files, others = self._since(self._commit(old), self._commit(new))
+        return [name for name in files if made or others.get(name, True)]
 
     def restore(self, copy: str) -> tuple[str, list[str]]:
         """Bring back the files of a copy.  The answer names a copy of what was there until now, and what changed."""

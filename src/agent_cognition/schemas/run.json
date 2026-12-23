@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-cognition:run:1",
   "title": "Run",
-  "description": "The beginning of a run: the data of an event of the kind run.",
+  "description": "With what a run begins, and each time with what it goes on: the data of an event of the kind run.",
   "type": "object",
   "required": ["v", "goal"],
   "additionalProperties": false,

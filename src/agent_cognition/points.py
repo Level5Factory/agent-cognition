@@ -23,11 +23,13 @@ class Say:
 
     stop: str = ""  # why the run must end here, for a person
     refuse: str = ""  # why the action may not be done, or the work is not done yet, for the agent
-    note: str = ""  # what else the agent should know
+    note: str = ""  # what else the agent should know, or a person when it is done
 
 
 class Part:
     """A part of the engine.  Each of these does nothing unless the part has a use for it."""
+
+    log: Writer  # of the run, for a part that does something itself; `Points` sets it
 
     def see(self, event: Event) -> None:
         """Learn what has happened.  All that a part knows of a run comes from here, so that a run can go on later."""
@@ -50,6 +52,8 @@ class Points:
         self.parts = tuple(parts)
         self.log = Writer(path, run, watch=[part.see for part in parts])
         self._begun: int | None = None  # the action that has no outcome yet
+        for part in parts:
+            part.log = self.log
         if run and os.path.exists(path):
             for event in events.read(path).events:
                 if event.run == run:

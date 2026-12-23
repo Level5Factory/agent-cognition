@@ -132,6 +132,7 @@ class Toolbox:
         self.asks = asks
         self.approve = approve
         self.copies = Snapshots(workspace.folder)
+        self._waited = 0.0  # seconds, for a person's answer
 
     def may(self, changes: Change) -> bool:
         """Whether an agent may do this at once."""
@@ -141,9 +142,18 @@ class Toolbox:
         """Whether there is a person who can approve this."""
         return self.approve is not None and CHANGES.index(changes) <= CHANGES.index(self.asks)
 
+    def known(self) -> list[str]:
+        """The names of the tools that it may use, also if a person must approve that and nobody is there now."""
+        most = max(map(CHANGES.index, (self.allowed, self.asks)))
+        return [tool.name for tool in self.tools.values() if CHANGES.index(tool.changes) <= most]
+
+    def usable(self) -> list[Tool]:
+        """The tools that change no more than is allowed, or than somebody can approve."""
+        return [tool for tool in self.tools.values() if self.may(tool.changes) or self.may_ask(tool.changes)]
+
     def contract(self) -> Contract:
         """What to ask a model for, so that it picks one action.  Tools that it may not use are not offered."""
-        usable = [tool for tool in self.tools.values() if self.may(tool.changes) or self.may_ask(tool.changes)]
+        usable = self.usable()
         if not usable:
             raise ValueError(f"no tool changes as little as is allowed here, which is {self.allowed}")
         offered = {tool.name: tool.schema() for tool in usable}
@@ -186,18 +196,13 @@ class Toolbox:
             return Outcome("refused", f"there is no tool {action.tool!r}")
         if wrong := schema.problems({**action.arguments, "tool": action.tool}, tool.schema()):
             return Outcome("refused", f"the arguments do not fit: {'; '.join(wrong)}")
-        if not self.may(tool.changes) and not self.may_ask(tool.changes):
-            what = {"undoable": "files", "permanent": "something for good"}.get(tool.changes)
-            return Outcome("refused", f"{tool.name} can change {what}, and that is not allowed here")
+        if why := self._forbids(action):
+            return Outcome("refused", why)
         for guard in self.guards:
             if why := guard(action):
                 return Outcome("refused", why)
-        if not self.may(tool.changes) and self.approve:
-            said = self.approve(replace(action, changes=tool.changes))  # whatever the action says of itself
-            if log:
-                log.add(APPROVAL, said.record())
-            if said.approved is not True:
-                return Outcome("refused", f"the person who was asked said no{': ' if said.reason else ''}{said.reason}")
+        if why := self._asked(action, log):
+            return Outcome("refused", why)
         if tool.changes == "nothing":
             return self._tried(tool, action.arguments)
         try:
@@ -222,6 +227,30 @@ class Toolbox:
         outcome = replace(outcome, after=after, changed=changed)
         wrong = [why for name in changed if (why := self.workspace.fixed(name))] if judged else []
         return self._taken_back(outcome, before, wrong[0]) if wrong else outcome
+
+    def permit(self, action: Action, log: Writer | None = None) -> str:
+        """Why the engine may not do this for the agent, or nothing.  A person is asked if need be."""
+        return self._forbids(action) or self._asked(action, log)
+
+    def _forbids(self, action: Action) -> str:
+        if self.may(action.changes) or self.may_ask(action.changes):
+            return ""
+        what = {"undoable": "files", "permanent": "something for good"}.get(action.changes)
+        return f"{action.tool} can change {what}, and that is not allowed here"
+
+    def _asked(self, action: Action, log: Writer | None) -> str:
+        if self.may(action.changes):
+            return ""
+        if not self.approve:
+            return "there is nobody to ask"
+        begun = time.monotonic()
+        said = self.approve(action)
+        self._waited += time.monotonic() - begun
+        if log:
+            log.add(APPROVAL, said.record())
+        if said.approved is True:
+            return ""
+        return f"the person who was asked said no{': ' if said.reason else ''}{said.reason}"
 
     def _taken_back(self, outcome: Outcome, before: str, why: str) -> Outcome:
         """The files as they were before an action that changed what it may not, or may have.
@@ -248,7 +277,7 @@ class Toolbox:
         return why(error), None
 
     def _tried(self, tool: Tool, arguments: Arguments) -> Outcome:
-        begun = time.monotonic()
+        begun = time.monotonic() - self._waited  # a person may be asked meanwhile, and that takes no work
         answer: Answer = "done"
         try:
             text = tool.act(self.workspace, arguments)
@@ -256,7 +285,7 @@ class Toolbox:
             answer, text = "refused", str(error)
         except (Impossible, OSError) as error:
             answer, text = "failed", why(error)
-        return Outcome(answer, text, round(time.monotonic() - begun, 3))
+        return Outcome(answer, text, round(time.monotonic() - self._waited - begun, 3))
 
 
 def why(error: Exception) -> str:

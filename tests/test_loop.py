@@ -258,6 +258,41 @@ def test_an_answer_that_is_too_long_is_no_example() -> None:
     assert "x (cut, to save room)" in only["content"] and "done: a is made" in only["content"]
 
 
+def test_a_run_that_was_cut_off_in_a_long_answer_goes_on(folder: Path) -> None:
+    class Closing(Part):
+        def before_action(self, action: Action) -> Say:
+            raise KeyboardInterrupt
+
+    def goes_on(*answers: str) -> Sequence[Sequence[Message]]:
+        at = Points(folder / ".agent-cognition/log.jsonl", [Story(tokens=10_000), Governor(Limits())], "one")
+        ran(folder, model := Scripted(*answers), at)
+        return model.asked
+
+    write = said(tool="write", path="a.txt", text="x" * 90_000)
+    with pytest.raises(KeyboardInterrupt):
+        ran(folder, Scripted(write), points(folder, Closing(), run="one"))
+    first, second = goes_on(said(tool="read", path="a.txt"))
+    (only,) = first
+    assert "x (cut, to save room)" in only["content"] and "Nobody knows whether this was done" in only["content"]
+    assert goes_on(said(**DONE)) == [second] and second[:1] == first  # what was sent once stays as it was
+
+
+def test_there_may_be_too_little_room_for_any_action() -> None:
+    story = Story(room=200, begun={"goal": GOAL}, older=["x" * 500])
+    story.see(events.Event(1, "run", 1, "", loop.RUN, {"goal": GOAL}))
+    assert (story.steps, story.older) == ([], ["x" * 500])
+
+
+def test_a_text_full_of_backticks_takes_no_more_room() -> None:
+    story = Story(room=6000, begins=GOAL)
+    for event in (*told(1, "x" * 700), *told(2, "`" * 90_000)):
+        story.see(event)
+    assert sum(len(message["content"]) for message in story.told()) < 6000
+    began = time.monotonic()
+    assert loop._fenced("a ```` b ``` " + "`" * 200_000).startswith("`" * 200_001 + "\na")
+    assert time.monotonic() - began < 1
+
+
 def test_what_was_repaired_is_shown_as_it_should_be(folder: Path) -> None:
     model = Scripted("I look.\n{'tool': 'list',}", said(**DONE))
     ran(folder, model, points(folder))
@@ -465,9 +500,9 @@ def test_a_run_goes_on_only_with_an_agent_that_may_see_the_same(
     settings.write_text(settings.read_text() + some)
     listed = "[vendors.one]\nchecked = 2026-12-22\n"
     allowed.write_text(listed)
-    begun = {"all": [], "few": ["--role", "some"], "count": []}
+    begun = {"all": [], "few": ["--role", "some"], "count": [], "write": ["--role", "writer"]}
     for run, line in begun.items():
-        first = said(tool="count") if run == "count" else said(tool="read", path="a.txt")
+        first = {"count": said(tool="count"), "write": WRITE}.get(run, said(tool="read", path="a.txt"))
         assert work("--run", run, *line, answers=[first])[0] == cli.NOT_CHECKED
     capsys.readouterr()
     hosted = ["--model", "hosted"]
@@ -475,10 +510,28 @@ def test_a_run_goes_on_only_with_an_agent_that_may_see_the_same(
     assert not goes_on("all", *hosted)  # it holds a.txt, which this vendor may not see
     assert not goes_on("few", *hosted, "--role", "some") and not goes_on("few")
     assert not goes_on("count", "--role", "reader") and goes_on("count")
+    assert not goes_on("write")  # it knows of the tool, but may not use it
+    assert goes_on("write", "--role", "asker")  # it may, if there is somebody to ask
     allowed.write_text(f"{listed}paths = ['a.txt', 'a.txt']\n")
     assert goes_on("few", *hosted)  # the same files, although for another reason
     allowed.write_text(listed)
     assert goes_on("all", *hosted, "--role", "writer")
+
+
+def test_with_what_a_run_goes_on(
+    project: Path, work: Callable[..., tuple[int, Scripted]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    line = ["--run", "mine", "--context"]
+    for more in (["stage=plan"], ["stage=plan"], ["stage=build", "--model", "hosted"]):
+        (project / "agent-policy.toml").write_text("[vendors.one]\nchecked = 2026-12-22\n")
+        assert work(*line, *more, answers=[said(tool="read", path="a.txt")])[0] == cli.NOT_CHECKED
+        assert capsys.readouterr().err.count("run mine\n") == 1
+    assert work(*line, "stage=build", answers=[said(**DONE)])[0] == cli.PASS
+    assert work(*line, "stage=test", answers=[])[0] == cli.PASS  # it has ended, so it does not go on
+    found = [event.data for event in events.read(project / ".agent-cognition/log.jsonl").events if event.kind == "run"]
+    assert all(schema.problems(data, schema.published("run")) == [] for data in found)
+    began = [(data["model"], *data["context"]["stage"]) for data in found]
+    assert began == [("small", "plan"), ("small", "plan"), ("hosted", "build"), ("small", "build")]
 
 
 def test_a_vendor_sees_only_its_paths(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:

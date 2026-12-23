@@ -17,6 +17,15 @@
       "description": "What all calls of a model used in this run. Null means that nobody can tell. The cached_tokens and the written_tokens are a part of the input_tokens: what came from a cache of the server, and what was put there.",
       "type": "object",
       "additionalProperties": { "type": ["number", "null"] }
+    },
+    "proof": {
+      "description": "What the project's checks say of a goal that is reached. Null, or left out in older logs, if none were run, or the goal is not reached.",
+      "enum": ["pass", "not checked", null]
+    },
+    "changed_tests": {
+      "description": "The tests from before the run that it has changed or removed, by their names. Null, or left out in older logs, if nobody can tell.",
+      "type": ["array", "null"],
+      "items": { "type": "string" }
     }
   }
 }
