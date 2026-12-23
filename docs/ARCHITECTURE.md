@@ -69,7 +69,8 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 25 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
 | 26 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
 | 27 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 28 | `agent_cognition.cli` | The command line |
+| 28 | `agent_cognition.usage` | Counting what the calls of models took, from the log |
+| 29 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 

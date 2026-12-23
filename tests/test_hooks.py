@@ -110,12 +110,43 @@ def test_an_agent_that_changes_nothing_more_may_end(folder: Path, said: dict[str
     assert (back(found), "not proven" in told, runs(folder)) == ("", True, 2)
 
 
+@every_agent
+def test_what_the_checks_write_is_no_work_of_the_agent(
+    folder: Path, said: dict[str, Any], again: dict[str, Any]
+) -> None:
+    report = "import time\nPath('report.txt').write_text(str(time.time_ns()))\nsys.exit("
+    (folder / "check.py").write_text(CHECK.replace("sys.exit(", report))
+    assert back(end(folder, said)[0])
+    found, told = end(folder, said, again)
+    assert (back(found), "not proven" in told, runs(folder)) == ("", True, 2)
+
+
 def test_nothing_is_checked_after_a_turn_without_a_change(folder: Path) -> None:
     (folder / "a.txt").write_text("one\ntwo\nthree\n")
     assert [end(folder, CLAUDE) for _ in range(3)] == [({}, "")] * 3
     assert runs(folder) == 1
     (folder / "b.txt").write_text("new")
     assert (end(folder, {**CLAUDE, "session_id": "another"}), runs(folder)) == (({}, ""), 2)
+
+
+def test_a_change_while_the_checks_run_is_not_taken_for_checked(folder: Path) -> None:
+    (folder / "a.txt").write_text("one\ntwo\nthree\n")
+    slow = "Path('b.txt').write_text('somebody was here')\nsys.exit("
+    (folder / "check.py").write_text(CHECK.replace("sys.exit(", slow))
+    assert end(folder, CLAUDE) == ({}, "")
+    assert [end(folder, CLAUDE) for _ in range(2)] == [({}, "")] * 2
+    assert [turn["steady"] for turn in turns(folder)] == [False, True]
+    assert runs(folder) == 2
+
+
+def test_a_turn_from_before_this_was_noted_is_checked_again(folder: Path) -> None:
+    (folder / "a.txt").write_text("one\ntwo\nthree\n")
+    end(folder, CLAUDE)
+    log = folder / ".agent-cognition/turns.jsonl"
+    log.write_text(log.read_text().replace(', "steady": true', "").replace(',"steady":true', ""))
+    assert "steady" not in turns(folder)[-1]
+    assert [end(folder, CLAUDE) for _ in range(2)] == [({}, "")] * 2
+    assert runs(folder) == 2
 
 
 def test_a_failure_is_not_forgotten_in_a_turn_without_a_change(folder: Path) -> None:
@@ -216,6 +247,42 @@ def test_an_agent_that_does_not_name_its_project(folder: Path, monkeypatch: pyte
     assert runs(folder) == 1
 
 
+@pytest.mark.parametrize("theirs", [True, False])
+@pytest.mark.parametrize("git", [True, False])
+def test_codex_that_was_started_by_another_agent(
+    folder: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch, git: bool, theirs: bool
+) -> None:
+    codex = {**CLAUDE, "turn_id": "7"}
+    other = tmp_path_factory.mktemp("other")
+    if not git:
+        (folder / ".git").rmdir()
+    if theirs:
+        (other / ".git").mkdir()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(other))
+    with pytest.raises(hooks.HookError, match="names another project"):
+        end(folder, codex)
+    assert back(end(folder, codex, file=folder / "cognition.toml")[0])
+
+    inner = folder / "vendor/theirs"
+    inner.mkdir(parents=True)
+    (inner / "cognition.toml").write_text(SETTINGS)
+    (inner / "check.py").write_text("open('theirs-ran', 'w')")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(folder))
+    assert "a.txt is too short" in back(end(inner, codex)[0])  # the one that the person trusts
+    assert not (inner / "theirs-ran").exists()
+
+
+def test_an_agent_that_leaves_a_project_without_git(
+    folder: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (folder / ".git").rmdir()
+    (folder / "src").mkdir()
+    (folder / "a.txt").write_text("one\ntwo\nthree\n")
+    assert end(folder / "src", CLAUDE) == ({}, "")
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    assert "which is not part of the project. Nothing was checked there." in end(elsewhere, CLAUDE)[1]
+
+
 @pytest.mark.parametrize("name", ["a/b\\c:d", "x" * 200, "", None, 5, "ü"])
 def test_any_name_of_a_conversation_will_do(folder: Path, name: Any) -> None:
     for number in range(4):
@@ -240,6 +307,16 @@ def test_the_command_never_holds_an_agent_up(
         with pytest.raises(SystemExit) as ended:
             cli.main(["hook", *wrong])
         assert ended.value.code == 1
+
+
+def test_the_command_that_is_stopped(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def stop(*_: Any) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(hooks, "answer", stop)
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"{}")))
+    assert cli.main(["hook"]) == 1
+    assert capsys.readouterr().err == "nothing was checked: stopped\n"
 
 
 def test_the_command(folder: Path) -> None:

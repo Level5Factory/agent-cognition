@@ -79,6 +79,21 @@ A server that keeps the beginning of a conversation reads it again faster, and m
 - **Putting something into the cache can cost more** than reading it plainly, at Anthropic and OpenAI a quarter more. It pays off from the second call on, so leave the run out if there is only one.
 - **The log tells whether it works.** Each call has its `cached_tokens` and `written_tokens`, or null if the server does not say. A cache may forget at any time, so nothing but the price and the time depends on it.
 
+**See what it costs, and whether it gets better.** This counts, from the log, what each run took:
+
+```sh
+agent-cognition usage                      # .agent-cognition/log.jsonl, the last 20 runs
+agent-cognition usage LOG --by day         # or by model
+```
+
+| Column | What it means |
+| --- | --- |
+| `unusable` | Answers that could not be used, so that the model was asked again |
+| `sent before` | How much of all that was sent the call before had sent, too, so that the server could have kept it |
+| `from a cache` | How much of all that the model read came from its server's cache |
+
+The first call of a run counts too, so `sent before` never comes to 100%. If a cache gave more than 20 points less than was sent before, the command says so, and the table above tells what the server needs. It says nothing about prompts of fewer than 4,096 tokens on average, because some servers keep nothing of these. What a server doesn't tell is shown as unknown, never as 0. With `--json` it prints [this format](../src/agent_cognition/schemas/usage-report.json).
+
 ## Measure how much a model can take
 
 A small model needs short prompts with little asked at once, and a deep one can take much more. The engine will fit its prompts to three tiers. A model's name does not tell its tier, so measure it:

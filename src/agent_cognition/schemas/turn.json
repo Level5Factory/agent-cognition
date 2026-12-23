@@ -15,8 +15,12 @@
       "minimum": 0
     },
     "files": {
-      "description": "A name for the project's files as they were after the checks. Null means that nobody can tell.",
+      "description": "A name for the project's files as they were after the checks. Null means that nobody can tell, such as without Git.",
       "type": ["string", "null"]
+    },
+    "steady": {
+      "description": "Whether the files were the same before the checks. If not, nobody can tell which of the two the checks saw. Logs of version 0.1.13 don't have it.",
+      "type": "boolean"
     },
     "settings": { "description": "The SHA-256 of cognition.toml, as this turn went by it.", "type": "string" }
   }

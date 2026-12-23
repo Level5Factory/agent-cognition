@@ -27,6 +27,7 @@ from agent_cognition import (
     probe,
     schema,
     settings,
+    usage,
 )
 from agent_cognition.actions import Action, Approval
 from agent_cognition.events import Event, LogError, Writer, read
@@ -57,6 +58,8 @@ Exit code {PASS} prints the model's tier, {FAIL} means that even the easiest que
 {NOT_CHECKED} that it could not be asked.  A model of a vendor that {policy.FILE} does not list is not asked."""
 MODELS = f"the settings that name the model, {settings.FILE} unless given; {policy.FILE} is looked for beside them"
 REVIEW = "a comment that fits this regular expression is a review; its first group, if any, is the reviewed commit"
+LOG = Path(".agent-cognition", "log.jsonl")
+USAGE = "Count tokens, what came from a server's cache, and cost, from the log.  No model is asked."
 RUN = f"""\
 Give a goal to a model, which works on it one action at a time until it is done or a limit ends the run.
 {settings.FILE} names the models, the tools, the limits and what each role may do.
@@ -161,6 +164,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     server.add_argument("--settings", type=Path, default=Path(settings.FILE), metavar="FILE", help=SETTINGS)
     server.add_argument("--log", type=Path, metavar="FILE", help="also add each report to this event log")
     server.set_defaults(command=_mcp)
+    used = commands.add_parser("usage", help="count what the calls of models took", description=USAGE)
+    used.add_argument("log", type=Path, nargs="?", default=LOG, metavar="LOG", help=f"the event log; {LOG.as_posix()}")
+    used.add_argument("--by", choices=usage.BY, default="run", help="what each line stands for; run")
+    used.add_argument("--last", type=_above_zero, default=20, metavar="N", help="how many lines at most; 20")
+    used.add_argument("--json", action="store_true", help="print the counts as JSON")
+    used.set_defaults(command=_usage)
     turn = commands.add_parser("hook", help="prove the work of a coding agent at each turn", description=HOOK)
     turn.add_argument("--settings", type=Path, metavar="FILE", help=NEAREST)
     turn.add_argument("--times", type=_above_zero, default=hooks.TIMES, metavar="N", help="how often it is sent back")
@@ -220,7 +229,7 @@ def _hook(arguments: argparse.Namespace) -> int:
     try:
         found, told = hooks.answer(sys.stdin.buffer.read(), Path.cwd(), arguments.settings, arguments.times)
     except (Exception, KeyboardInterrupt) as error:  # with 2, the agent would have to go on and could not know why
-        print(f"nothing was checked: {error or 'stopped'}", file=sys.stderr)
+        print(f"nothing was checked: {str(error) or 'stopped'}", file=sys.stderr)
         return FAIL
     if told:
         print(told, file=sys.stderr)
@@ -384,6 +393,42 @@ def _measure(arguments: argparse.Namespace) -> int:
     return PASS
 
 
+def _usage(arguments: argparse.Namespace) -> int:
+    try:
+        found = usage.uses(read(arguments.log).events, arguments.by)[-arguments.last :]
+    except (LogError, OSError) as error:
+        print(f"nothing was counted: {error}", file=sys.stderr)
+        return NOT_CHECKED
+    if not found:
+        print(f"nothing was counted: {arguments.log} holds no call of a model", file=sys.stderr)
+        return NOT_CHECKED
+    _print(json.dumps(usage.report(arguments.by, found), indent=2) if arguments.json else _used(arguments.by, found))
+    return PASS
+
+
+def _used(by: usage.By, found: Sequence[usage.Use]) -> str:
+    heads = ["calls", "unusable", "tokens in", "sent before", "from a cache", "tokens out", "cost", "seconds"]
+    rows = [[by, *heads]]
+    for one in found:
+        shares = (_cell(one.repeated_share, ".0%"), _cell(one.cached_share, ".0%"))
+        tokens = (_cell(one.input_tokens, ",d"), *shares, _cell(one.output_tokens, ",d"))
+        rows.append(
+            [one.name, f"{one.calls}", f"{one.unusable}", *tokens, _cell(one.cost, ".4f"), f"{one.seconds:.0f}"]
+        )
+    missed = ", ".join(one.name for one in found if one.missed)
+    advice = "the server could have kept much more of what it read; docs/MODELS.md says what each one needs"
+    return "\n".join([*_table(rows), *([f"{missed}: {advice}"] if missed else [])])
+
+
+def _cell(value: float | None, form: str) -> str:
+    return "unknown" if value is None else format(value, form)
+
+
+def _table(rows: Sequence[Sequence[str]]) -> list[str]:
+    widths = [max(len(row[n]) for row in rows) for n in range(len(rows[0]))]
+    return ["  ".join(text.rjust(width) for text, width in zip(row, widths, strict=True)) for row in rows]
+
+
 def _often(chance: float | None) -> str:
     """How often chance alone does the same, for a person.  It is never called impossible."""
     if chance is None:
@@ -437,19 +482,15 @@ def _tried(one: bench.Result) -> str:
 
 
 def _scored(found: bench.Report) -> str:
-    def cell(value: float | None, form: str) -> str:
-        return "unknown" if value is None else format(value, form)
-
     rows = [["agent", "solved", "with a fault", "not checked", "cost", "tokens in", "cached", "tokens out", "seconds"]]
     rows[0] += ["cost per solved", "tokens per solved"]
     for one in found.scores:
         solved = (f"{one.solved} of {one.tries}", f"{one.faults_solved} of {one.faults_tried}", str(one.not_checked))
-        tokens = [cell(count, ",.0f") for count in (one.input_tokens, one.cached_tokens, one.output_tokens)]
-        per_solved = (cell(one.cost_per_solved, ".3f"), cell(one.tokens_per_solved, ",.0f"))
-        rows.append([one.agent, *solved, cell(one.cost, ".3f"), *tokens, cell(one.seconds, ".0f"), *per_solved])
-    widths = [max(len(row[n]) for row in rows) for n in range(len(rows[0]))]
-    lines = ["  ".join(text.rjust(width) for text, width in zip(row, widths, strict=True)) for row in rows]
+        tokens = [_cell(count, ",.0f") for count in (one.input_tokens, one.cached_tokens, one.output_tokens)]
+        per_solved = (_cell(one.cost_per_solved, ".3f"), _cell(one.tokens_per_solved, ",.0f"))
+        rows.append([one.agent, *solved, _cell(one.cost, ".3f"), *tokens, _cell(one.seconds, ".0f"), *per_solved])
+    lines = _table(rows)
     for two in found.differences:
-        averages = f"{two.first} {cell(two.first_average, '.3g')}, {two.second} {cell(two.second_average, '.3g')}"
+        averages = f"{two.first} {_cell(two.first_average, '.3g')}, {two.second} {_cell(two.second_average, '.3g')}"
         lines.append(f"{two.measure}: {averages}: {two.says}{_often(two.chance)}")
     return "\n".join(lines)

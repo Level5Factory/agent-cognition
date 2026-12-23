@@ -2,7 +2,7 @@
 
 A light engine that helps AI agents do better work, with any vendor's model. It is built in small parts, and a project uses only those that help it.
 
-**What works today:** `agent-cognition check`, which proves an agent's work, also as a tool over MCP, `agent-cognition measure`, which counts whether anything helps in your project, `agent-cognition bench`, which compares agents on tasks with a known answer, and `agent-cognition answer`, which reads what any model says in plain text. None of these needs a model of its own. Two more call a model that you name: `agent-cognition probe` measures how much can be asked of it at once, and `agent-cognition run` hands it a task. The rest is on the [roadmap](docs/ROADMAP.md).
+**What works today:** `agent-cognition check`, which proves an agent's work, also as a tool over MCP, `agent-cognition measure`, which counts whether anything helps in your project, `agent-cognition bench`, which compares agents on tasks with a known answer, `agent-cognition answer`, which reads what any model says in plain text, and `agent-cognition usage`, which counts what the calls of models took. None of these needs a model of its own. Two more call a model that you name: `agent-cognition probe` measures how much can be asked of it at once, and `agent-cognition run` hands it a task. The rest is on the [roadmap](docs/ROADMAP.md).
 
 ## Check an agent's work
 
@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.13
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.14
    ```
 
    `pipx install` takes the same address.
@@ -70,7 +70,7 @@ The checks run what the agent wrote, with your rights, and it is shown what a fa
 **In CI**, one line does the same, here in a step of GitHub Actions. Only exit code 0 is a pass. Use it instead of the steps that run the same commands, not beside them:
 
 ```yaml
-- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.13 agent-cognition check
+- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.14 agent-cognition check
 ```
 
 **To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md`, to CI and to the settings of your agents. It leaves nothing else behind.

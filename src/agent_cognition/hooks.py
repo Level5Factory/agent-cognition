@@ -81,7 +81,7 @@ def answer(line: bytes, folder: Path, file: Path | None = None, times: int = TIM
         back, told = _judge(said, kind, root / file if file else _nearest(root), times)
     except (ValueError, OSError) as error:
         back, told = "", f"not checked: {error}"
-    if _repository(folder) != _repository(root):
+    if not _belongs(folder, root):
         elsewhere = f"The agent ended its turn in {folder}, which is not part of the project."
         told = f"{told} {elsewhere} Nothing was checked there.".strip()
     return {**(kind.back(back) if back else {}), **(kind.tell(told) if told else {})}, told
@@ -101,15 +101,17 @@ def _judge(said: Mapping[str, Any], kind: Kind, file: Path, times: int) -> tuple
     mine = [event.data for event in ends if event.run == log.run]
     sent = mine[-1]["sent"] if mine and kind.again(said) else 0  # how often it was sent back in this turn
     files = _copy(folder)
-    if _same(files, last["files"]) and rules == last["settings"] and not sent:  # nothing was done in this turn
+    done = _same(files, last["files"]) and last.get("steady") and rules == last["settings"]
+    if done and not sent:  # nothing was changed in this turn
         still = f"The work is not proven. No file has changed since the checks said {last['answer']}."
         return "", "" if last["answer"] == "pass" else still
     report = checks.run(chosen, folder)
     log.add(checks.KIND, report.record())
     idle = sent and _same(files, mine[-1]["files"])  # it was sent back and changed nothing
     back = report.answer == "fail" and sent < times and not idle
-    end = {"answer": report.answer, "sent": sent + 1 if back else 0, "files": _copy(folder), "settings": rules}
-    log.add(KIND, {"v": 1, **end})
+    after = _copy(folder)
+    end = {"answer": report.answer, "sent": sent + 1 if back else 0, "settings": rules}
+    log.add(KIND, {"v": 1, **end, "files": after, "steady": _same(files, after)})
     told = "" if back or report.answer == "pass" else f"The work is not proven. {report.answer}: {report.reason}."
     if rules != last["settings"]:
         told = f"{file.name}, which says what proves the work, has changed since the last turn. {told}".strip()
@@ -130,15 +132,24 @@ def _same(copy: str | None, other: str | None) -> bool:
 
 def _root(said: Mapping[str, Any], kind: Kind, folder: Path) -> Path:
     """The folder in which the person started the agent.  It may be in another one by now, such as a stranger's."""
-    if place := os.environ.get(kind.root):
-        return Path(place)
-    if "turn_id" in said:  # Codex names no folder, but it stays in that one
-        return folder
-    raise HookError(f"the agent does not say which project it works on: {kind.root} is not set")
+    named, codex = os.environ.get(kind.root), "turn_id" in said
+    if codex and not named:
+        return folder  # Codex names none, but it stays in that one
+    if not named:
+        raise HookError(f"the agent does not say which project it works on: {kind.root} is not set")
+    if codex and not _belongs(folder, Path(named)):  # another agent, which works on that project, has started it
+        raise HookError(f"the agent works in {folder}, but {kind.root} names another project")
+    return Path(named)
+
+
+def _belongs(folder: Path, root: Path) -> bool:
+    """Whether a folder is part of the project that holds the root.  A repository inside of a project is none."""
+    top = _repository(root)
+    return _repository(folder) == top and (top is not None or folder.resolve().is_relative_to(root.resolve()))
 
 
 def _repository(folder: Path) -> Path | None:
-    """The top of the repository that a folder is in.  One inside a project is none of its parts."""
+    """The top of the repository that a folder is in, if it is in one."""
     places = [folder.resolve(), *folder.resolve().parents]
     return next((place for place in places if (place / ".git").exists()), None)
 
