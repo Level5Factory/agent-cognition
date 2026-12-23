@@ -19,7 +19,7 @@
       "type": "object",
       "required": [
         "name", "calls", "unusable", "input_tokens", "cached_tokens", "written_tokens", "output_tokens", "cost",
-        "seconds", "stable_share", "cached_share"
+        "seconds", "repeated_share", "cached_share"
       ],
       "additionalProperties": false,
       "properties": {
@@ -32,11 +32,11 @@
         "output_tokens": { "$ref": "#/$defs/tokens" },
         "cost": { "description": "In the currency of the prices in the settings.", "type": ["number", "null"], "minimum": 0 },
         "seconds": { "type": "number", "minimum": 0 },
-        "stable_share": {
-          "description": "How much of a prompt is the same as in the call before, in characters. null if each run made one call.",
+        "repeated_share": {
+          "description": "How much of all that was sent the call before had sent, too, in characters. A server could have kept it.",
           "$ref": "#/$defs/share"
         },
-        "cached_share": { "description": "How many of the tokens that were read came from a cache.", "$ref": "#/$defs/share" }
+        "cached_share": { "description": "How many of all tokens that were read came from a cache.", "$ref": "#/$defs/share" }
       }
     }
   }

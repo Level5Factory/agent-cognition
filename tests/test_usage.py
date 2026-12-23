@@ -24,7 +24,7 @@ def call(sent: Sequence[str], run: str = "one", at: str = "2026-12-22T10:00:00Z"
 
 def test_what_each_run_took() -> None:
     log = [call([GOAL]), call(["Another goal."], "two"), call([GOAL, "a" * 500, "b" * 500])]
-    one, two = usage.uses(log)
+    two, one = usage.uses(log)  # the one with the latest call is the last, so that `--last` finds it
     assert (one.name, one.calls, one.input_tokens, one.output_tokens, one.cost, one.seconds) == (
         "one",
         2,
@@ -33,23 +33,23 @@ def test_what_each_run_took() -> None:
         1,
         4,
     )
-    assert (one.stable_share, one.cached_share) == (0.9, 0.6)
-    assert (two.name, two.stable_share) == ("two", None)
+    assert (one.repeated_share, one.cached_share) == (9000 / 19_000, 0.6)  # of both calls
+    assert (two.name, two.repeated_share) == ("two", 0)
     assert schema.problems(usage.report("run", [one, two]), schema.published("usage-report")) == []
 
 
 def test_only_whole_messages_from_the_beginning_count_as_the_same() -> None:
     (use,) = usage.uses([call(["a" * 50, "b" * 25, "c" * 25]), call(["a" * 50, "B" + "b" * 24, "c" * 25])])
-    assert use.stable_share == 0.5
+    assert use.repeated_share == 0.25
 
 
 def test_a_day_and_a_model_add_up_runs() -> None:
     late = "2026-12-23T00:00:01Z"
     log = [call([GOAL]), call([GOAL], "two", late), call([GOAL], "two", late, name="small")]
     assert [(use.name, use.calls) for use in usage.uses(log, "day")] == [("2026-12-22", 1), ("2026-12-23", 2)]
-    assert [(use.name, use.calls, use.stable_share) for use in usage.uses(log, "model")] == [
-        ("deep", 2, None),  # each run has its own conversation, and each model its own cache
-        ("small", 1, None),
+    assert [(use.name, use.calls, use.repeated_share) for use in usage.uses(log, "model")] == [
+        ("deep", 2, 0),  # each run has its own conversation, and each model its own cache
+        ("small", 1, 0),
     ]
 
 
@@ -75,13 +75,21 @@ def test_answers_that_can_not_be_used_are_counted() -> None:
 
 
 @pytest.mark.parametrize(
-    ("cached", "tokens", "missed"), [(0, 10_000, True), (1500, 10_000, True), (4000, 10_000, False), (0, 4000, False)]
+    ("calls", "cached", "tokens", "missed"),
+    [
+        (2, 0.0, 10_000, True),
+        (2, 0.2, 10_000, True),
+        (2, 0.4, 10_000, False),  # half of it was sent before
+        (2, 0.0, 4000, False),  # some servers keep nothing of so little
+        (20, 0.46, 10_000, True),
+        (20, 0.7, 10_000, True),
+        (20, 0.9, 10_000, False),
+    ],
 )
-def test_a_cache_that_does_not_work_is_told(cached: int, tokens: int, missed: bool) -> None:
-    log = [
-        call([GOAL, "a", "b"][: 1 + 2 * (number > 0)], cached_tokens=cached, input_tokens=tokens) for number in range(2)
-    ]
+def test_a_cache_that_does_not_work_is_told(calls: int, cached: float, tokens: int, missed: bool) -> None:
+    log = [call([GOAL], cached_tokens=round(cached * tokens), input_tokens=tokens) for _ in range(calls)]
     (use,) = usage.uses(log)
+    assert (use.repeated_share, use.cached_share) == (1 - 1 / calls, cached)
     assert use.missed == missed
 
 
@@ -97,7 +105,7 @@ def test_the_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsy
     assert cli.main(["usage", "--last", "2"]) == 0
     head, two, three, advice = capsys.readouterr().out.splitlines()
     assert head.split()[:3] == ["run", "calls", "unusable"] and len(head) == len(two) == len(three)
-    assert two.split() == ["two", "2", "0", "20,000", "100%", "0%", "60", "unknown", "4"]
+    assert two.split() == ["two", "2", "0", "20,000", "50%", "0%", "60", "unknown", "4"]
     assert advice.startswith("two, three: the server could have kept much more")
     assert cli.main(["usage", str(cli.LOG), "--by", "model", "--json"]) == 0
     found = json.loads(capsys.readouterr().out)

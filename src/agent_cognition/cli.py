@@ -407,10 +407,10 @@ def _usage(arguments: argparse.Namespace) -> int:
 
 
 def _used(by: usage.By, found: Sequence[usage.Use]) -> str:
-    heads = ["calls", "unusable", "tokens in", "same as before", "from a cache", "tokens out", "cost", "seconds"]
+    heads = ["calls", "unusable", "tokens in", "sent before", "from a cache", "tokens out", "cost", "seconds"]
     rows = [[by, *heads]]
     for one in found:
-        shares = (_cell(one.stable_share, ".0%"), _cell(one.cached_share, ".0%"))
+        shares = (_cell(one.repeated_share, ".0%"), _cell(one.cached_share, ".0%"))
         tokens = (_cell(one.input_tokens, ",d"), *shares, _cell(one.output_tokens, ",d"))
         rows.append(
             [one.name, f"{one.calls}", f"{one.unusable}", *tokens, _cell(one.cost, ".4f"), f"{one.seconds:.0f}"]

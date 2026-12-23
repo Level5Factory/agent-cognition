@@ -89,10 +89,10 @@ agent-cognition usage LOG --by day         # or by model
 | Column | What it means |
 | --- | --- |
 | `unusable` | Answers that could not be used, so that the model was asked again |
-| `same as before` | How much of a prompt was the same as in the call before. A server can keep no more than that |
-| `from a cache` | How many of the tokens that the model read came from its server's cache |
+| `sent before` | How much of all that was sent the call before had sent, too, so that the server could have kept it |
+| `from a cache` | How much of all that the model read came from its server's cache |
 
-If the last one is far below the one before it, the command says so, and the table above tells what the server needs. What a server doesn't tell is shown as unknown, never as 0. With `--json` it prints [this format](../src/agent_cognition/schemas/usage-report.json).
+The first call of a run counts too, so `sent before` never comes to 100%. If a cache gave more than 20 points less than was sent before, the command says so, and the table above tells what the server needs. It says nothing about prompts of fewer than 4,096 tokens on average, because some servers keep nothing of these. What a server doesn't tell is shown as unknown, never as 0. With `--json` it prints [this format](../src/agent_cognition/schemas/usage-report.json).
 
 ## Measure how much a model can take
 
