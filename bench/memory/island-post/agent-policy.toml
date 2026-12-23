@@ -1,0 +1,9 @@
+# This memory is invented and public, so any vendor may read it.  Add yours if it is missing.
+[vendors.anthropic]
+checked = 2026-12-22
+
+[vendors.google]
+checked = 2026-12-22
+
+[vendors.openai]
+checked = 2026-12-22

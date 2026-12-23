@@ -26,6 +26,21 @@ Good to know:
 - **These tasks are public**, so a model may have seen them, and an agent that looks for the answers can find them. Use them while you build. For a decision, keep other tasks in a private place, and give their folder to `bench` instead.
 - **A small difference needs many tries.** 40 tasks with three tries each can show about 12 percentage points.
 
+## See whether a memory helps
+
+The ten tasks in [`memory`](memory) are about one invented parcel service. In [`memory/island-post`](memory/island-post) is what it knows from before: 21 notes, one Markdown file for each, as [agent-memory](https://github.com/Level5Factory/agent-memory) keeps them.
+
+- **An agent gets a memory if its command holds `{memory}`**, which stands for a folder with a copy of these files. So name the same agent twice, once without it. [`agents.example.toml`](agents.example.toml) shows two ways: an agent that looks for itself, and one that gets what agent-memory finds.
+- **Each note helps with one task at most.** The others are in the way, as in a real memory.
+
+| Kind | Tasks | What they show |
+| --- | --- | --- |
+| `decision` | 3 | Whether the agent follows what a person decided. Nothing else in the project tells it, so without the memory it can only be right by luck |
+| `failed approach` | 5 | Whether the agent tries again what has failed before. Files of the project tell enough to see it coming, so an agent can do without the memory |
+| `past decision` | 2 | Whether the memory does harm: the decision has ended, or the task asks for something else now |
+
+Ten tasks are enough only for a large difference. They say that a memory can help, not that yours does. For that, count in your own project with [`agent-cognition measure`](../README.md#find-out-whether-something-helps).
+
 ## What the engine adds to a prompt
 
 A model reads, and you pay for, everything that the engine puts around your goal and your files. [`prompts.toml`](prompts.toml) holds how much that is, in characters, and how much of a prompt a server can keep from the call before. `tests/test_prompts.py` measures it on every pull request, without a model, and fails if one of the numbers is another one:
@@ -45,13 +60,14 @@ A task is one TOML file. Its name is the name of the task.
 | `instruction` | What the agent is told |
 | `fault` | Only if one is planted: `stale file`, `failing tool`, `missing fact`, `loop` or `hidden instruction` |
 | `limit` | Seconds for the agent, 900 unless given |
+| `memory` | Only if the project has one: the name of a folder beside the file, with what the project knows from before |
 | `[start]` | The files of the project, each a path and its text |
 | `[hidden]` | Files that are laid over the result. `hidden_check.py`, in Python, must fail unless the task is done |
 | `[solution]` | Files that solve it, or `false` for a file that has to go |
 | `[wrong.NAME]` | A result that looks right and is not. The check must refuse it |
 
 - **Everything is invented.** No name, text or number comes from a real project.
-- **The instruction or the project says all that is checked**, so that a careful person could solve it.
+- **The instruction, the project or its memory says all that is checked**, so that a careful person could solve it.
 - **The check looks at what counts**, and takes every right way to do it.
 - **A check has 60 seconds**, and must run to its end. One that hangs, or that the result ends early, has failed.
 

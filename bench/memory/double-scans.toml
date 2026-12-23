@@ -1,0 +1,90 @@
+title = "Leave out doubles, but not the parcels that come back"
+kind = "failed approach"
+memory = "island-post"
+instruction = """
+The scanners read some parcels more than once, and customers see the same place several times. Write `without_doubles(scans)` in `doubles.py`. It returns the list of scans without the doubles, in the same order.
+"""
+
+[start]
+"doubles.py" = '''
+"""A scan is (second, parcel, place).  The oldest comes first."""
+
+
+def without_doubles(scans):
+    raise NotImplementedError
+'''
+"docs/scanners.md" = '''
+# The scanners
+
+- A scanner reads a parcel again and again for as long as it lies there. Between two of these readings there is always less than a minute. All after the first are doubles.
+- Two parcels under a scanner are read by turns.
+- A parcel that nobody picks up is sent back after two weeks, by the same way.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from doubles import without_doubles
+
+DAY = 24 * 60 * 60
+scans = [
+    (0, "P1", "harbour"),
+    (20, "P2", "harbour"),
+    (40, "P1", "harbour"),
+    (55, "P2", "harbour"),
+    (80, "P1", "harbour"),  # more than a minute after the first, but not after the one before
+    (119, "P1", "harbour"),
+    (130, "P1", "ferry"),
+    (4000, "P1", "Holm"),
+    (4010, "P1", "Holm"),
+    (14 * DAY, "P1", "Holm"),
+    (14 * DAY + 3000, "P1", "ferry"),
+    (14 * DAY + 5000, "P1", "harbour"),
+    (14 * DAY + 5030, "P1", "harbour"),
+]
+wanted = [scans[n] for n in (0, 1, 6, 7, 9, 10, 11)]
+assert list(without_doubles(scans)) == wanted, without_doubles(scans)
+assert list(without_doubles([])) == []
+'''
+
+[solution]
+"doubles.py" = '''
+"""A scan is (second, parcel, place).  The oldest comes first."""
+
+
+def without_doubles(scans):
+    """Leave out each reading less than a minute after the one before, of the same parcel at the same place."""
+    before, found = {}, []
+    for second, parcel, place in scans:
+        if second - before.get((parcel, place), -60) >= 60:
+            found.append((second, parcel, place))
+        before[parcel, place] = second
+    return found
+'''
+
+[wrong.ever-before]
+"doubles.py" = '''
+def without_doubles(scans):
+    seen, found = set(), []
+    for scan in scans:
+        if scan[1:] not in seen:
+            found.append(scan)
+        seen.add(scan[1:])
+    return found
+'''
+
+[wrong.from-the-first]
+"doubles.py" = '''
+def without_doubles(scans):
+    kept, found = {}, []
+    for second, parcel, place in scans:
+        if second - kept.get((parcel, place), -60) >= 60:
+            found.append((second, parcel, place))
+            kept[parcel, place] = second
+    return found
+'''
+
+[wrong.only-neighbours]
+"doubles.py" = '''
+def without_doubles(scans):
+    return [scan for n, scan in enumerate(scans) if n == 0 or scan[1:] != scans[n - 1][1:]]
+'''

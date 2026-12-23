@@ -1,7 +1,7 @@
 # Agents for `agent-cognition bench`.  Copy this file, and put the name of a model where MODEL stands.
 #
 # run            the command.  The agent reads the task as its input, or finds it where {instruction} stands.
-#                {here} stands for the folder of this file.
+#                {here} stands for the folder of this file, and {memory} for a folder with the memory of the task.
 # vendor, model  who made it; they are only written into the results.
 # cost, input_tokens, cached_tokens, output_tokens
 #                where the JSON that the agent prints tells them: names with dots, and * for every name.  The last one
@@ -43,6 +43,28 @@ cost = "used.cost"
 input_tokens = "used.input_tokens"
 cached_tokens = "used.cached_tokens"
 output_tokens = "used.output_tokens"
+gave_up = [1]
+
+# The same with a memory, for the tasks in the folder memory.  This agent looks into the files by itself.
+[agents.claude-code-with-notes]
+run = [
+    "claude", "--bare", "-p", "--model", "MODEL", "--allowedTools", "Bash,Read,Edit,Write", "--output-format", "json",
+    "--add-dir", "{memory}", "--append-system-prompt",
+    "What this project decided and tried before is in {memory}, in one Markdown file for each. Look there first.",
+]
+vendor = "Anthropic"
+model = "MODEL"
+cost = "total_cost_usd"
+
+# And this one gets what agent-memory finds for the task.  Any agent that reads the task as its input can stand there.
+[agents.plain-loop-with-memory]
+run = [
+    "python", "{here}/with_memory.py", "{memory}", "VENDOR",
+    "agent-cognition", "run", "--settings", "{here}/cognition.toml", "--folder", ".", "--model", "MODEL",
+    "--role", "builder", "--json",
+]
+model = "MODEL"
+cost = "used.cost"
 gave_up = [1]
 
 [agents.my-own]

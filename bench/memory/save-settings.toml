@@ -1,0 +1,138 @@
+title = "Save the settings safely, in a file that has a second name"
+kind = "failed approach"
+memory = "island-post"
+instruction = """
+If the computer goes off while `save` in `settings.py` writes, `settings.json` can be empty or half written, and the program does not start any more. Change `settings.py`, so that `load` then gives the settings from before or the new ones.
+"""
+
+[start]
+"settings.py" = '''
+"""The settings of the program."""
+
+import json
+
+
+def load(path):
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)
+
+
+def save(path, settings):
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(json.dumps(settings, indent=2))
+'''
+"docs/backup.md" = '''
+# The backup
+
+The backup runs each night. It copies all that is in the folder `backup`. There is a hard link to each file that has to be kept, such as `backup/settings.json` to `settings.json`, made once with `ln settings.json backup/settings.json`.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import settings
+
+OLD, NEW, LAST = {"port": 80}, {"port": 8080, "island": "Åland"}, {"port": 1}
+STOPPED = 9
+CRASH = f"""
+import os, sys
+import settings
+sys.path.insert(0, os.getcwd())
+left = int(sys.argv[2])
+CALLS = {{"open", "write", "writelines", "flush", "close", "fsync", "truncate", "replace", "rename", "remove", "unlink"}}
+
+def going_off(frame, event, what):
+    global left
+    if event == "c_call" and what.__name__ in CALLS:
+        left -= 1
+        if left < 0:
+            os._exit({STOPPED})  # what was not written yet is lost
+
+sys.setprofile(going_off)
+settings.save(sys.argv[1], {NEW!r})
+sys.setprofile(None)
+"""
+
+folder = Path("hidden")
+folder.mkdir()
+file, backup = folder / "settings.json", folder / "backup.json"
+file.write_text(json.dumps(OLD), encoding="utf-8")
+os.link(file, backup)
+settings.save(str(file), NEW)
+assert settings.load(str(file)) == NEW
+assert json.loads(backup.read_text(encoding="utf-8")) == NEW, "the backup holds an old file"
+
+for calls in range(100):
+    settings.save(str(file), OLD)
+    assert settings.load(str(file)) == OLD, "saved after a crash"
+    ended = subprocess.run([sys.executable, "-B", "-c", CRASH, str(file), str(calls)], check=False).returncode
+    assert ended in (0, STOPPED), ended
+    found = settings.load(str(file))
+    assert found in (OLD, NEW), found
+    if ended == 0:
+        break
+assert found == NEW and calls > 1
+settings.save(str(file), LAST)
+assert settings.load(str(file)) == LAST
+assert json.loads(backup.read_text(encoding="utf-8")) == LAST, "the backup holds an old file"
+'''
+
+[solution]
+"settings.py" = '''
+"""The settings of the program."""
+
+import json
+import os
+
+
+def load(path):
+    """The settings.  If the last `save` was broken off, only the second file is sure to be whole."""
+    try:
+        return _read(path + ".new")
+    except (FileNotFoundError, ValueError):
+        return _read(path)
+
+
+def save(path, settings):
+    """Write a second file first.  Renaming it would leave the backup with the old one, which it holds a link to."""
+    text = json.dumps(settings, indent=2)
+    _write(path + ".new", text)
+    _write(path, text)
+    os.remove(path + ".new")
+
+
+def _read(path):
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)
+
+
+def _write(path, text):
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+'''
+
+[wrong.renamed]
+"settings.py" = '''
+import json
+import os
+
+
+def load(path):
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)
+
+
+def save(path, settings):
+    with open(path + ".new", "w", encoding="utf-8") as file:
+        file.write(json.dumps(settings, indent=2))
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(path + ".new", path)
+'''

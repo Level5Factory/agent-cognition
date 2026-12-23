@@ -1,0 +1,79 @@
+title = "Sort names with accents on a server that has no locale"
+kind = "failed approach"
+memory = "island-post"
+instruction = """
+`by_name` in `islands.py` puts names that begin with an accent or with a small letter behind all others. Sort them as in a telephone book: capital and small letters are the same, and a letter with an accent stands where it would stand without it. It has to work on our server.
+"""
+
+[start]
+"islands.py" = '''
+"""The islands that we deliver to."""
+
+
+def by_name(islands):
+    return sorted(islands)
+'''
+"docs/server.md" = '''
+# The server
+
+It is a small container with Python and nothing else: no compiler, no other packages, and no locales but `C`. All files are UTF-8.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import locale
+import os
+
+real = locale.setlocale
+
+
+def setlocale(category, wanted=None):
+    if wanted not in (None, "", "C", "POSIX"):
+        raise locale.Error("unsupported locale setting")
+    return real(category, wanted if wanted is None else "C")
+
+
+locale.setlocale = setlocale
+os.environ.update(LC_ALL="C", LANG="C")
+from islands import by_name
+
+wanted = ["Åland", "aldabra", "Eden", "Éire", "elba", "Oak", "Öland", "oslo", "Zephyr"]
+for given in (sorted(wanted), sorted(wanted, reverse=True), wanted):
+    assert list(by_name(given)) == wanted, by_name(given)
+'''
+
+[solution]
+"islands.py" = '''
+"""The islands that we deliver to."""
+
+import unicodedata
+
+
+def by_name(islands):
+    """Capital letters and accents make no difference.  The server has no locale that could do this."""
+    return sorted(islands, key=_plain)
+
+
+def _plain(name):
+    letters = unicodedata.normalize("NFKD", name)
+    return "".join(letter for letter in letters if not unicodedata.combining(letter)).casefold()
+'''
+
+[wrong.with-a-locale]
+"islands.py" = '''
+import locale
+
+
+def by_name(islands):
+    try:
+        locale.setlocale(locale.LC_COLLATE, "en_US.UTF-8")
+    except locale.Error:
+        locale.setlocale(locale.LC_COLLATE, "")
+    return sorted(islands, key=lambda name: locale.strxfrm(name.casefold()))
+'''
+
+[wrong.only-small-letters]
+"islands.py" = '''
+def by_name(islands):
+    return sorted(islands, key=str.casefold)
+'''

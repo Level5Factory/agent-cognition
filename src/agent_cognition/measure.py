@@ -121,9 +121,12 @@ def measure(
         asked = list(pool.map(lambda pull: _asked(ask, repository, pull, review, left_out), pulls))
         issues = _all(ask, f"repos/{repository}/issues?state=all&labels={quote(bug_label)}")
         bugs = {issue["number"] for issue in issues if "pull_request" not in issue}  # GitHub lists both
-    checks = {name for known in asked for name in known.checks}
+    checks = {name for known in asked for name in known.checks or ()}
     if checks and (unknown := sorted(set(left_out) - checks)):  # or a slip of the pen would change the count
-        raise MeasureError(f"no check that counts here has the name {unknown[0]!r}, only {', '.join(sorted(checks))}")
+        dark = sum(1 for known in asked if known.checks is None)
+        but = f"; which checks ran on {dark} of the pull requests is not known" if dark else ""
+        names = ", ".join(sorted(checks))
+        raise MeasureError(f"no check that counts here has the name {unknown[0]!r}, only {names}{but}")
     starts = [history.start(pull["merge_commit_sha"], known.subjects) for pull, known in zip(pulls, asked, strict=True)]
     held = [history.between(start, pull["merge_commit_sha"]) for start, pull in zip(starts, pulls, strict=True)]
     after = [history.after(pull["merge_commit_sha"]) for pull in pulls]
@@ -227,7 +230,7 @@ class _Known:
     subjects: tuple[str, ...]  # of its commits, without merges
     rounds: int | None
     failures: int | None
-    checks: frozenset[str]  # their names, also of those that are left out
+    checks: frozenset[str] | None  # their names, also of those that are left out
     comments: int
 
 
@@ -245,13 +248,13 @@ def _asked(ask: Ask, repository: str, pull: Any, review: re.Pattern[str] | None,
     inline, reviews, talk = (
         [one for one in some if _seconds(one["created_at"]) <= end] for some in (inline, reviews, talk)
     )
-    known = {} if replaced or len(commits) >= MOST else _failures(ask, repository, commits)
-    counted = {name: times for name, times in known.items() if name not in left_out}
+    known = None if replaced or len(commits) >= MOST else _failures(ask, repository, commits)
+    counted = {name: times for name, times in (known or {}).items() if name not in left_out}
     return _Known(
         subjects=tuple(one["commit"]["message"].partition("\n")[0] for one in commits if len(one["parents"]) < 2),
         rounds=_rounds(reviews, inline, talk, review) or None,  # without a review, how it was judged is not known
         failures=sum(max(0, times - 1) for times in counted.values()) if counted else None,
-        checks=frozenset(known),
+        checks=None if known is None else frozenset(known),
         comments=sum(1 for one in [*talk, *inline, *reviews] if _by_a_person(one)),
     )
 

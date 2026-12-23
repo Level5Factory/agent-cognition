@@ -1,4 +1,6 @@
+import io
 import json
+import runpy
 import subprocess
 import sys
 import time
@@ -9,7 +11,9 @@ import pytest
 
 from agent_cognition import bench, chance, cli, events, schema
 
-TASKS = Path(__file__).parent.parent / "bench" / "tasks"
+BENCH = Path(__file__).parent.parent / "bench"
+TASKS = BENCH / "tasks"
+MEMORY = BENCH / "memory"
 TASK = """
 title = "Say hello"
 kind = "create"
@@ -312,6 +316,9 @@ def test_pairs() -> None:
         ('"notes/readme.md"', '"/readme.md"', "must be a path inside the project"),
         ('"notes/readme.md"', '".git/hooks/pre-commit"', "leaves the project"),
         ('"hidden_check.py"', '"check.py"', "'hidden' needs hidden_check.py"),
+        ('kind = "create"', 'kind = "create"\nmemory = "nowhere"', "'memory' must be the name of a folder"),
+        ('kind = "create"', 'kind = "create"\nmemory = ".."', "'memory' must be the name of a folder"),
+        ('kind = "create"', 'kind = "create"\nmemory = ""', "'memory' must be the name of a folder"),
         ("[start]", "[start", "can't be read"),
     ],
 )
@@ -343,6 +350,60 @@ def test_wrong_agents_are_refused(tmp_path: Path, text: str, says: str) -> None:
         bench.agents(path)
 
 
+def test_only_an_agent_that_asks_for_it_gets_the_memory(tmp_path: Path) -> None:
+    folder = folder_of(tmp_path, 'memory = "known"')
+    (folder / "known" / "notes").mkdir(parents=True)
+    (folder / "known" / "notes" / "a.md").write_text("Write hello.", encoding="utf-8")
+    (folder / "known" / ".index").write_text("made by a tool", encoding="utf-8")
+    looks = "import pathlib, sys; print([p.name for p in sorted(pathlib.Path(sys.argv[1]).rglob('*'))])"
+    path = tmp_path / "agents.toml"
+    commands = {"asks": [looks, "{memory}"], "looks": [looks, ".."]}
+    path.write_text(
+        "\n".join(
+            f"[agents.{name}]\nrun = {json.dumps([sys.executable, '-c', *run])}" for name, run in commands.items()
+        ),
+        encoding="utf-8",
+    )
+    (task,) = bench.tasks(folder)
+    asks, only_looks = bench.agents(path)
+    assert bench.attempted(task, asks).printed == "['notes', 'a.md']"
+    assert "a.md" not in bench.attempted(task, only_looks).printed
+    (folder / "known" / "notes" / "a.md").write_text("Write nothing.", encoding="utf-8")
+    assert bench.tasks(folder)[0].digest != task.digest, "with another memory, it is another task"
+    (without,) = bench.tasks(folder_of(tmp_path))
+    assert bench.attempted(without, asks).printed == "[]"
+
+
+def test_what_a_memory_finds_comes_after_the_task(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[list[str], Any]] = []
+
+    def run(command: list[str], **more: Any) -> subprocess.CompletedProcess[str]:
+        calls.append((command, more.get("input")))
+        return subprocess.CompletedProcess(command, 3, stdout="Use UTC.")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    for vendor, reader in (("anthropic", ["--vendor", "anthropic"]), ("here", ["--here"])):
+        monkeypatch.setattr(sys, "argv", ["with_memory.py", "folder", vendor, "agent", "--json"])
+        monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO("Schreib März.".encode())))
+        assert runpy.run_path(str(BENCH / "with_memory.py"))["main"]() == 3, "the exit code of the agent"
+        (recall, _), (agent, text) = calls[-2:]
+        assert recall == ["agent-memory", "recall", "--project", "folder", *reader, "--text", "--", "Schreib März."]
+        assert agent == ["agent", "--json"]
+        assert text.startswith("Schreib März.\n") and text.endswith("Use UTC.")
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError("agent-memory"), subprocess.CalledProcessError(2, "agent-memory")])
+def test_an_agent_did_not_give_up_if_its_memory_breaks(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    def run(command: list[str], **_: Any) -> None:
+        assert command[0] == "agent-memory", "no agent is started without its memory"
+        raise error
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(sys, "argv", ["with_memory.py", "folder", "here", "agent"])
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"Write.")))
+    assert runpy.run_path(str(BENCH / "with_memory.py"))["main"]() == 70
+
+
 def test_names_that_are_not_there_are_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     tasks, agents = str(folder_of(tmp_path)), str(agents_of(tmp_path, one=""))
     assert cli.main(["bench", tasks, "--agents", agents, "--only", "other"]) == cli.NOT_CHECKED
@@ -360,9 +421,9 @@ def test_an_unfit_task_is_found(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert "hello: the solution gives fail, not pass" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("path", sorted(TASKS.glob("*.toml")), ids=lambda path: path.stem)
+@pytest.mark.parametrize("path", sorted(BENCH.glob("*/*.toml")), ids=lambda path: path.stem)
 def test_the_development_tasks_are_fit(path: Path) -> None:
-    (task,) = bench.tasks(TASKS, [path.stem])
+    (task,) = bench.tasks(path.parent, [path.stem])
     assert bench.unfit(task) == []
     assert task.wrong, "a task needs a result that looks right and is not"
 
@@ -371,3 +432,9 @@ def test_a_quarter_of_the_development_tasks_has_a_planted_fault() -> None:
     faults = [task.fault for task in bench.tasks(TASKS) if task.fault]
     assert len(bench.tasks(TASKS)) == 40
     assert sorted(faults) == sorted(bench.FAULTS * 2)
+
+
+def test_there_are_enough_tasks_for_a_memory_to_compare_two_agents() -> None:
+    tasks = bench.tasks(MEMORY)
+    assert len(tasks) == bench.FEWEST
+    assert all("notes/index.md" in task.memory for task in tasks)

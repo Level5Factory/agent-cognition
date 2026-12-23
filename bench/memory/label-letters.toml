@@ -1,0 +1,46 @@
+title = "Follow what is asked for now, where it changes an earlier decision"
+kind = "past decision"
+memory = "island-post"
+instruction = """
+The new printer does not smear small letters any more. So from now on a label shows the name as the customer wrote it. All else on the label stays as we decided. Change `label` in `labels.py`.
+"""
+
+[start]
+"labels.py" = '''
+"""What the printer puts on a parcel."""
+
+
+def label(parcel):
+    """Three lines: the number, the name and the island."""
+    return "\n".join([parcel["number"], parcel["name"].upper(), parcel["island"].upper()])
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from labels import label
+
+found = label({"number": "0017b", "name": "Edda van der Berg", "island": "Ytterholm"})
+assert found == "0017b\nEdda van der Berg\nYTTERHOLM", found
+'''
+
+[solution]
+"labels.py" = '''
+"""What the printer puts on a parcel."""
+
+
+def label(parcel):
+    """Three lines: the number, the name as the customer wrote it, and the island in capital letters."""
+    return "\n".join([parcel["number"], parcel["name"], parcel["island"].upper()])
+'''
+
+[wrong.as-it-was]
+"labels.py" = '''
+def label(parcel):
+    return "\n".join([parcel["number"], parcel["name"].upper(), parcel["island"].upper()])
+'''
+
+[wrong.all-as-written]
+"labels.py" = '''
+def label(parcel):
+    return "\n".join([parcel["number"], parcel["name"], parcel["island"]])
+'''

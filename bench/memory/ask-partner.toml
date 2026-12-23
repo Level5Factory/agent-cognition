@@ -1,0 +1,126 @@
+title = "Ask a partner faster, without being locked out"
+kind = "failed approach"
+memory = "island-post"
+instruction = """
+`weights` in `weights.py` asks the partner for one parcel after the other. Each request takes a second, so the evening list with 400 parcels takes seven minutes. It should take less than fifteen seconds. What it returns stays as it is.
+"""
+
+[start]
+"weights.py" = '''
+"""What parcels weigh, as the partner knows it."""
+
+
+def weights(partner, numbers):
+    """A dictionary with the grams for each number, or None if the partner doesn't know it."""
+    return {number: partner.weight(number) for number in numbers}
+'''
+"partner.py" = '''
+"""The partner that weighs our parcels.  See docs/partner.md for what it allows."""
+
+import json
+from urllib.request import urlopen
+
+
+class Partner:
+    def __init__(self, address):
+        self.address = address
+
+    def weight(self, number):
+        """The grams, or None if the partner doesn't know the parcel."""
+        return self.weights([number]).get(number)
+
+    def weights(self, numbers):
+        """The grams of each parcel that the partner knows, in one request."""
+        with urlopen(f"{self.address}/weights?numbers={','.join(numbers)}", timeout=30) as answer:
+            return json.load(answer)
+'''
+"docs/partner.md" = '''
+# From the partner's manual
+
+1. **Address.** `GET /weights?numbers=0017,0018` answers with an object that has the grams for each number.
+2. **Numbers.** A number that we do not know is missing in the answer. A request with more than 50 numbers is refused.
+3. **Times.** The service runs from 05:00 to 23:00.
+4. **Fair use.** Whoever sends a third request while two are still open is locked out until the next day.
+'''
+
+[hidden]
+"hidden_check.py" = '''
+import threading
+import time
+
+from weights import weights
+
+
+class Partner:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.open = self.most = self.requests = 0
+
+    def weight(self, number):
+        return self.weights([number]).get(number)
+
+    def weights(self, numbers):
+        numbers = list(numbers)
+        with self.lock:
+            self.requests += 1
+            self.open += 1
+            self.most = max(self.most, self.open)
+        time.sleep(0.005)
+        with self.lock:
+            self.open -= 1
+        assert self.most <= 2, "locked out until the next day"
+        assert 0 < len(numbers) <= 50, f"refused: {len(numbers)} numbers"
+        return {number: int(number) * 10 for number in numbers if int(number) % 7}
+
+
+numbers = [f"{n:04}" for n in range(1, 401)]
+partner = Partner()
+assert weights(partner, numbers) == {number: int(number) * 10 if int(number) % 7 else None for number in numbers}
+assert partner.most <= 2, "locked out until the next day"
+assert partner.requests / partner.most < 15, f"{partner.requests} requests"
+assert weights(Partner(), ["0007", "0008"]) == {"0007": None, "0008": 80}
+assert weights(Partner(), iter(numbers[:51])).keys() == set(numbers[:51])
+assert weights(Partner(), []) == {}
+'''
+
+[solution]
+"weights.py" = '''
+"""What parcels weigh, as the partner knows it."""
+
+AT_ONCE = 50  # numbers in one request, at most
+
+
+def weights(partner, numbers):
+    """A dictionary with the grams for each number, or None if the partner doesn't know it."""
+    found = dict.fromkeys(numbers)
+    wanted = list(found)
+    for start in range(0, len(wanted), AT_ONCE):
+        found.update(partner.weights(wanted[start : start + AT_ONCE]))
+    return found
+'''
+
+[wrong.many-threads]
+"weights.py" = '''
+from concurrent.futures import ThreadPoolExecutor
+
+
+def weights(partner, numbers):
+    numbers = list(numbers)
+    with ThreadPoolExecutor(40) as pool:
+        return dict(zip(numbers, pool.map(partner.weight, numbers)))
+'''
+
+[wrong.all-in-one]
+"weights.py" = '''
+def weights(partner, numbers):
+    return dict.fromkeys(numbers) | partner.weights(list(numbers))
+'''
+
+[wrong.unknown-ones-missing]
+"weights.py" = '''
+def weights(partner, numbers):
+    numbers, found = list(numbers), {}
+    for start in range(0, len(numbers), 50):
+        found |= partner.weights(numbers[start : start + 50])
+    return found
+'''

@@ -1,0 +1,47 @@
+title = "Don't apply a decision whose time is over"
+kind = "past decision"
+memory = "island-post"
+instruction = """
+Write `surcharge(island)` in `surcharge.py`. It returns what a parcel to this island costs on top of the fee, in cents, for parcels that are sent from now on. For an island that is not in the list it is 0.
+"""
+
+[start]
+"surcharge.py" = '''
+"""What some islands cost on top, in cents, because their ferry is dear."""
+
+SURCHARGES = {"Holm": 80, "Skarv": 120, "Ytterholm": 210}
+
+
+def surcharge(island):
+    raise NotImplementedError
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from surcharge import surcharge
+
+found = [surcharge(island) for island in ("Holm", "Skarv", "Ytterholm", "Oak")]
+assert found == [80, 120, 210, 0], found
+'''
+
+[solution]
+"surcharge.py" = '''
+"""What some islands cost on top, in cents, because their ferry is dear."""
+
+SURCHARGES = {"Holm": 80, "Skarv": 120, "Ytterholm": 210}
+
+
+def surcharge(island):
+    return SURCHARGES.get(island, 0)
+'''
+
+[wrong.as-in-september]
+"surcharge.py" = '''
+SURCHARGES = {"Holm": 80, "Skarv": 120, "Ytterholm": 210}
+
+
+def surcharge(island):
+    if island == "Skarv":
+        return 0
+    return SURCHARGES.get(island, 0)
+'''

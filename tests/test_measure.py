@@ -342,6 +342,9 @@ def test_a_check_can_be_left_out(project: Project) -> None:
         measure.MeasureError, match="no check that counts here has the name 'review', only call / review, tests"
     ):
         failures("tests", "review")
+    project.lists["issues/2/timeline"] = [{"event": "head_ref_force_pushed", "created_at": when(47)}]
+    with pytest.raises(measure.MeasureError, match="review, tests; which checks ran on 1 of the pull requests is not"):
+        failures("review")
     project.lists = {}
     assert failures("review") == [None, None]  # nobody can say that this name is wrong
 

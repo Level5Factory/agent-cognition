@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.15
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.16
    ```
 
    `pipx install` takes the same address.
@@ -70,7 +70,7 @@ The checks run what the agent wrote, with your rights, and it is shown what a fa
 **In CI**, one line does the same, here in a step of GitHub Actions. Only exit code 0 is a pass. Use it instead of the steps that run the same commands, not beside them:
 
 ```yaml
-- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.15 agent-cognition check
+- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.16 agent-cognition check
 ```
 
 **To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md`, to CI and to the settings of your agents. It leaves nothing else behind.
@@ -107,6 +107,8 @@ agent-cognition bench bench/tasks --agents agents.toml --times 3
 ```
 
 An agent is a command, so it can come from any vendor. [bench/README.md](bench/README.md) shows how to name agents and how to write tasks of your own. The 40 tasks are in this repository, not in the installed package, so clone it first.
+
+Ten more tasks, in `bench/memory`, show whether an agent does better [with a memory](bench/README.md#see-whether-a-memory-helps) of what the project decided and tried before.
 
 ## Get usable answers from any model
 

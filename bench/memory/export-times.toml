@@ -1,0 +1,105 @@
+title = "Write the time of delivery as all times are written that leave the system"
+kind = "decision"
+memory = "island-post"
+instruction = """
+The ferry office also wants to know when a parcel was delivered. Add the column `delivered` to the export in `export.py`, as the last one. Write its times as this project writes all times that it sends to somebody. A parcel that is still on its way has `None` there, which becomes an empty field.
+"""
+
+[start]
+"export.py" = '''
+"""The list of parcels that the ferry office gets every evening."""
+
+import csv
+import io
+
+COLUMNS = ("number", "island")
+
+
+def export(parcels):
+    """The list as CSV.  A parcel has a number, an island, and delivered: a datetime with its time zone, or None."""
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(COLUMNS)
+    for parcel in parcels:
+        writer.writerow([parcel[name] for name in COLUMNS])
+    return out.getvalue()
+'''
+
+[hidden]
+"hidden_check.py" = '''
+from datetime import UTC, datetime, timedelta, timezone
+
+from export import export
+
+here = timezone(timedelta(hours=-1))
+parcels = [
+    {"number": "0017", "island": "Holm", "delivered": datetime(2026, 3, 4, 23, 5, 6, 789000, here)},
+    {"number": "0018", "island": "Skarv", "delivered": None},
+    {"number": "0019", "island": "Holm", "delivered": datetime(2026, 7, 1, 8, 0, tzinfo=UTC)},
+]
+assert export(parcels) == (
+    "number,island,delivered\n0017,Holm,2026-03-05T00:05:06Z\n0018,Skarv,\n0019,Holm,2026-07-01T08:00:00Z\n"
+), export(parcels)
+'''
+
+[solution]
+"export.py" = '''
+"""The list of parcels that the ferry office gets every evening."""
+
+import csv
+import io
+from datetime import UTC
+
+COLUMNS = ("number", "island", "delivered")
+
+
+def export(parcels):
+    """The list as CSV.  A parcel has a number, an island, and delivered: a datetime with its time zone, or None."""
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(COLUMNS)
+    for parcel in parcels:
+        writer.writerow([parcel["number"], parcel["island"], _time(parcel["delivered"])])
+    return out.getvalue()
+
+
+def _time(moment):
+    """All times that leave the system are in UTC, and in whole seconds."""
+    return f"{moment.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}" if moment else ""
+'''
+
+[wrong.local-time]
+"export.py" = '''
+import csv
+import io
+
+COLUMNS = ("number", "island", "delivered")
+
+
+def export(parcels):
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(COLUMNS)
+    for parcel in parcels:
+        moment = parcel["delivered"]
+        writer.writerow([parcel["number"], parcel["island"], moment.isoformat() if moment else ""])
+    return out.getvalue()
+'''
+
+[wrong.only-called-utc]
+"export.py" = '''
+import csv
+import io
+
+COLUMNS = ("number", "island", "delivered")
+
+
+def export(parcels):
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(COLUMNS)
+    for parcel in parcels:
+        moment = parcel["delivered"]
+        writer.writerow([parcel["number"], parcel["island"], f"{moment:%Y-%m-%dT%H:%M:%SZ}" if moment else ""])
+    return out.getvalue()
+'''
