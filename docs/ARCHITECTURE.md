@@ -61,7 +61,7 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 17 | `agent_cognition.governor` | The limits of a run, and stopping an agent that goes round in circles |
 | 18 | `agent_cognition.roles` | What an agent in some role may use, see and change, and when a person is asked |
 | 19 | `agent_cognition.checks` | The checks that the settings name, and running them |
-| 20 | `agent_cognition.proof` | Running the checks before a run may end |
+| 20 | `agent_cognition.proof` | Running the checks before a run may end, and which tests were changed |
 | 21 | `agent_cognition.loop` | The loop, in which a model picks one action after another |
 | 22 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
 | 23 | `agent_cognition.chance` | How often chance alone makes a difference of some size |

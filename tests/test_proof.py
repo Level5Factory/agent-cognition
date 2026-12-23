@@ -1,18 +1,20 @@
 import json
 import shutil
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from agent_cognition import cli, events, loop, models, schema
-from agent_cognition.actions import Approval, Toolbox
+from agent_cognition import checks, cli, events, loop, models, schema
+from agent_cognition.actions import Action, Approval, Outcome
 from agent_cognition.loop import Result
 from agent_cognition.models import Scripted
-from agent_cognition.points import Part, Say
-from agent_cognition.workspace import Workspace
+from agent_cognition.points import Part, Points, Say
+from agent_cognition.proof import TEST, ChangedTests, Proof
+from agent_cognition.snapshots import Snapshots
 
 CHECKS = f"""
 [models.small]
@@ -20,7 +22,15 @@ url = "http://localhost:1/v1/chat/completions"
 model = "m"
 
 [roles.writer]
+allowed = "permanent"
+
+[roles.half]
+allowed = "permanent"
+paths = ["a.txt"]
+
+[roles.careful]
 allowed = "undoable"
+asks = "permanent"
 
 [roles.reader]
 asks = "undoable"
@@ -91,7 +101,66 @@ def test_an_agent_that_can_only_look_has_no_work_to_prove(folder: Path) -> None:
         found, _, reports = ran(folder, [DONE], role=role)
         assert (found.ending, found.proof, reports) == ("reached", None, [])
     found, _, reports = ran(folder, [DONE], role="reader", approve=lambda action: Approval(True, "ana"))
-    assert (found.ending, reports) == ("broken off", ["fail"])
+    assert (found.ending, found.proof, reports) == ("reached", "not checked", ["not checked"])
+
+
+def test_a_check_may_run_only_if_the_agent_may_do_that(folder: Path) -> None:
+    def reasons(answers: Sequence[str], reason: str = "", yes: bool = True) -> list[str]:
+        def approve(action: Action) -> Approval:
+            asked.append((action.tool, action.changes, *action.arguments))
+            return Approval(yes, "ana", reason)
+
+        found, _, _ = ran(folder, answers, role="careful", approve=approve if asked is not None else None)
+        kinds = {"check": "check-report", "approval": "approval"}
+        held = [event for event in events.read(folder / "log").events if event.kind in kinds]
+        assert all(schema.problems(event.data, schema.published(kinds[event.kind])) == [] for event in held)
+        (folder / "log").unlink()
+        return [found.ending, str(found.proof), *(event.data["reason"] for event in held)]
+
+    asked: Any = None
+    why = "the checks run what the agent wrote, and "
+    end = "check can change something for good, and that is not allowed here"
+    assert reasons([DONE]) == ["reached", "not checked", why + end]
+    asked = []
+    end = "the person who was asked said no: not now"
+    assert reasons([DONE], "not now", yes=False) == ["reached", "not checked", "not now", why + end]
+    assert asked == [("check", "permanent", "lines")]
+    assert reasons([LONGER, DONE]) == ["reached", "pass", "", "1 of 1 checks passed"]
+
+
+def test_a_check_that_runs_nothing_needs_no_right(folder: Path) -> None:
+    (folder / "rules.json").write_text('{"type": "array"}')
+    (folder / "a.json").write_text("[]")
+    more = '[checks.lines]\nschema = "rules.json"\njson = ["a.json"]\n'
+    settings = CHECKS[: CHECKS.index("[checks")] + more
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(globals(), "CHECKS", settings)
+        found, _, reports = ran(folder, [DONE], role="careful")
+    assert (found.proof, reports) == ("pass", ["pass"])
+
+
+def test_an_agent_that_may_not_see_all_is_not_shown_what_a_check_prints(folder: Path) -> None:
+    _, script, reports = ran(folder, [DONE], role="half")
+    shown = script.asked[1][-1]["content"]
+    assert (reports, "fail: lines failed. What the checks printed is left out" in shown) == (["fail"], True)
+    assert "too short" not in shown
+
+
+def test_what_an_agent_changed_is_proven_whoever_goes_on(folder: Path) -> None:
+    found, _, _ = ran(folder, [LONGER], role="reader", run_id="one", approve=lambda action: Approval(True, "ana"))
+    assert found.ending == "broken off"
+    found, _, reports = ran(folder, [DONE], role="reader", run_id="one")  # and now nobody is there
+    assert (found.ending, found.proof, reports) == ("reached", "not checked", ["not checked"])
+
+
+def test_a_person_may_take_time_to_answer(folder: Path) -> None:
+    def approve(action: Action) -> Approval:
+        time.sleep(2)
+        return Approval(True, "ana")
+
+    ran(folder, [LONGER, DONE], role="careful", approve=approve)
+    held = {event.kind: event.data for event in events.read(folder / "log").events}
+    assert held["outcome"]["seconds"] < held["check"]["checks"][0]["seconds"] + 1
 
 
 def test_an_earlier_check_says_nothing_of_the_end(folder: Path) -> None:
@@ -139,14 +208,18 @@ def test_the_end_of_a_run_in_an_older_log(folder: Path) -> None:
         ("FooTests.cs", True),
         ("conftest.py", True),
         ("a/__snapshots__/a.snap", True),
+        ("spec/spec_helper.rb", True),
+        ("app.e2e-spec.ts", True),
+        ("pkg/testdata/a.json", True),
         ("latest.txt", False),
         ("docs/SPEC.md", False),
+        ("inspec/a.rb", False),
         ("contest/entry.py", False),
         ("attestation.py", False),
     ],
 )
 def test_the_names_of_tests(name: str, test: bool) -> None:
-    assert bool(loop.TEST.search(name)) == test
+    assert bool(TEST.search(name)) == test
 
 
 def test_nobody_can_tell_without_the_copies(folder: Path) -> None:
@@ -160,17 +233,17 @@ def test_nobody_can_tell_without_the_copies(folder: Path) -> None:
 
 
 def test_changed_tests_after_a_change_of_which_nobody_knows_the_end(folder: Path) -> None:
-    box = Toolbox(Workspace(folder), [])
-    first = box.copies.take()
+    first = Snapshots(folder).take()
     (folder / "tests/test_a.py").write_text("two")
-    then = box.copies.take()
+    then = Snapshots(folder).take()
     begun, looked = ("action", {"changes": "undoable"}), ("action", {"changes": "nothing"})
     ended, unknown = ("outcome", {"before": first, "after": then}), ("outcome", {"before": first})
     changed = ("tests/test_a.py",)
     cases: Any = (
         ([begun, ended], changed),
         ([begun, ended, looked, ("outcome", {})], changed),
-        ([begun, ("outcome", {}), looked], ()),  # it was refused
+        ([begun, ("outcome", {"answer": "refused"}), looked], ()),
+        ([begun, ("outcome", {}), looked], None),  # the tool is not one of the engine's, and nobody took copies
         ([begun, ended, ("undo", {"to": first, "changed": []})], ()),
         ([begun, unknown], None),
         ([begun, unknown, looked, ("outcome", {})], None),
@@ -180,11 +253,32 @@ def test_changed_tests_after_a_change_of_which_nobody_knows_the_end(folder: Path
         ([begun, begun, ended], None),  # and nobody knows how the tests were before that
     )
     for happened, told in cases:
-        story = loop.Story()
+        tests = ChangedTests(folder)
         for number, (kind, data) in enumerate(happened, 1):
-            more = {"tool": "go", "arguments": {}} if kind == "action" else {"answer": "done", "text": ""}
-            story.see(events.Event(1, "run", number, "", kind, more | data))
-        assert story.changed_tests(box) == told, happened
+            tests.see(events.Event(1, "run", number, "", kind, {"answer": "done"} | data))
+        assert tests.changed() == told, happened
+
+
+def test_in_a_loop_of_your_own(folder: Path) -> None:
+    def proof(code: str) -> Proof:
+        return Proof([checks.Check("lines", (sys.executable, "-c", f"import sys; sys.exit({code})"))], folder)
+
+    at = Points(folder / "log", [good := proof("0"), ChangedTests(folder)])
+    assert (good.answer, at.before_done(), good.answer) == (None, Say(), "pass")
+    before = Snapshots(folder).take()
+    at.before_action(Action("shell", {}, "permanent"))
+    (folder / "tests/test_a.py").unlink()
+    at.after_action(Outcome("done", "", before=before, after=Snapshots(folder).take()))
+    assert good.answer is None  # to what was done since then
+    assert at.before_done() == Say(note="The agent changed these tests: tests/test_a.py.")
+    at.before_action(Action("shell", {}, "permanent"))
+    at.after_action(Outcome("done", ""))
+    assert at.before_done() == Say(note="Nobody can tell whether tests were changed.")
+    assert "fail: lines failed." in Points(folder / "log", [proof("1")]).before_done().refuse
+    missing = Proof([checks.Check("lines", ("no-such-command",))], folder)
+    assert Points(folder / "log", [missing]).before_done() == Say(note="not checked: lines could not be checked.")
+    assert missing.answer == "not checked"
+    assert Points(folder / "log", [Proof([], folder)]).before_done() == Say()
 
 
 def test_the_command_line(folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

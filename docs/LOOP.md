@@ -22,7 +22,7 @@ The engine has a small loop of its own: a model picks one action, sees what came
    change = ["src/**"]
    ```
 
-   The tests run what the agent wrote in `src`, with your rights, so here you are asked each time. In a container or a virtual machine where nothing can be lost, `allowed = "permanent"` saves you that.
+   The tests run what the agent wrote in `src`, with your rights, so here you are asked each time. The same holds for checks at the end. In a container or a virtual machine where nothing can be lost, `allowed = "permanent"` saves you that.
 
 2. **Run it** from that folder. What the agent does is shown while it does it.
 
@@ -30,13 +30,13 @@ The engine has a small loop of its own: a model picks one action, sees what came
    agent-cognition run "The test in tests/test_dates.py passes." --model here --role builder
    ```
 
-3. **Let it prove the work.** Models often say that something is done when it is not. If `cognition.toml` names [checks](../README.md#check-an-agents-work), they run when the model says so. If one fails, the model is shown why and goes on.
+3. **Let it prove the work.** Models often say that something is done when it is not. If `cognition.toml` names [checks](../README.md#check-an-agents-work), they run when the model says so. If one fails, the model is shown why and goes on. They run what the agent wrote, with your rights. So the role must allow what is `permanent`, or you are asked before.
 
 | Ending | Exit code | Meaning |
 | --- | --- | --- |
 | reached (the checks passed) | 0 | The model says that the goal is reached, and every check passed |
-| reached (it could not be checked) | 2 | The model says so, but a check could not run, such as for a missing command. The model can seldom change that, so a person has to look |
-| reached | 0 | The model says so, and nothing proves it, because there is no check, the agent can only look, or `--unproven` was given |
+| reached (it could not be checked) | 2 | The model says so, but a check could not run, such as for a missing command, or because the role doesn't allow it and nobody was there to ask. The model can seldom change that, so a person has to look |
+| reached | 0 | The model says so, and nothing proves it, because there is no check, the agent could only look, or `--unproven` was given |
 | not reached | 1 | The model says that it can't be reached, and why |
 | stopped | 1 | A [limit](LIMITS.md) ended the run |
 | broken off | 2 | The model gave no answer, such as when its server is gone. The same code tells that there was no run at all, because of a mistake in the settings |
@@ -53,14 +53,14 @@ The engine has a small loop of its own: a model picks one action, sees what came
 
 Good to know:
 
-- **Checks run what the agent wrote, with your rights,** and nobody is asked before. Start an agent that you don't trust in a container or a virtual machine.
-- **The model is shown what a failing check prints**, also if that is a part of a file which its vendor may not see.
-- **A check proves less if the agent changed what it runs.** The tests that were there before the run and are not as they were, or gone, are named at the end. What counts as a test goes by its name, such as `tests/`, `test_dates.py` or `dates.spec.ts`. To rule it out, leave them out of `change` in the [role](ACTIONS.md#give-each-agent-a-role).
+- **Checks can do whatever the agent wrote,** once you or the role let them run. Start an agent that you don't trust in a container or a virtual machine.
+- **The model is shown what a failing check prints**, as with any command. If its vendor or its role has `paths`, it is only told which check failed. To let it see more, give it a tool that runs the same command.
+- **A check proves less if the agent changed what it runs.** The tests that were there before the run and are not as they were, or gone, are named at the end. What counts as a test goes by its name, such as `tests/`, `spec/`, `test_dates.py` or `dates.spec.ts`, so look yourself if yours have other names. To rule it out, leave them out of `change` in the [role](ACTIONS.md#give-each-agent-a-role).
 - **If the role lets the agent ask,** you are shown the action and type `yes`, or say why not. When nobody is there to answer, such as in CI, the agent isn't offered what would need an approval.
 - **Without an argument, the goal is read from the input,** as UTF-8. That suits a long one, and [the benchmark](../bench/README.md).
 - **The conversation only grows.** It begins with the rules, how to answer and the goal. Each action and what came of it are added at the end, and nothing before them changes, so [a server can keep what it has read](MODELS.md#pay-less-for-what-the-model-has-read-already) and you pay less for it. The result tells how many tokens came from its cache. The engine sends the whole conversation each time, because a model remembers nothing by itself.
 - **When it gets too long** for the model's `window`, the older actions are cut to a few lines each, and the oldest are left out. About half of the room is free then, so this is seldom, because the server has to read all of it anew after that.
-- **A run can go on with another model,** such as a larger one. That model is shown all that the run holds so far. So it must be allowed to see the same files, by the `paths` of its [vendor](MODELS.md#say-who-may-receive-the-projects-data) and of the role, and its role must allow each tool that was used. Else nothing is sent, and you begin a new run. The log says from where on another model, role, limit or context holds.
+- **A run can go on with another model,** such as a larger one. That model is shown all that the run holds so far. So it must be allowed to see the same files, by the `paths` of its [vendor](MODELS.md#say-who-may-receive-the-projects-data) and of the role, and its role must allow each tool that was used. Else nothing is sent, and you begin a new run. The log says each time with which model, role, limits and context it goes on.
 - **Nobody knows whether an action was done if the run was cut off in the middle of it.** The model is told so, and looks first.
 
 ## In your own loop
@@ -85,7 +85,8 @@ def step(ask, do):
     text = ask(messages)
     points.after_model(here, messages, models.Reply(text))
     if text == "done":
-        return points.before_done().refuse or "done"
+        said = points.before_done()
+        return said.refuse or said.note or "done"
     said = points.before_action(Action("shell", {"line": text}, "permanent"))
     if not (said.stop or said.refuse):
         points.after_action(Outcome("done", do(text)))
@@ -98,11 +99,14 @@ def step(ask, do):
 | `after_model(model, messages, reply)` | It has none. Give the tokens in the reply if you know them |
 | `before_action(action)` | `stop` as above. `refuse`: don't do it, and show the agent why |
 | `after_action(outcome)` | It has none. Leave this out if the action was refused |
-| `before_done()` | `refuse`: the work is not done yet, so show the agent why and go on |
+| `before_done()` | `refuse`: the work is not done yet, so show the agent why and go on. `note`: show it to a person, because it says what could not be checked, or which tests were changed |
 
 If your loop uses the engine's `Toolbox` or `models.connect`, give them `points.log`, and the `Toolbox` also `guards=[points.guard]`. They then report by themselves, and your loop only asks before a call of the model and before the end. With `contract.ask`, set `times=1`, so that this holds for each new try too.
 
-**To run the project's checks before the end** in your loop too, add `proof.Proof(checks.load(settings), folder)` to the list of parts.
+**To run the project's checks before the end** in your loop too, add two parts to the list:
+
+- `proof.Proof(checks.load(settings), folder)` runs them. That is what the agent wrote, with your rights, so ask a person first if your agent may not do that. If it has a `Toolbox`, give it as `box=`, and the role decides as above. Build the box first then, and set `box.guards = (points.guard,)` once there are points. `answer` tells whether they passed.
+- `proof.ChangedTests(folder)` names the tests that were changed. It goes by the copies in the outcomes of a `Toolbox`. For a tool of your own, take them yourself, before and after it, with `snapshots.Snapshots(folder).take()`, and give them to the `Outcome` as `before` and `after`. Without them the note says that nobody can tell.
 
 **To add a rule of your own**, write a part. It learns what happens from the events of the log, and may answer at any of the points:
 

@@ -59,7 +59,8 @@ Give a goal to a model, which works on it one action at a time until it is done 
 {settings.FILE} names the models, the tools, the limits and what each role may do.
 Exit code {PASS} means that the model says the goal is reached, {FAIL} that it is not, or that a limit ended the run,
 and {NOT_CHECKED} that there was no run, that the model gave no answer, or that the work could not be checked.
-If the settings name checks, a goal is reached only when none of them fails."""
+If the settings name checks, a goal is reached only when none of them fails.  They run what the agent wrote, so its
+role must allow what is permanent, or a person is asked."""
 RUNS = f"the settings, {settings.FILE} unless given; {policy.FILE} is looked for beside them"
 CONTEXT = "where the run stands in your work, such as stage=build; kept in the log; may be repeated"
 WIDEST = 200  # characters of an action that a person is shown
@@ -294,6 +295,8 @@ class _Shown(Part):
             print(f"    {event.data['answer']}: {_line(event.data['text'])}", file=sys.stderr)
             if "detail" in event.data:
                 print(f"    {_line(event.data['detail'])}", file=sys.stderr)
+        elif event.kind == checks.KIND and event.data["answer"] == "not checked":
+            print(f"    not checked: {_line(event.data['reason'])}", file=sys.stderr)
 
 
 def _line(text: str) -> str:

@@ -23,7 +23,7 @@ class Say:
 
     stop: str = ""  # why the run must end here, for a person
     refuse: str = ""  # why the action may not be done, or the work is not done yet, for the agent
-    note: str = ""  # what else the agent should know
+    note: str = ""  # what else the agent should know, or a person when it is done
 
 
 class Part:

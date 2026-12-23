@@ -263,14 +263,24 @@ def test_a_run_that_was_cut_off_in_a_long_answer_goes_on(folder: Path) -> None:
         def before_action(self, action: Action) -> Say:
             raise KeyboardInterrupt
 
+    def goes_on(*answers: str) -> Sequence[Sequence[Message]]:
+        at = Points(folder / ".agent-cognition/log.jsonl", [Story(tokens=10_000), Governor(Limits())], "one")
+        ran(folder, model := Scripted(*answers), at)
+        return model.asked
+
     write = said(tool="write", path="a.txt", text="x" * 90_000)
     with pytest.raises(KeyboardInterrupt):
         ran(folder, Scripted(write), points(folder, Closing(), run="one"))
-    at = Points(folder / ".agent-cognition/log.jsonl", [Story(tokens=10_000), Governor(Limits())], "one")
-    model = Scripted(said(**DONE))
-    assert ran(folder, model, at).ending == "reached"
-    (only,) = model.asked[0]
+    first, second = goes_on(said(tool="read", path="a.txt"))
+    (only,) = first
     assert "x (cut, to save room)" in only["content"] and "Nobody knows whether this was done" in only["content"]
+    assert goes_on(said(**DONE)) == [second] and second[:1] == first  # what was sent once stays as it was
+
+
+def test_there_may_be_too_little_room_for_any_action() -> None:
+    story = Story(room=200, begun={"goal": GOAL}, older=["x" * 500])
+    story.see(events.Event(1, "run", 1, "", loop.RUN, {"goal": GOAL}))
+    assert (story.steps, story.older) == ([], ["x" * 500])
 
 
 def test_a_text_full_of_backticks_takes_no_more_room() -> None:
@@ -520,8 +530,8 @@ def test_with_what_a_run_goes_on(
     assert work(*line, "stage=test", answers=[])[0] == cli.PASS  # it has ended, so it does not go on
     found = [event.data for event in events.read(project / ".agent-cognition/log.jsonl").events if event.kind == "run"]
     assert all(schema.problems(data, schema.published("run")) == [] for data in found)
-    began = [(data["model"], data["context"]["stage"]) for data in found]
-    assert began == [("small", ["plan"]), ("hosted", ["build"]), ("small", ["build"])]
+    began = [(data["model"], *data["context"]["stage"]) for data in found]
+    assert began == [("small", "plan"), ("small", "plan"), ("hosted", "build"), ("small", "build")]
 
 
 def test_a_vendor_sees_only_its_paths(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
