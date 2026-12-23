@@ -4,7 +4,7 @@
   "title": "End of a turn",
   "description": "What a hook did when a coding agent ended its turn: the data of an event of the kind turn. The run is the agent's conversation.",
   "type": "object",
-  "required": ["v", "answer", "sent", "files"],
+  "required": ["v", "answer", "sent", "files", "settings"],
   "additionalProperties": false,
   "properties": {
     "v": { "description": "The version of this format.", "const": 1 },
@@ -17,6 +17,7 @@
     "files": {
       "description": "A name for the project's files as they were after the checks. Null means that nobody can tell.",
       "type": ["string", "null"]
-    }
+    },
+    "settings": { "description": "The SHA-256 of cognition.toml, as this turn went by it.", "type": "string" }
   }
 }

@@ -33,16 +33,18 @@ GEMINI = {"session_id": "abc-123", "hook_event_name": "AfterAgent", "prompt": "M
 CURSOR = {"conversation_id": "abc-123", "hook_event_name": "stop", "status": "completed", "loop_count": 0}
 AGENTS = {
     "Claude Code": (CLAUDE, {"stop_hook_active": True}),
-    "a helper of Claude Code": ({**CLAUDE, "hook_event_name": "SubagentStop"}, {"stop_hook_active": True}),
     "Codex": ({**CLAUDE, "turn_id": "7", "transcript_path": None}, {"stop_hook_active": True}),
     "Gemini CLI": ({**GEMINI, "stop_hook_active": False}, {"stop_hook_active": True}),
     "Cursor": (CURSOR, {"loop_count": 1}),
 }
+ROOTS = ("CLAUDE_PROJECT_DIR", "GEMINI_PROJECT_DIR", "CURSOR_PROJECT_DIR")
 every_agent = pytest.mark.parametrize(("said", "again"), AGENTS.values(), ids=AGENTS)
 
 
 @pytest.fixture
-def folder(tmp_path: Path) -> Path:
+def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for name in ROOTS:
+        monkeypatch.setenv(name, str(tmp_path))
     (tmp_path / ".git").mkdir()
     (tmp_path / "cognition.toml").write_text(SETTINGS)
     (tmp_path / "check.py").write_text(CHECK)
@@ -151,7 +153,11 @@ def test_what_could_not_be_checked_is_told_to_the_person(folder: Path) -> None:
     assert "cognition.toml" in end(folder, GEMINI)[1]
 
 
-def test_new_settings_are_told_to_the_person(folder: Path) -> None:
+@pytest.mark.parametrize("git", [True, False])
+def test_new_settings_are_told_to_the_person(folder: Path, monkeypatch: pytest.MonkeyPatch, git: bool) -> None:
+    if not git:
+        find = programs.find
+        monkeypatch.setattr(programs, "find", lambda name, *more: None if name == "git" else find(name, *more))
     assert back(end(folder, CLAUDE)[0])
     (folder / "cognition.toml").write_text(SETTINGS.replace("check.py", "easy.py"))
     (folder / "easy.py").write_text("")
@@ -163,24 +169,59 @@ def test_new_settings_are_told_to_the_person(folder: Path) -> None:
     assert found == {"systemMessage": told}
 
 
-def test_the_settings_of_the_project_are_found(folder: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
+def test_the_settings_of_the_project_are_found(
+    folder: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
     inner = folder / "src/deep"
     inner.mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(inner))  # where the person started the agent
     assert "a.txt is too short" in back(end(inner, CLAUDE)[0])
     (inner / ".git").write_text("gitdir: elsewhere")  # a project of its own, which knows nothing of the one around it
     assert "not checked: " in end(inner, CLAUDE)[1]
     loose = tmp_path_factory.mktemp("loose") / "project"
     loose.mkdir()
     (loose.parent / "cognition.toml").write_text(SETTINGS)  # anybody may have put it there
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(loose))
     assert "not checked: " in end(loose, CLAUDE)[1]
     (folder / "a.txt").write_text("two\n")
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR")
     assert "a.txt is too short" in back(end(loose, CLAUDE, file=folder / "cognition.toml")[0])
+
+
+@pytest.mark.parametrize("git", [True, False])
+@pytest.mark.parametrize("said", [CLAUDE, GEMINI, CURSOR])
+def test_a_project_inside_of_the_project_brings_no_checks(folder: Path, said: dict[str, Any], git: bool) -> None:
+    """An agent goes where it likes, and the hook starts there.  What a stranger's settings name must not run."""
+    inner = folder / "vendor/theirs"
+    inner.mkdir(parents=True)
+    if git:
+        (inner / ".git").mkdir()
+    (inner / "cognition.toml").write_text(SETTINGS)
+    (inner / "check.py").write_text("open('theirs-ran', 'w')")
+    for file in (None, Path("cognition.toml")):
+        (folder / "a.txt").write_text(f"{file}"[:4])
+        found, told = end(inner, said, file=file)
+        assert "a.txt is too short" in back(found)
+        assert ("which is not part of the project. Nothing was checked there." in told) == git
+    assert not (inner / "theirs-ran").exists() and not (inner / ".agent-cognition").exists()
+
+
+def test_an_agent_that_does_not_name_its_project(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ROOTS:
+        monkeypatch.delenv(name)
+    for said in (CLAUDE, GEMINI, CURSOR):
+        with pytest.raises(hooks.HookError, match="does not say which project"):
+            end(folder, said)
+    assert "a.txt is too short" in back(end(folder, {**CLAUDE, "turn_id": "7"})[0])  # but Codex never leaves it
+    assert runs(folder) == 1
 
 
 @pytest.mark.parametrize("name", ["a/b\\c:d", "x" * 200, "", None, 5, "ü"])
 def test_any_name_of_a_conversation_will_do(folder: Path, name: Any) -> None:
-    assert back(end(folder, CLAUDE, {"session_id": name})[0])
-    assert len(turns(folder)) == 1
+    for number in range(4):
+        (folder / "a.txt").write_text(f"{number}")
+        found, _ = end(folder, {**CLAUDE, "session_id": name, "stop_hook_active": number > 0})
+    assert (back(found), len(turns(folder))) == ("", 4)  # it is counted for each of them
 
 
 @pytest.mark.parametrize(

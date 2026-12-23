@@ -72,7 +72,7 @@ HOOK = f"""\
 Run the checks when a coding agent ends its turn, and send it back to work if one fails, {hooks.TIMES} times at most.
 The agent starts this command by itself, once its settings say so.  docs/HOOKS.md shows them for each agent.
 The answer is on the output, and exit code 1 means that there is none.  The agent goes on without it then."""
-NEAREST = f"the settings; without it, the nearest {settings.FILE} in the project that the current folder is in"
+NEAREST = f"the settings; without it, the nearest {settings.FILE} of the project in which the agent was started"
 CONTEXT = "where the run stands in your work, such as stage=build; kept in the log; may be repeated"
 WIDEST = 200  # characters of an action that a person is shown
 

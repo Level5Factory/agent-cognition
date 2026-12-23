@@ -54,7 +54,7 @@ Give it more time than your checks need together. If an agent stops the command 
 | Option | Meaning |
 | --- | --- |
 | `--times N` | How often an agent is sent back in one turn, 3 times unless you say otherwise |
-| `--settings FILE` | The settings to use. Without it, the nearest `cognition.toml` from the current folder up to the one that holds `.git` |
+| `--settings FILE` | The settings to use, as seen from the folder in which you started the agent. Without it, the nearest `cognition.toml` from that folder up to the one that holds `.git` |
 
 ## What it does
 
@@ -68,10 +68,11 @@ Give it more time than your checks need together. If an agent stops the command 
 | You stopped the agent, or it broke off | ends, and nothing is run | nothing |
 
 - **It is an early warning, not a gate.** An agent goes on without the hook if that breaks, takes too long or is switched off, and an agent may change the checks. So let `agent-cognition check` run in CI too, where the agent can't reach it.
-- **If `cognition.toml` is no longer as it was after the last turn, you are told so**, because it says what proves the work.
+- **Only the checks of the project in which you started the agent run**, wherever the agent has gone since. So a stranger's project inside of yours can't bring its own. If the agent ends its turn in another repository, you are told that nothing was checked there. Claude Code, Gemini CLI and Cursor name your project to the hook in a variable such as `CLAUDE_PROJECT_DIR`, and Codex starts the hook in it. If an agent does neither, nothing runs, unless `--settings` holds a full path.
+- **If `cognition.toml` is another one than in the last turn, you are told so**, because it says what proves the work. The very first turn has nothing to compare it with.
 - **Cursor has no way to show you a text.** It keeps what the hook says in its own list of hooks.
-- **The hook starts the commands that `cognition.toml` names, with your rights.** That is why it belongs into the settings of a project that you trust, and not into those of your user account: there it would also run what a stranger's project names.
+- **The hook starts the commands that `cognition.toml` names, with your rights.** That is why it belongs into the settings of a project that you trust, and not into those of your user account: there it would also run what a stranger's project names, once you start the agent in it.
 - **The checks run what the agent wrote, and nobody is asked before.** The agent is also shown what a failing one prints. So use the hook with an agent that may run commands anyway, or in a container where nothing can be lost.
 - **An agent that was sent back is always checked again**, even if no file has changed. What it mended may be elsewhere, such as a missing package.
 - **Git tells it whether a file has changed.** For that it keeps copies of the project's files, as [an undo](ACTIONS.md#take-a-change-back) does, in a repository of its own. Without Git on the machine, the checks run at every turn.
-- **Each turn is kept** in `.agent-cognition/turns.jsonl`, with the report of the checks. Git passes over that folder.
+- **Each turn is kept** in `.agent-cognition/turns.jsonl`, with the report of the checks. Git passes over that folder. You can delete the file at any time. The next turn runs the checks then, whether a file has changed or not.
