@@ -313,6 +313,7 @@ def test_changed_tests_after_a_change_of_which_nobody_knows_the_end(folder: Path
         ([begun, ("outcome", {"answer": "failed", "begun": False})], ()),
         ([("checking", {"before": first}), ("check", {"before": first, "after": then})], changed),
         ([("checking", {"before": first})], None),
+        ([begun, ("checking", {"before": then}), ("check", {"before": then, "after": then})], None),
         ([("checking", {"before": first}), begun, ended], changed),
         ([begun], None),  # it was cut off
         ([begun, looked, ("outcome", {})], None),

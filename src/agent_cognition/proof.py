@@ -95,7 +95,7 @@ class ChangedTests(Part):
                 self._seen += [data.get("before", ""), data.get("after", "")]
             self._open = False
         elif event.kind == checks.BEGIN:
-            self._seen.append(data["before"])
+            self._seen += [*([""] if self._open else []), data["before"]]  # the change before may have no known end
             self._open = True
         elif event.kind == checks.KIND and "before" in data:
             self._seen += [data["before"], data["after"]]

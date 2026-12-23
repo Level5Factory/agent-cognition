@@ -119,4 +119,4 @@ class NoFriday(Part):
         return Say(refuse="nothing is published on a Friday") if action.tool == "publish" else Say()
 ```
 
-Give it to `Points`, or to the engine's loop as `loop.start(..., parts=[NoFriday()])`. It is also asked before the checks run, which is the `permanent` action `points.CHECKS`. The name `log` is taken: `Points` puts the log of the run there, for a part that has something to add to it. Keep what a part knows in `see(event)` alone. A run that goes on after a crash shows it the same events again.
+Give it to `Points`, or to the engine's loop as `loop.start(..., parts=[NoFriday()])`. It is also asked before a check runs a command, in the engine's loop and wherever `Proof` has the `box`: that is the `permanent` action `points.CHECKS`. The name `log` is taken: `Points` puts the log of the run there, for a part that has something to add to it. Keep what a part knows in `see(event)` alone. A run that goes on after a crash shows it the same events again.

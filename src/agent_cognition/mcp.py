@@ -21,7 +21,8 @@ from agent_cognition import __version__, checks, process, schema
 from agent_cognition.settings import SettingsError
 
 ALONE = "2026-07-28"
-OLDER = ("2025-11-25", "2025-06-18", "2024-11-05")
+OLDER = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+BATCHES = "2025-03-26"  # the only one in which a client may send several messages at once; each gets its own answer
 META = "io.modelcontextprotocol/"
 SELF = {"name": "agent-cognition", "version": __version__}
 KEPT = {"ttlMs": 300_000, "cacheScope": "private"}  # how long a client may keep a list, and for whom
@@ -67,7 +68,7 @@ class Server:
         self.held = _held(settings)  # what the checks go by, whatever becomes of the file
         self.changed = False
         self.tool = _tool(settings, self.held)
-        self.shaken = False  # the client began with `initialize`
+        self.agreed = ""  # the revision, if the client began with `initialize`
         self.open: dict[str | int, _Call] = {}
         self.waiting: queue.SimpleQueue[_Call | None] = queue.SimpleQueue()
         self.lock = threading.RLock()  # held to write, and to change what is open
@@ -88,12 +89,18 @@ class Server:
             worker.join()
 
     def _hear(self, line: bytes) -> None:
+        try:
+            message = schema.parse(line)
+        except ValueError as error:
+            self._say({"error": _Refused(UNREADABLE, f"this is not JSON: {error}").error})
+            return
+        many = self.agreed == BATCHES and isinstance(message, list) and message
+        for one in many or [message]:
+            self._take(one)
+
+    def _take(self, message: Any) -> None:
         about: dict[str, Any] = {}
         try:
-            try:
-                message = schema.parse(line)
-            except ValueError as error:
-                raise _Refused(UNREADABLE, f"this is not JSON: {error}") from None
             if not isinstance(message, dict) or not isinstance(message.get("method"), str):
                 raise _Refused(NO_REQUEST, "a message must be an object with a method")
             method, given = message["method"], message.get("params", {})
@@ -117,10 +124,9 @@ class Server:
         if alone:
             _agree(meta)
         elif method == "initialize":
-            self.shaken = True
             self._result(number, self._welcome(given.get("protocolVersion")), False)
             return
-        elif not self.shaken:
+        elif not self.agreed:
             raise _Refused(WRONG, f"_meta must hold '{META}protocolVersion', unless the client begins with initialize")
         if method == "server/discover" and alone:
             offer = {"supportedVersions": [ALONE, *OLDER], "capabilities": {"tools": {}}, "instructions": USE}
@@ -136,8 +142,8 @@ class Server:
 
     def _welcome(self, wanted: Any) -> dict[str, Any]:
         """What `initialize` gets: the newest revision that is no newer than the client's, or the newest of all."""
-        agreed = next((one for one in OLDER if isinstance(wanted, str) and one <= wanted), OLDER[0])
-        return {"protocolVersion": agreed, "capabilities": {"tools": {}}, "serverInfo": SELF, "instructions": USE}
+        self.agreed = next((one for one in OLDER if isinstance(wanted, str) and one <= wanted), OLDER[0])
+        return {"protocolVersion": self.agreed, "capabilities": {"tools": {}}, "serverInfo": SELF, "instructions": USE}
 
     def _call(self, number: str | int, given: Mapping[str, Any], token: Any, alone: bool) -> None:
         if given.get("name") != self.tool["name"]:
@@ -168,6 +174,11 @@ class Server:
                 result = self._prove(call)
             except Exception as error:  # such as a name with a sign that no command takes; later calls need this thread
                 result = _text(f"not checked: the checks did not run: {error}", failed=True)
+                if call.work and call.work.poll() is None:  # or it would run beside those of the next call
+                    _end(call.work)
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        call.work.wait(GRACE)
+                    call.work.kill()
             with self.lock:
                 if call.dropped is None:
                     del self.open[call.number]
@@ -215,7 +226,8 @@ class Server:
         with self.lock:
             if running.dropped is not None and now - running.dropped > GRACE:
                 work.kill()
-                print("the checks did not end when they were stopped; what they ran may still run", file=sys.stderr)
+                with contextlib.suppress(OSError, ValueError):  # nobody reads it
+                    print("the checks did not end when they were stopped; what they ran may still run", file=sys.stderr)
             for call in self.open.values():
                 if call.token is not None:
                     message = "the checks still run" if call is running else "it waits for an earlier call"

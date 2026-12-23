@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import queue
 import subprocess
 import sys
 import threading
@@ -33,7 +34,9 @@ class Client:
     def __init__(self, folder: Path) -> None:
         said, self.said = os.pipe()
         heard, out = os.pipe()
-        self.heard = os.fdopen(heard, "rb")
+        self.lines: queue.Queue[bytes] = queue.Queue()  # what it has said; an empty line is its end
+        self.ear = threading.Thread(target=self._listen, args=(os.fdopen(heard, "rb"),))
+        self.ear.start()
         self.server = mcp.Server(folder / "cognition.toml", os.fdopen(out, "wb"), folder / "log.jsonl")
         self.thread = threading.Thread(target=self._serve, args=(os.fdopen(said, "rb"),))
         self.thread.start()
@@ -42,6 +45,12 @@ class Client:
         with said, self.server.out:
             self.server.serve(said)
 
+    def _listen(self, heard: io.BufferedReader) -> None:
+        with heard:
+            for line in heard:
+                self.lines.put(line)
+        self.lines.put(b"")
+
     def say(self, line: bytes) -> None:
         os.write(self.said, line + b"\n")
 
@@ -49,7 +58,7 @@ class Client:
         self.say(json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": params}).encode())
 
     def hears(self) -> dict[str, Any]:
-        line = self.heard.readline()
+        line = self.lines.get(timeout=30)
         assert line, "the server has closed its side"
         found: dict[str, Any] = json.loads(line)
         assert found.pop("jsonrpc") == "2.0"
@@ -69,6 +78,7 @@ class Client:
             os.close(self.said)
             self.thread.join(20)
         assert not self.thread.is_alive()
+        self.ear.join(20)
 
 
 @pytest.fixture
@@ -83,7 +93,6 @@ def client(folder: Path) -> Iterator[Client]:
     one = Client(folder)
     yield one
     one.close()
-    one.heard.close()
 
 
 def until(true: Callable[[], bool]) -> None:
@@ -140,7 +149,8 @@ def test_an_older_client(client: Client) -> None:
     ("wanted", "agreed"),
     [
         ("2024-11-05", "2024-11-05"),
-        ("2025-03-26", "2024-11-05"),  # it isn't known here, and a client that knows it knows the one before
+        ("2025-03-26", "2025-03-26"),
+        ("2025-01-01", "2024-11-05"),
         ("2025-11-25", "2025-11-25"),
         ("2099-01-01", "2025-11-25"),
         ("2001-01-01", "2025-11-25"),
@@ -149,6 +159,21 @@ def test_an_older_client(client: Client) -> None:
 )
 def test_which_older_revision_is_agreed(client: Client, wanted: Any, agreed: str) -> None:
     assert client.shake(wanted)["protocolVersion"] == agreed
+
+
+def test_several_messages_at_once(client: Client) -> None:
+    client.shake("2025-03-26")
+    notice = {"method": "notifications/cancelled", "params": {"requestId": 9}}
+    call = {"id": 2, "method": "tools/call", "params": {"name": "check", "arguments": {"names": ["good"]}}}
+    client.say(json.dumps([{"id": 1, "method": "ping"}, notice, call, [], {"id": 3, "method": "ping"}]).encode())
+    heard = [client.hears() for _ in range(4)]
+    assert [one["id"] for one in heard if "result" in one] == [1, 3, 2]
+    assert [one["error"]["code"] for one in heard if "error" in one] == [-32600]
+    client.say(b"[]")
+    assert client.hears()["error"]["code"] == -32600
+    client.shake("2025-06-18")  # from this one on, a line holds one message
+    client.say(b'[{"id": 1, "method": "ping"}]')
+    assert client.hears()["error"]["code"] == -32600
 
 
 def test_both_kinds_of_client_at_once(client: Client) -> None:
@@ -406,7 +431,7 @@ def test_the_checks_end_with_the_client(client: Client, folder: Path) -> None:
     client.check("slow", number=2)
     until((folder / "begun").exists)
     client.close()
-    assert client.heard.read() == b""
+    assert client.lines.get(timeout=30) == b""  # and nothing before it
     time.sleep(2)
     assert not (folder / "ended").exists()
 
@@ -452,6 +477,20 @@ def test_an_exit_code_that_means_nothing(client: Client, folder: Path, monkeypat
     found = client.hears()
     assert found["result"]["isError"]
     assert text(found) == "None: fine\nnot checked: the checks broke off with exit code 3"
+
+
+def test_no_checks_go_on_after_a_mistake(client: Client, folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_: Any) -> None:
+        until((folder / "begun").exists)
+        raise RuntimeError("nobody thought of this")
+
+    monkeypatch.setattr(mcp, "WAIT", 0.1)
+    monkeypatch.setattr(client.server, "_still", fail)
+    client.shake()
+    client.check("slow")
+    assert text(client.hears()) == "not checked: the checks did not run: nobody thought of this"
+    time.sleep(2)
+    assert not (folder / "ended").exists()
 
 
 def test_later_calls_are_answered_whatever_went_wrong(client: Client, monkeypatch: pytest.MonkeyPatch) -> None:
