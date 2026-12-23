@@ -26,3 +26,8 @@ signs outside ASCII take more of the room, or a file full of them would be longe
 [slip]
 step_chars = 171
 why = "An answer that can't be used. The model is told what is wrong, and in one sentence how to answer."
+
+[tool]
+fixed_chars = 558
+why = """What an agent of somebody else is told by `agent-cognition mcp`: its one tool, and when to call it. It stays the \
+same as long as the server runs, so that it is paid for in full only once."""

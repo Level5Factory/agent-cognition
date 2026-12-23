@@ -61,7 +61,7 @@ Good to know:
 {"mcpServers": {"agent-cognition": {"command": "agent-cognition", "args": ["mcp"]}}}
 ```
 
-It offers one tool, `check`, so that it takes little of the model's attention. It runs one call after the other, tells the agent's program every ten seconds that it still works, and stops the checks when nobody waits for them any more. If `cognition.toml` changes, it refuses to run until it is started again, because what proves the work is for a person to decide. An agent that can write files can still change the tests themselves, so look at its changes to them.
+It offers one tool, `check`, so that it takes little of the model's attention. It runs one call after the other, tells the agent's program every ten seconds that it still works, and stops the checks when nobody waits for them any more. If `cognition.toml` changes, it refuses to run until it is started again, because what proves the work is for a person to decide. An agent that can write files can still change the tests themselves, and the schemas that your settings name, so look at its changes to them.
 
 The checks run what the agent wrote, with your rights, and it is shown what a failing one prints. So offer the tool to an agent that may run commands anyway, or let its program ask you before each call.
 

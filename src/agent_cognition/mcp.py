@@ -4,7 +4,6 @@ It knows the revision 2026-07-28, in which each request stands alone, and older 
 """
 
 import contextlib
-import hashlib
 import json
 import queue
 import re
@@ -27,6 +26,7 @@ META = "io.modelcontextprotocol/"
 SELF = {"name": "agent-cognition", "version": __version__}
 KEPT = {"ttlMs": 300_000, "cacheScope": "private"}  # how long a client may keep a list, and for whom
 WAIT = 10.0  # seconds between two signs of life while the checks run
+GRACE = 20.0  # seconds that `check` has to stop its command and to end, once nobody waits for it
 UNREADABLE, NO_REQUEST, NO_METHOD, WRONG, NO_REVISION = -32700, -32600, -32601, -32602, -32022
 ANSWERS = {0: "pass", 1: "fail", 2: "not checked"}  # by the exit code of `check`; only the report begins a line so
 USE = "Before you say that work is done, call `check` and mend what fails. What was not checked has not passed."
@@ -52,8 +52,9 @@ class _Call:
     names: list[str]
     token: str | int | None  # given by a client that wants signs of life
     alone: bool  # it came in the newest revision
+    began: float = field(default_factory=time.monotonic, init=False)
     work: subprocess.Popen[bytes] | None = field(default=None, init=False)
-    dropped: bool = field(default=False, init=False)
+    dropped: float | None = field(default=None, init=False)  # when nobody waited for it any more
 
 
 class Server:
@@ -63,8 +64,9 @@ class Server:
         self.settings = settings
         self.out = out
         self.log = log
-        self.known = _digest(settings)
-        self.tool = _tool(settings)
+        self.held = _held(settings)  # what the checks go by, whatever becomes of the file
+        self.changed = False
+        self.tool = _tool(settings, self.held)
         self.shaken = False  # the client began with `initialize`
         self.open: dict[str | int, _Call] = {}
         self.waiting: queue.SimpleQueue[_Call | None] = queue.SimpleQueue()
@@ -156,7 +158,7 @@ class Server:
         with self.lock:
             call = self.open.pop(number, None) if type(number) in (str, int) else None
             if call:
-                call.dropped = True
+                call.dropped = time.monotonic()
                 if call.work:
                     _end(call.work)
 
@@ -164,48 +166,61 @@ class Server:
         while call := self.waiting.get():
             try:
                 result = self._prove(call)
-            except (OSError, ValueError) as error:  # a name can hold a sign that no command takes
-                result = _text(f"not checked: the checks did not start: {error}", failed=True)
+            except Exception as error:  # such as a name with a sign that no command takes; later calls need this thread
+                result = _text(f"not checked: the checks did not run: {error}", failed=True)
             with self.lock:
-                if not call.dropped:
+                if call.dropped is None:
                     del self.open[call.number]
                     self._result(call.number, result, call.alone)
 
     def _prove(self, call: _Call) -> dict[str, Any]:
         """Run `check` in a process of its own, which can be stopped with all that it started."""
-        if _digest(self.settings) != self.known:
+        if self._differs():
             return _text(CHANGED.format(self.settings.name))
-        command = [sys.executable, "-P", "-X", "utf8", "-m", __package__, "check", "--settings", str(self.settings)]
-        command += ["--log", str(self.log)] if self.log else []
-        with tempfile.TemporaryFile() as file:
+        if self.held is None:
+            return _text(f"not checked: there was no {self.settings.name} that could be read when this server began")
+        command = [sys.executable, "-P", "-X", "utf8", "-m", __package__, "check", "--stdin"]
+        command += ["--settings", str(self.settings), *(["--log", str(self.log)] if self.log else [])]
+        with tempfile.TemporaryFile() as told, tempfile.TemporaryFile() as file:
+            told.write(self.held)
+            told.seek(0)
             with self.lock:
-                if call.dropped:
+                if call.dropped is not None:
                     return {}
                 call.work = work = subprocess.Popen(
-                    [*command, "--", *call.names], stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT
+                    [*command, "--", *call.names], stdin=told, stdout=file, stderr=subprocess.STDOUT
                 )
-            began = time.monotonic()
             while True:
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     code = work.wait(WAIT)
                     break
-                self._still(call, time.monotonic() - began)
+                self._still(call, work)
             file.seek(0)
             text = file.read().decode("utf-8", "replace").replace("\r\n", "\n").strip()
-        if _digest(self.settings) != self.known:  # nobody can tell which of the two was read
+        if self._differs():
             return _text(CHANGED.format(self.settings.name))
-        if re.search(f"^{ANSWERS.get(code)}: ", text, re.MULTILINE):  # Python ends with 1 too if it finds no program
+        if code in ANSWERS and re.search(f"^{ANSWERS[code]}: ", text, re.MULTILINE):
             return _text(text)
+        # Python ends with 1 too, such as when it finds no program
         return _text(f"{text}\nnot checked: the checks broke off with exit code {code}".strip(), failed=True)
 
-    def _still(self, call: _Call, seconds: float) -> None:
-        """Tell the client that the checks still run.  Many wait longer then."""
+    def _differs(self) -> bool:
+        """Whether the settings have ever been seen to change.  Only a new start makes up for that."""
+        self.changed = self.changed or _held(self.settings) != self.held
+        return self.changed
+
+    def _still(self, running: _Call, work: subprocess.Popen[bytes]) -> None:
+        """Tell the client that no call is forgotten, also those that wait for this one.  Many wait longer then."""
+        now = time.monotonic()
         with self.lock:
-            if call.dropped and call.work:
-                call.work.kill()  # it was asked to end long ago
-            elif call.token is not None:
-                about = {"progressToken": call.token, "progress": round(seconds, 1), "message": "the checks still run"}
-                self._say({"method": "notifications/progress", "params": about})
+            if running.dropped is not None and now - running.dropped > GRACE:
+                work.kill()
+                print("the checks did not end when they were stopped; what they ran may still run", file=sys.stderr)
+            for call in self.open.values():
+                if call.token is not None:
+                    message = "the checks still run" if call is running else "it waits for an earlier call"
+                    about = {"progressToken": call.token, "progress": round(now - call.began, 1), "message": message}
+                    self._say({"method": "notifications/progress", "params": about})
 
     def _result(self, number: str | int, result: Mapping[str, Any], alone: bool) -> None:
         about = {"resultType": "complete", "_meta": {f"{META}serverInfo": SELF}} if alone else {}
@@ -226,22 +241,22 @@ def _agree(meta: Mapping[str, Any]) -> None:
         raise _Refused(WRONG, f"_meta must hold '{META}clientCapabilities', an object")
 
 
-def _tool(settings: Path) -> dict[str, Any]:
+def _tool(settings: Path, held: bytes | None) -> dict[str, Any]:
     """The tool as a client sees it, with the names of the checks if the settings can be read."""
     one: dict[str, Any] = {"type": "string"}
     with contextlib.suppress(SettingsError):  # the call says what is wrong with them
-        if known := [check.name for check in checks.load(settings)]:
+        if known := [check.name for check in checks.load(settings, held or b"")]:
             one["enum"] = known
     names = {"type": "array", "items": one, "description": "Only these checks; without it, all of them."}
     takes = {"type": "object", "properties": {"names": names}, "additionalProperties": False}
     return {"name": "check", "title": "Check the work", "description": SAYS, "inputSchema": takes}
 
 
-def _digest(settings: Path) -> str:
+def _held(settings: Path) -> bytes | None:
     try:
-        return hashlib.sha256(settings.read_bytes()).hexdigest()
+        return settings.read_bytes()
     except OSError:
-        return ""
+        return None
 
 
 def _text(text: str, failed: bool = False) -> dict[str, Any]:

@@ -233,8 +233,10 @@ class Toolbox:
         for guard in self.guards:
             if why := guard(action):
                 return why
-        if self.may(action.changes) or not self.approve:
+        if self.may(action.changes):
             return ""
+        if not self.approve:
+            return "there is nobody to ask"
         begun = time.monotonic()
         said = self.approve(action)
         self._waited += time.monotonic() - begun

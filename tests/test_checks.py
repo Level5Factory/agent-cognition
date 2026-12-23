@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import signal
@@ -234,6 +235,14 @@ def test_a_mistake_in_the_settings_is_not_a_pass(tmp_path: Path, text: str) -> N
     with pytest.raises(SettingsError):
         checks.load(settings(tmp_path, text))
     assert cli.main(["check", "--settings", str(tmp_path / "cognition.toml")]) == cli.NOT_CHECKED
+
+
+def test_settings_from_the_input(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = settings(tmp_path, "this is not TOML")
+    held = f"[checks.here]\nrun = [{json.dumps(sys.executable)}, '-c', 'open(\"seen\", \"w\")']"
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(held.encode())))
+    assert cli.main(["check", "--stdin", "--settings", str(path)]) == cli.PASS
+    assert (tmp_path / "seen").exists()  # it ran in the folder of the file
 
 
 def test_the_command_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

@@ -12,30 +12,30 @@ class SettingsError(ValueError):
     """The settings can't be used, so nothing was done with them."""
 
 
-def read(path: Path) -> dict[str, Any]:
-    """What a TOML file holds."""
+def read(path: Path, held: bytes | None = None) -> dict[str, Any]:
+    """What a TOML file holds, or held when it was read before."""
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
+        return tomllib.loads((path.read_bytes() if held is None else held).decode("utf-8"))
     except FileNotFoundError:
         raise SettingsError(f"there is no {path}") from None
     except (OSError, ValueError, RecursionError) as error:
         raise SettingsError(f"{path} can't be read: {error}") from None
 
 
-def table(path: Path, part: str) -> dict[str, Any]:
+def table(path: Path, part: str, held: bytes | None = None) -> dict[str, Any]:
     """The table of one part, such as "limits".  It is empty if the project says nothing about it."""
-    found = read(path)
+    found = read(path, held)
     for key in sorted(found.keys() - set(PARTS)):
         raise SettingsError(f"{path} has {key!r}, which is not known")
-    held = found.get(part, {})
-    if not isinstance(held, dict):
+    one = found.get(part, {})
+    if not isinstance(one, dict):
         raise SettingsError(f"{path}: {part!r} must be a table")
-    return held
+    return one
 
 
-def tables(path: Path, part: str) -> dict[str, dict[str, Any]]:
+def tables(path: Path, part: str, held: bytes | None = None) -> dict[str, dict[str, Any]]:
     """The tables of one part, by name, such as those under "checks"."""
-    named = table(path, part)
-    if not all(isinstance(held, dict) for held in named.values()):
+    named = table(path, part, held)
+    if not all(isinstance(one, dict) for one in named.values()):
         raise SettingsError(f"{path}: {part!r} must hold a table for each name")
     return named

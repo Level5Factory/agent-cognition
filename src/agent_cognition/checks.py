@@ -74,9 +74,10 @@ class Report:
         return "; ".join(f"{one.name}: {one.reason}" for one in self.checks if one.answer == "not checked")
 
 
-def load(path: Path) -> tuple[Check, ...]:
-    """Read the checks from a settings file.  Every mistake in it is a SettingsError."""
-    return tuple(_check(name, table, f"{path}: the check {name!r}") for name, table in tables(path, "checks").items())
+def load(path: Path, held: bytes | None = None) -> tuple[Check, ...]:
+    """Read the checks from a settings file, or from what it held before.  Every mistake in it is a SettingsError."""
+    found = tables(path, "checks", held)
+    return tuple(_check(name, table, f"{path}: the check {name!r}") for name, table in found.items())
 
 
 def _check(name: str, table: dict[str, Any], where: str) -> Check:

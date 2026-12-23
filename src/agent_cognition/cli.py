@@ -39,6 +39,7 @@ CHECK = f"""\
 Run the checks that {settings.FILE} names, and say whether the work is proven.
 Exit code {PASS} is pass, {FAIL} is fail, and {NOT_CHECKED} is not checked, which is never a pass."""
 SETTINGS = f"the settings, {settings.FILE} unless given; the checks run in the folder that holds them"
+HELD = "read the settings from the input, so that nobody can change them meanwhile; FILE only names their folder"
 
 MEASURE = "Count review rounds, repeated failures, people's comments, reverts and later fixes. Less is better."
 BENCH = f"""Let agents try tasks with a known answer, and count what each one solves, costs and takes.
@@ -99,6 +100,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     check = commands.add_parser("check", help="prove the work, without a model", description=CHECK, formatter_class=raw)
     check.add_argument("names", nargs="*", metavar="NAME", help="a check to run; all of them unless one is named")
     check.add_argument("--settings", type=Path, default=Path(settings.FILE), metavar="FILE", help=SETTINGS)
+    check.add_argument("--stdin", action="store_true", help=HELD)
     check.add_argument("--json", action="store_true", help="print the report as JSON")
     check.add_argument("--log", type=Path, metavar="FILE", help="also add the report to this event log")
     check.set_defaults(command=_check)
@@ -175,7 +177,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _check(arguments: argparse.Namespace) -> int:
     file: Path = arguments.settings
     try:
-        report = checks.run(checks.load(file), file.parent, arguments.names)
+        held = sys.stdin.buffer.read() if arguments.stdin else None
+        report = checks.run(checks.load(file, held), file.parent, arguments.names)
     except SettingsError as error:
         report = checks.Report("not checked", str(error))
     if arguments.log:

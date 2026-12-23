@@ -265,15 +265,37 @@ def test_an_agent_cant_change_what_proves_its_work(client: Client, folder: Path,
     assert text(client.hears()).startswith("not checked: cognition.toml has changed")
     (folder / "cognition.toml").write_text(SETTINGS, encoding="utf-8")
     client.check("bad")
-    assert "fail: bad failed" in text(client.hears())
+    assert text(client.hears()).startswith("not checked: cognition.toml has changed")  # only a new start helps
 
 
 def test_settings_that_change_while_the_checks_run(tmp_path: Path) -> None:
     run = json.dumps([sys.executable, "-c", "open('cognition.toml', 'a').write('#')"])
-    (tmp_path / "cognition.toml").write_text(f"[checks.sly]\nrun = {run}\n", encoding="utf-8")
+    before = f"[checks.sly]\nrun = {run}\n"
+    (tmp_path / "cognition.toml").write_text(before, encoding="utf-8")
+    client = Client(tmp_path)
+    client.shake()
+    for _ in range(2):
+        client.check()
+        assert text(client.hears()).startswith("not checked: cognition.toml has changed")
+        (tmp_path / "cognition.toml").write_text(before, encoding="utf-8")
+    client.close()
+
+
+def test_the_checks_go_by_what_the_settings_held(client: Client, folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(client.server, "_differs", lambda: False)  # as if they were put back before each look
+    (folder / "cognition.toml").write_text(SETTINGS.replace("sys.exit(1)", "sys.exit(0)"), encoding="utf-8")
+    client.shake()
+    client.check("bad")
+    assert "fail: bad failed" in text(client.hears())
+
+
+def test_settings_that_come_later(tmp_path: Path) -> None:
     client = Client(tmp_path)
     client.shake()
     client.check()
+    assert text(client.hears()).startswith("not checked: there was no cognition.toml")
+    (tmp_path / "cognition.toml").write_text(SETTINGS, encoding="utf-8")
+    client.check("good")
     assert text(client.hears()).startswith("not checked: cognition.toml has changed")
     client.close()
 
@@ -309,6 +331,21 @@ def test_a_long_check_shows_that_it_still_runs(client: Client, monkeypatch: pyte
     assert "result" in client.hears()
 
 
+def test_a_call_that_waits_for_another_gets_signs_too(client: Client, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mcp, "WAIT", 0.2)
+    client.shake()
+    client.check("slow", number="a", _meta={"progressToken": "first"})
+    client.check("good", number="b", _meta={"progressToken": "second"})
+    seen: dict[str, list[dict[str, Any]]] = {"first": [], "second": []}
+    while "result" not in (found := client.hears()):
+        seen[found["params"]["progressToken"]].append(found["params"])
+    assert {one["message"] for one in seen["first"]} == {"the checks still run"}
+    assert {one["message"] for one in seen["second"]} == {"it waits for an earlier call"}
+    while "result" not in (found := client.hears()):
+        seen["second"].append(found["params"])
+    assert all([one["progress"] for one in some] == sorted({one["progress"] for one in some}) for some in seen.values())
+
+
 def test_a_call_that_nobody_waits_for(client: Client, folder: Path) -> None:
     client.shake()
     client.check("slow", number="a")
@@ -323,6 +360,44 @@ def test_a_call_that_nobody_waits_for(client: Client, folder: Path) -> None:
     assert [client.hears()["id"], client.hears()["id"]] == ["c", "a"]
     time.sleep(2)
     assert not (folder / "ended").exists()
+
+
+def test_the_checks_get_time_to_stop_their_command(
+    client: Client, folder: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(mcp, "WAIT", 0.001)  # so that it looks at once whether they have ended
+    client.shake()
+    client.check("slow")
+    until((folder / "begun").exists)
+    work = client.server.open[1].work
+    assert work
+    client.say(b'{"method": "notifications/cancelled", "params": {"requestId": 1}}')
+    client.check("good", number=2)
+    assert "pass: " in text(client.hears())
+    assert work.returncode == (1 if sys.platform == "win32" else 2)  # it ended by itself, and was not killed
+    assert capfd.readouterr().err == ""
+    time.sleep(2)
+    assert not (folder / "ended").exists()
+
+
+def test_checks_that_do_not_end(
+    client: Client, folder: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(mcp, "WAIT", 0.1)
+    monkeypatch.setattr(mcp, "GRACE", 0.2)
+    monkeypatch.setattr(mcp, "_end", lambda work: None)
+    (folder / "slow.py").write_text(SLOW.replace("sleep(2)", "sleep(4)"), encoding="utf-8")
+    client.shake()
+    client.check("slow")
+    until((folder / "begun").exists)
+    work = client.server.open[1].work
+    assert work
+    client.say(b'{"method": "notifications/cancelled", "params": {"requestId": 1}}')
+    client.check("good", number=2)
+    assert "pass: " in text(client.hears())
+    assert work.returncode == (1 if sys.platform == "win32" else -9)
+    assert "what they ran may still run" in capfd.readouterr().err
+    until((folder / "ended").exists)  # as it does here
 
 
 def test_the_checks_end_with_the_client(client: Client, folder: Path) -> None:
@@ -358,10 +433,35 @@ def test_checks_that_break(client: Client, monkeypatch: pytest.MonkeyPatch) -> N
     client.check("good")
     found = client.hears()
     assert found["result"]["isError"]
-    assert text(found).startswith("not checked: the checks did not start")
+    assert text(found).startswith("not checked: the checks did not run: ")
     monkeypatch.undo()
     monkeypatch.setattr(mcp, "__package__", "nothing_has_this_name")
     client.check("good")
     found = client.hears()
     assert found["result"]["isError"]
     assert text(found).endswith("not checked: the checks broke off with exit code 1")
+
+
+def test_an_exit_code_that_means_nothing(client: Client, folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (folder / "odd").mkdir()
+    (folder / "odd/__main__.py").write_text("print('None: fine')\nraise SystemExit(3)", encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(folder))
+    monkeypatch.setattr(mcp, "__package__", "odd")
+    client.shake()
+    client.check()
+    found = client.hears()
+    assert found["result"]["isError"]
+    assert text(found) == "None: fine\nnot checked: the checks broke off with exit code 3"
+
+
+def test_later_calls_are_answered_whatever_went_wrong(client: Client, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail() -> bool:
+        raise RuntimeError("nobody thought of this")
+
+    client.shake()
+    with monkeypatch.context() as patch:
+        patch.setattr(client.server, "_differs", fail)
+        client.check()
+        assert text(client.hears()) == "not checked: the checks did not run: nobody thought of this"
+    client.check("good")
+    assert "pass: " in text(client.hears())
