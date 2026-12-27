@@ -15,21 +15,23 @@ import sys
 import tempfile
 import time
 import tomllib
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
+from functools import partial
 from pathlib import Path, PurePosixPath
 from statistics import fmean
 from typing import IO, Any, Literal
 
 from agent_cognition import chance, process, programs, schema
 from agent_cognition.checks import Answer
-from agent_cognition.events import Event
+from agent_cognition.events import Event, Writer, read
 
 INSTRUCTION = "{instruction}"  # where an agent's command takes it; without this, the agent reads it as its input
 HERE = "{here}"  # stands for the folder of the file that names the agents
 MEMORY = "{memory}"  # and this for a folder with the memory of the task.  Without it, an agent gets none
 FAULTS = ("stale file", "failing tool", "missing fact", "loop", "hidden instruction")
 KIND = "bench-result"  # of the events in the log
+BEGIN = "bench-try"  # of one from before the agent starts, so that no try is lost whose cost somebody has to pay
 TOLD = ("cost", "input_tokens", "cached_tokens", "output_tokens")  # by the agent itself
 LIMIT = 900.0  # seconds for an agent, unless the task sets its own
 CHECK_LIMIT = 60.0
@@ -49,6 +51,31 @@ Files = Mapping[str, str | Literal[False]]  # a path and its text, or False wher
 
 class BenchError(ValueError):
     """The tasks or the agents can't be used, so nothing was tried."""
+
+
+class Spent(BenchError):
+    """No other try may begin, because of what those in the log have cost."""
+
+
+@dataclass(frozen=True)
+class Budget:
+    """What all tries in a log may cost together, in the currency that the agents tell."""
+
+    most: float
+    each: float | None = None  # what one try can cost: that much must be left, and one that doesn't tell counts as it
+
+    def see(self, events: Iterable[Event]) -> None:
+        """Raise `Spent` if no other try may begin after these events."""
+        cost, unknown = spent(events)
+        if unknown and self.each is None:
+            tries = "1 try" if unknown == 1 else f"{unknown} tries"
+            why = f"nobody knows what {tries} in the log cost, or another bench is still at it"
+            raise Spent(f"{why}. Say with --try-cost what one can cost")
+        each = self.each or 0.0
+        total = round(cost + unknown * each, 9)  # or ten times a dime would be more than a dollar
+        if total >= self.most or round(total + each, 9) > self.most:
+            more = f", and one more can cost {each:g}" if each else ""
+            raise Spent(f"the tries in the log cost {'up to ' if unknown else ''}{total:.4g} of {self.most:g}{more}")
 
 
 @dataclass(frozen=True)
@@ -267,23 +294,58 @@ def recorded(events: Iterable[Event], chosen: Sequence[Task], tried: Sequence[Ag
     return [found[key] for key in wanted if key in found]
 
 
-def trials(
-    chosen: Sequence[Task], tried: Sequence[Agent], times: int, known: Iterable[Result] = ()
-) -> Iterator[Result]:
-    """Let every agent try every task so many times, except where an answer is known.
+def spent(events: Iterable[Event]) -> tuple[float, int]:
+    """What all tries in a log cost, also those that were made again, and of how many of them nobody knows it.
 
-    The agents take turns, so that a bad hour of the network or of a vendor hits all of them.
+    One without a result was cut off, or another `bench` is still at it.
     """
-    done = {(one.task_digest, one.agent_digest, one.attempt) for one in known if one.answer != "not checked"}
+    cost, unknown, begun = 0.0, 0, set()
+    for event in events:
+        if event.kind == BEGIN:
+            begun.add(event.run)  # each `bench` has one of its own, and makes one try after the other
+        elif event.kind == KIND:
+            begun.discard(event.run)
+            told = event.data.get("cost")
+            if told is None or told < 0:
+                unknown += 1
+            else:
+                cost += told
+    return cost, unknown + len(begun)
+
+
+def trials(
+    chosen: Sequence[Task], tried: Sequence[Agent], times: int, log: Writer, budget: Budget | None = None
+) -> Iterator[Result]:
+    """Let every agent try every task so many times, except where the log holds an answer, and add each try to it.
+
+    The agents take turns, so that a bad hour of the network or of a vendor hits all of them.  With a budget, the log is
+    read before each try, because others may add to it, and `Spent` ends the trials.
+    """
+
+    def known() -> list[Event]:
+        return read(log.path).events if log.path.exists() else []
+
+    for agent in tried:
+        if budget and budget.each is None and not agent.cost:
+            raise BenchError(f"a limit on the cost needs --try-cost too, because {agent.name!r} doesn't tell its own")
+    held = recorded(known(), chosen, tried, times)
+    done = {(one.task_digest, one.agent_digest, one.attempt) for one in held if one.answer != "not checked"}
     for attempt in range(1, times + 1):
         for task in chosen:
             for agent in tried:
                 if (task.digest, agent.digest, attempt) not in done:
-                    yield attempted(task, agent, attempt)
+                    if budget:
+                        budget.see(known())
+                    names = {"task": task.name, "task_digest": task.digest}
+                    names |= {"agent": agent.name, "agent_digest": agent.digest}
+                    begins = {"v": 1, **names, "attempt": attempt}
+                    one = attempted(task, agent, attempt, partial(log.add, BEGIN, begins))
+                    log.add(KIND, one.record())
+                    yield one
 
 
-def attempted(task: Task, agent: Agent, attempt: int = 1) -> Result:
-    """Let an agent try a task once, in a new folder."""
+def attempted(task: Task, agent: Agent, attempt: int = 1, begins: Callable[[], object] = lambda: None) -> Result:
+    """Let an agent try a task once, in a new folder.  `begins` is called just before it starts."""
 
     def result(answer: Answer, reason: str, **more: Any) -> Result:
         who = (agent.name, agent.digest, agent.vendor, agent.model)
@@ -307,7 +369,7 @@ def attempted(task: Task, agent: Agent, attempt: int = 1) -> Result:
             lay(task.memory, memory)
         program = process.find(agent.run[0], Path())
         if not program:
-            return result("not checked", f"the command {agent.run[0]!r} was not found")
+            return result("not checked", f"the command {agent.run[0]!r} was not found", cost=0.0)
         if not any(INSTRUCTION in part for part in agent.run):
             said.write(task.instruction.encode())
             said.seek(0)
@@ -319,11 +381,12 @@ def attempted(task: Task, agent: Agent, attempt: int = 1) -> Result:
         parts = [part.replace(MEMORY, str(memory)).replace(INSTRUCTION, task.instruction) for part in agent.run[1:]]
         command = [program, *parts]
         before = _work(task, folder)
+        begins()
         began = time.monotonic()
         try:
             end = process.run(command, folder, out, task.limit, said, errors, _environment(), alone=True)
         except OSError as error:
-            return result("not checked", f"the agent did not start: {error}")
+            return result("not checked", f"the agent did not start: {error}", cost=0.0)
         more = {"seconds": round(time.monotonic() - began, 3), "printed": _printed(out, errors), **_usage(agent, out)}
         if end.late:
             return result("fail", f"the agent was too slow: {end.reason}", **more)

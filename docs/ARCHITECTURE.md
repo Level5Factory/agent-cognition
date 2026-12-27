@@ -84,6 +84,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Event | One entry of the log: run, number, time, kind and data | C3 |
 | Check result | What was checked, the evidence, and the answer: pass, fail or not checked | C3 |
 | Answer | What a model said, how it was understood, and each repair of its format | C7 |
+| A try and its result | Which agent began which task of the benchmark; what came of it, and what it cost | C6 |
 | Model call | What was given to a model, what came back, the tokens and the time | C8 |
 | Probe report | How much can be asked of a model at once | C8 |
 | Action | The tool, its arguments and what it can change | C9 |

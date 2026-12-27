@@ -2,6 +2,11 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.21
+
+- `agent-cognition bench --cost 5` begins no other try once those in the log cost that much together. With `--try-cost` you say what one try can cost: that much has to be left, and a try that doesn't tell its cost counts as this much.
+- The log of the benchmark holds each try from before it begins, as [bench-try.json](src/agent_cognition/schemas/bench-try.json) says. So one that was cut off is known, and counts for the limit.
+
 ## 0.1.20
 
 - A run also ends when its agent goes round in circles without doing exactly the same: an action that shows only what was shown before, and leaves the files as they were before, counts as a failure in a row. `docs/LIMITS.md` says when an action brings something new.

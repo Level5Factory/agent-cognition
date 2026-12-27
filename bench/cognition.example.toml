@@ -22,4 +22,5 @@ allowed = "permanent"
 
 [limits]
 time = 800    # seconds; `bench` stops a try after 900, and then nobody knows what it cost
-# cost = 0.15 # for one try, in the currency of your prices.  A call that has begun can go a little beyond
+# cost = 0.15 # for one try, in the currency of your prices.  A call that has begun can go a little
+              # beyond, so give `bench --try-cost` a little more
