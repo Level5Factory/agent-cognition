@@ -33,7 +33,7 @@ def run(folder: Path, *answers: str, room: int = loop.ROOM, limits: Limits | Non
     """What a model is asked in a run in which it gives these answers."""
     (folder / "a.txt").write_text("".join(f"{number}\n" for number in range(400)), encoding="utf-8")
     log = folder / ".agent-cognition/log.jsonl"
-    points = Points(log, [Story(room), Governor(limits or Limits(steps=200))])
+    points = Points(log, [Story(room), Governor(limits or Limits(steps=200, failures=200))])
     model = Scripted(*answers, DONE)
     box = Toolbox(Workspace(folder), [*actions.LOOKING, *actions.CHANGING], "undoable", [points.guard])
     assert loop.run(GOAL, model, box, points).ending == "reached"

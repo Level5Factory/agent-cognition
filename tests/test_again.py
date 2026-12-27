@@ -311,8 +311,9 @@ def test_the_run_was_cut_off_before_the_agent_was_told_of_its_checks(
     assert (found.ending, reports(log)) == ("reached", [""])
 
 
-def test_a_new_attempt_fits_into_the_window_of_the_model() -> None:
-    window, story, number = 8000, Story(tokens=8000, begins=GOAL), itertools.count(1)
+@pytest.mark.parametrize("window", [8000, 32_000])
+def test_a_new_attempt_fits_into_the_window_of_the_model(window: int) -> None:
+    story, number = Story(tokens=window, begins=GOAL), itertools.count(1)
 
     def happens(kind: str, data: dict[str, Any]) -> None:
         story.see(Event(1, "r", next(number), "", kind, data))
@@ -321,7 +322,7 @@ def test_a_new_attempt_fits_into_the_window_of_the_model() -> None:
     about = {"v": 1, "most": 9, "why": "its checks failed", "left": "", "report": "x" * 90_000}
     for attempt in (2, 3):
         happens(AGAIN, {**about, "attempt": attempt})
-        for step in range(20):
+        for step in range(40):
             sent = story.told()
             read = sum(len(message["content"]) for message in sent) // 2  # tokens, of two characters each
             assert read <= window, (attempt, step)
@@ -332,12 +333,23 @@ def test_a_new_attempt_fits_into_the_window_of_the_model() -> None:
 
 
 def test_the_command_line(folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def command(*answers: str) -> tuple[int, str]:
+        script = Scripted(*answers)
+        monkeypatch.setattr(models, "connect", lambda *_: script)
+        end = cli.main(["run", GOAL, "--model", "small", "--role", "writer", "--run", "r"])
+        return end, capsys.readouterr().err
+
+    settings, why = folder / "cognition.toml", "because the one before has failed: its checks failed 1 of 1 times\n"
     ran(folder, [], "most = 2\nchecks = 1")  # it writes the settings
-    script = Scripted(wrote("wrong"), DONE, wrote("right"), DONE)
-    monkeypatch.setattr(models, "connect", lambda *_: script)
     monkeypatch.chdir(folder)
-    assert cli.main(["run", GOAL, "--model", "small", "--role", "writer"]) == cli.PASS
-    assert "\nattempt 2 of 2: its checks failed 1 of 1 times\n" in capsys.readouterr().err
+    end, shown = command(wrote("wrong"), DONE, wrote("wronger"), DONE)
+    assert end == cli.FAIL and shown.count("attempt ") == 1 and f"\nattempt 2 of 2 begins, {why}" in shown
+    settings.write_text(settings.read_text().replace("most = 2", "most = 3"))
+    end, shown = command(LOOK)
+    assert shown.startswith(f"run r\nit goes on after 4 actions\nattempt 3 of 3 begins, {why}read ")
+    assert shown.count("attempt ") == 1
+    end, shown = command(wrote("right"), DONE)
+    assert end == cli.PASS and "attempt " not in shown  # it has begun before
 
 
 def test_a_log_from_before_there_were_attempts() -> None:

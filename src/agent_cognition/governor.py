@@ -17,6 +17,7 @@ from agent_cognition.points import AGAIN, Part, Say
 from agent_cognition.settings import SettingsError, table
 
 NEAR = 0.8  # of a limit: from here on the agent is told
+SHORT = 200  # characters: up to here, the same answer to another question is news too, such as "ok"
 SHAPE = {
     "type": "object",
     "additionalProperties": False,
@@ -63,6 +64,8 @@ class Governor(Part):
         self._files = ""  # what names the files as they are, once there is a copy
         self._tried: Counter[tuple[str, str]] = Counter()  # by the files that there were, and the action
         self._asked: dict[int, str] = {}  # actions without an outcome yet, by their number
+        self._shown: Counter[str] = Counter()  # lines, by how many outcomes showed them
+        self._been: Counter[str] = Counter()  # by what names the files as an action has left them
 
     def see(self, event: Event) -> None:
         """Count an event.  They must come in their order."""
@@ -83,9 +86,10 @@ class Governor(Part):
             self._asked[event.seq] = _key(data["tool"], data["arguments"])
         elif event.kind == actions.OUTCOME:
             self.used["time"] += data["seconds"]
-            self._ended(well=data["answer"] == "done", action=True)
             self._now(data.get("before"))
-            self._tried[self._files, self._asked.pop(data.get("action", 0), "")] += 1
+            tried = self._files, self._asked.pop(data.get("action", 0), "")
+            self._ended(well=data["answer"] == "done" and self._news(data, tried), action=True)
+            self._tried[tried] += 1
             self._now(data.get("after"))
             if data.get("before") and not data.get("after"):  # nobody knows what it changed
                 self._files = f"after event {event.seq}"
@@ -94,6 +98,8 @@ class Governor(Part):
         elif event.kind == AGAIN:  # what was used stays used, but the new attempt knows nothing of the one before
             self.used["failures"] = self.unanswered = 0
             self._tried.clear()
+            self._shown.clear()
+            self._been.clear()
 
     def before_model(self) -> Say:
         return Say(stop=self.stop(), note=self.near())
@@ -117,8 +123,9 @@ class Governor(Part):
     def near(self) -> str:
         """What an agent should know of its limits before it goes on, or nothing."""
         used = {name: (self.used[name], most) for name, most in self._limits().items()}
-        told = [_said(name, *both) for name, both in used.items() if both[0] >= NEAR * both[1]]
-        return f"Little is left: {', and '.join(told)}." if told else ""
+        told = {name: _said(name, *both) for name, both in used.items() if both[0] >= NEAR * both[1]}
+        why = " An action that shows and changes nothing new is a failure too." if "failures" in told else ""
+        return f"Little is left: {', and '.join(told.values())}.{why}" if told else ""
 
     def repeated(self, action: Action) -> str:
         """Why an action can bring nothing new, or nothing."""
@@ -126,6 +133,24 @@ class Governor(Part):
         if times < self.limits.repeats:
             return ""
         return f"exactly this was tried {times} times already, and no file has changed since; do something else"
+
+    def _news(self, data: Mapping[str, Any], tried: tuple[str, str]) -> bool:
+        """Whether an action has shown or changed something that was not there `repeats` times before.
+
+        An agent can see the same text again and again without ever doing exactly the same.
+        """
+        text, after = data["text"], data.get("after")
+        lines = {line.strip() for line in text.split("\n")}
+        fresh = sum(len(line) + 1 for line in lines if self._shown[line] < self.limits.repeats)
+        self._shown.update(lines)
+        if data.get("before") and not after:  # nobody knows what it changed
+            return True
+        if after:
+            self._been[snapshots.content(after)] += 1
+            if self._been[snapshots.content(after)] <= self.limits.repeats:
+                return True
+        # A few words can be new for each text, such as the numbers of the lines that are shown.
+        return fresh > min(SHORT, len(text) // 10) or (len(text) <= SHORT and not self._tried[tried])
 
     def _ended(self, well: bool, action: bool) -> None:
         if not well:

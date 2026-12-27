@@ -81,6 +81,7 @@ tell = "report"
 | `tell` | What the next attempt is told of the one before: `report` is why it failed, and what the checks said last. With `nothing`, it isn't told that there was one | `report` |
 
 - **Too many failures in a row** end an attempt too, by the same [limit](LIMITS.md) that ends a run without this. A model that gives no answer is no fault of the attempt. So if such calls make the row that long, the run stops as it would without this, and the files stay.
+- **An agent that gives up ends the run,** also if attempts are left. That is when it says itself that the goal is not reached.
 - **The limits hold for all attempts together.** If one of the others is reached, the run ends, and the files stay as the last attempt left them.
 - **It ends early if nothing new comes.** If an attempt ends with the same files as one before it, there is no other.
 - **Only files go back**, [as with an undo](ACTIONS.md#take-a-change-back), and with them what you changed in the project since the run first changed something. Only what decides over the agent stays as it is now, whoever changed it, such as `cognition.toml` and `agent-policy.toml`. What a command did beside that stays, and the next attempt may do it again, such as send a message. So leave this off if a command of the agent does something that may happen only once.
