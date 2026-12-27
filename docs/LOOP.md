@@ -35,7 +35,7 @@ The engine has a small loop of its own: a model picks one action, sees what came
 | Ending | Exit code | Meaning |
 | --- | --- | --- |
 | reached (the checks passed) | 0 | The model says that the goal is reached, and every check passed |
-| reached (it could not be checked) | 2 | The model says so, but a check could not run, such as for a missing command, or because the role doesn't allow it and nobody was there to ask. The model can seldom change that, so a person has to look |
+| reached (it could not be checked) | 2 | The model says so, but a check could not run, such as for a missing command, or because the role doesn't allow it and nobody was there to ask. The model can seldom change that, so a person has to look. A check that has failed before must pass, though, or the goal is not reached |
 | reached | 0 | The model says so, and nothing proves it, because there is no check, the agent could only look, or `--unproven` was given |
 | not reached | 1 | The model says that it can't be reached, and why |
 | stopped | 1 | A [limit](LIMITS.md) ended the run |

@@ -81,6 +81,17 @@ def test_work_that_fails_a_check_is_not_done(folder: Path) -> None:
     assert "fail: lines failed." in shown
 
 
+@pytest.mark.parametrize("role", ["writer", "half"])
+def test_an_agent_can_not_get_rid_of_a_failure_by_breaking_the_check(folder: Path, role: str) -> None:
+    code = f"5 if not open('a.txt').read() else {SHORT}"
+    broken = said(tool="write", path="a.txt", text="")
+    found, script, reports = ran(folder, [DONE, broken, DONE, DONE, LONGER, DONE], code, role)
+    assert (found.ending, found.proof, reports) == ("reached", "pass", ["fail", "not checked", "not checked", "pass"])
+    shown = script.asked[3][-1]["content"]
+    assert "refused: it is not done yet: not checked" in shown and ("too short" in shown) == (role == "writer")
+    assert "Before that, lines failed. That has to pass now, or say that the goal is not reached." in shown
+
+
 def test_an_agent_may_give_up_whatever_the_checks_say(folder: Path) -> None:
     found, _, reports = ran(folder, [DONE, said(tool="done", reached=False, text="I can't.")])
     assert (found.ending, found.proof, reports) == ("not reached", None, ["fail"])
