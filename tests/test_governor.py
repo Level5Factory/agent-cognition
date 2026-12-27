@@ -1,3 +1,4 @@
+import itertools
 import subprocess
 import sys
 from pathlib import Path
@@ -5,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition import actions, contract, events, governor, models
+from agent_cognition import actions, contract, events, governor, models, points
 from agent_cognition.actions import Action, Toolbox
 from agent_cognition.governor import Governor, Limits
 from agent_cognition.settings import SettingsError
@@ -92,6 +93,11 @@ def test_an_agent_is_told_when_little_is_left() -> None:
     assert seen(Limits(steps=10), *[ACT] * 7).near() == ""
     near = seen(Limits(steps=10, time=10), *[ACT] * 8, *[outcome()] * 4)
     assert near.near() == "Little is left: 8 of 10 steps, and 8 of 10 seconds."
+    row = seen(Limits(failures=5), *[outcome("failed")] * 4).near()
+    assert (
+        row
+        == "Little is left: 4 of 5 failures in a row. An action that shows and changes nothing new is a failure too."
+    )
 
 
 def test_going_round_in_circles(tmp_path: Path) -> None:
@@ -130,6 +136,57 @@ def test_going_round_in_circles(tmp_path: Path) -> None:
         later.see(event)
     assert (later.used, later.stop()) == (guard.used, guard.stop())
     assert later.repeated(Action("read", {"path": "a.txt"}, "nothing")) != ""
+
+
+def rows(first: int, last: int) -> str:
+    return "\n".join(f"This is line {number} of a long file." for number in range(first, last))
+
+
+def looked(*texts: str, limits: Limits = Limits(repeats=2, failures=3), **more: Any) -> str:  # noqa: B008
+    """Why a run stops in which each action differs from the others, and shows one of these texts."""
+    steps: list[Any] = []
+    for number, text in enumerate(texts):
+        steps += [(actions.ACTION, {"tool": "read", "arguments": {"line": number}, "changes": "nothing"})]
+        steps += [outcome(text=text, action=2 * number + 1, **more)]
+    return seen(limits, *steps).stop()
+
+
+def test_to_see_the_same_again_is_no_progress() -> None:
+    parts = [f"(lines {first} to 40 of 40)\n{rows(first, 41)}" for first in range(1, 9)]
+    assert looked(*parts[:4]) == "" and "3 of 3 failures in a row" in looked(*parts[:5])
+    assert looked(*parts[:4], rows(41, 47), *parts[4:6]) == ""  # something new, although it is short
+    assert looked(*parts[:4], f"{parts[4]}\n{rows(41, 47)}", *parts[5:7]) == ""  # or only a part of what is shown
+    assert looked(*[rows(1, 41)] * 4, limits=Limits(failures=2)) == ""
+
+
+def test_the_same_short_answer_can_be_news() -> None:
+    assert looked(*["ok"] * 20) == looked(*[""] * 20) == ""
+    same = [ACT, outcome(text="ok")] * 5
+    assert "3 of 3 failures" in seen(Limits(repeats=2, failures=3), *same).stop()  # but not to the same question
+
+
+def test_a_new_attempt_has_seen_nothing() -> None:
+    text, limits, anew = rows(1, 41), Limits(repeats=2, failures=2), (points.AGAIN, {"attempt": 2})
+    looks, changes = [ACT, outcome(text=text)] * 2, [ACT, outcome(text=text, before="a-1", after="b-1")] * 2
+    assert "2 of 2 failures in a row" in seen(limits, *looks, *looks).stop()
+    assert seen(limits, *looks, anew, *looks).stop() == ""
+    assert "2 of 2 failures in a row" in seen(limits, *looks, *changes, *changes).stop()
+    assert seen(limits, *changes, anew, *looks, *changes).stop() == ""
+
+
+def test_a_change_is_progress_unless_it_goes_to_and_fro() -> None:
+    def changed(*copies: str) -> str:
+        steps: list[Any] = []
+        for before, after in itertools.pairwise(copies):
+            steps += [ACT, outcome(text=rows(1, 41), before=f"{before}-1", after=f"{after}-1", action=len(steps) + 1)]
+        return seen(Limits(repeats=2, failures=3), *steps).stop()
+
+    assert changed(*"abcdefghijk") == "" and changed(*"abababa") == "" and "3 of 3" in changed(*"abababab")
+    assert "3 of 3" in changed(*"aaaaaa")  # these change nothing
+
+
+def test_what_nobody_can_follow_may_be_progress() -> None:
+    assert looked(*[rows(1, 41)] * 9, before="a-1") == ""
 
 
 def test_the_settings(tmp_path: Path) -> None:
