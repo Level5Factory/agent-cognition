@@ -158,6 +158,7 @@ In Python, `governor.Governor` counts the steps, tokens, cost, time and failures
 - Checks at the end of each turn of a coding agent: [docs/HOOKS.md](docs/HOOKS.md)
 - Limits of a run: [docs/LIMITS.md](docs/LIMITS.md)
 - The loop, and the five points for one of your own: [docs/LOOP.md](docs/LOOP.md)
+- How the code works, for whoever changes it: [openwiki/quickstart.md](openwiki/quickstart.md)
 - The work ahead: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Rules for contributors, human or not: [AGENTS.md](AGENTS.md)
 

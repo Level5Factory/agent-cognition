@@ -1,0 +1,510 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:8ecee8210a935f3dec4aca587d2a031571b145a123f18bf07980a5560edd2ddd",
+  "claims": [
+    {
+      "id": "claim_8c940b8cc56a46f3bb1ffa3bd47bbcec",
+      "statement": "Each tool says whether it changes nothing, something that can be undone, or something permanent.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L23-L24",
+          "version": "repo-lines-v1:sha256:f8548ad6b0a1d87bce749b37280cef17e2d7169528ee2834f50e877bad45ad3e:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDRiOTcwODVmZTNmM2UyMjI3NmQyNzVkZDUwZjYxZmNhZTI5MTMyNWZkMDQxNmMzYTRkNjc2ZmI3ZDY0MDRjOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmJiNDM2YWM4YTIyMmU1MjU2MzAyY2I5MWIzNzQyZDEwNWY4ZWNiZWRhYThkYjFhOWUzNGFlNzg1MzI3NjUzNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTE0YTBiOTU3YmVlMGIwNTIyZDM3NDU4NjZjZDg4ZGUzZmZhMzZkMGJjZjQyNmE3ZDA1ZGZkZjhmZjM3ZWVjMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjU2NjU2MDY3NzVlY2JlM2Q3YzNjOWEzYWZkNTlkZWJlNjE3NTVkYWI1YjAwOWZlMGYwY2I0NWUzNTM2MjUwMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_43ec77452be54bee9c2b84642d12316c",
+      "statement": "A tool in Python or a command that does not say what it can change counts as permanent.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L425-L425",
+          "version": "repo-lines-v1:sha256:9eb4bdd5fb552c95b117ca28dbc683e83de7bf3e51169f39c08c6f2bf81a140d:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWViNGJkZDVmYjU1MmM5NWIxMTdjYTI4ZGJjNjgzZTgzZGU3YmYzZTUxMTY5ZjM5YzA4YzZmMmJmODFhMTQwZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWViNGJkZDVmYjU1MmM5NWIxMTdjYTI4ZGJjNjgzZTgzZGU3YmYzZTUxMTY5ZjM5YzA4YzZmMmJmODFhMTQwZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzg3YjkzNDlmZjNjOGQwYzQ0OWQyYTE3ZDkzYThiNGE0YTczNDNkM2EzMTIxOWMzYWVjMWRjYjI4M2I3NzQ3MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzA3ZmY1YTYxNTU1NmFjNzc0MjIzMzY3MGVlZWMyZGRkYzIzZGJmMDBlN2ZkYTY2MjBmZjFjN2QxYTdjNWUwMSJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L44-L44",
+          "version": "repo-lines-v1:sha256:76b70161a81e5f7850cb1eb1cd865aca69ccdd6bddd8608fd29f555203ef3b7e:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzZiNzAxNjFhODFlNWY3ODUwY2IxZWIxY2Q4NjVhY2E2OWNjZGQ2YmRkZDg2MDhmZDI5ZjU1NTIwM2VmM2I3ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzZiNzAxNjFhODFlNWY3ODUwY2IxZWIxY2Q4NjVhY2E2OWNjZGQ2YmRkZDg2MDhmZDI5ZjU1NTIwM2VmM2I3ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmI2OWM2ZDM0NmYwMDJjNTBiNDNhOGUxZThiZjFhOGE1MzlhZWIxMDNjNDg4NWMzNGIyMGJlNGIzMzQzYWYzNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGY0Y2Q0ZDUwMjFjZDQxYTlkMmRiZjY1ODMxODA4MmZkM2Y3NmY1Nzc1N2VmN2Y3YzdhYzIzNWRiNGM5MDA4MCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_8c66324782124cd995a0fc88dea2058c",
+      "statement": "The label comes from the tool, and never from what the agent says about its action.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L161-L164",
+          "version": "repo-lines-v1:sha256:289571232162e987f5ae9bced5507e7762ddd43bb501b72f779c9cc5a82bd382:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODMxM2VjMDUxZjhmMzY3NmU4YWM1OTRiNTVjMWVhMzA5NDIwNWM0ZTVmMWQ5MmQwODA0NTFiNDBhYWI2NGMyMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWU4NzBiMDNjYTIxYmY5NWM5NWYzZGFmN2I4MTdjZTdhZWI4ZTVlMzYwYjdhMjUzMjExYmRjZDEyMTUxYjZjNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDU3ZTkxM2YxZDg1ODE5MTY1OTM0M2ZlY2UxMjc1MDhkODllMWFhMjdlMzMxNTc5Y2RhYTA3YzliZWE2ZTUwYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTIzMDE5NDUzMWE3NGFiYjA4OWI4OGZlNmFiNTU3M2Y4MzYyZDA1NGJiZGYzZjJjYzg3NDdjNzg4MDRlY2E3NSJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L166-L177",
+          "version": "repo-lines-v1:sha256:050caf2e377604eda86102ffd9abc1b187698ea95a1e9d98248588c39787160f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxMDFjNWYwY2M5NWY3Mzk1OWVlOTNiNzgyNWQwZTVjZTIwYmMxMzBmNWVjZTJiZDJmOWJjMTQ0ZWQxZjlkMzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyMmVjZWQ0MDNhN2YwOGI2NDZhMjhhZmM2OWJiNDFlMGY4YjExNTYwOWYzMzZjM2JkZmY5MjY5ZDg4ZThlZDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM2YWUxYzQwMTA4NWVhZTU3OGViNDg1MmI3M2E3NDEzMDhhZjQzZDkyNDlmMWFhOGJhNTFmMzZhMjI3MTZlNDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQzZjg4YWU5MWMwMjU3OTlhY2IxN2M1YjQ0MWM3ZmUyMTQxNDgwYmY1MzM2OTA4Yzg4YTBhNDBiNTM2ZWQ4ZTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_44b40633214c49628131d36cee303d05",
+      "statement": "An action is refused if there is no such tool, or if the arguments do not fit its schema.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L192-L196",
+          "version": "repo-lines-v1:sha256:aea7794a12fe8c9604dbef6332fe1c1228e087e558867bed39a7eca5c7e36a28:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzQwZDFiNmYwMDkwYjljMmI3ZjAzZjkwYjMwNDFhYjFhNTE2YjY4MDc4Y2Y4NGI3ZTQyMmMxNWNkNzNhZmExNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjkyYWI1YjRjODZiNDMwNTNkN2ZmYzdiY2I5ZjRiZmJmYjQ4NDU5ZDE1MmY0ZDIyZTc3YThiNWNjOTk2NDU0MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWY2YWJjNGNhMDAzYzk5ZDNiMDU3NTgxZDlkMmRkMWU1YWU3Y2FiMmE5MzJhZDk5ZTQ0MGQ4NmNhNDRlNDg1MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDcyYmZjZGNlNWI4ZTNlOTA1NWNiNTBhMGMyN2M1YjI3NTlhY2U5NDU1ZmRiOTE1OTA0ZTM4MjU3ODU5YzRkMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_5f9e78625202443eba743df3873e8ef5",
+      "statement": "Then the size of the change is looked at, then the guards, and only then is a person asked.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L224-L243",
+          "version": "repo-lines-v1:sha256:7eb79c81139fd935756105c8d3e742c32b75b27373eae0738e280d64fa1f81c3:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2M2E2NmJhZmM2YmY3ZmUzMzQyNGU4NDhmYTA2YzVmYWFjZDI0NmVkMzQ2Y2E4OGFlYzc5OWNiM2I3NDcyZDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0NjY5NTMwNGI5NzA1YzhkNWUyOWVhOTIxZjVmMTBhM2M1OWUzZmEzMjk5YWI0ZTkxZWMzNzJkZmMyZWQ1OTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyMzMyMWQ5Mzc5ODdhYjNlNjk4YzdhM2JhMWQzZDJmNzllZWY1NjY2MGU5NjY4ODRlOTRhYTQ5N2Y5ZTg4NjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFlYWMzOTc3ZjliNTNlNjAyMjQ1MzBmNDJkNDczMWFhODgxMzdiZDBiNjM4ZWIyYjM0NDExODY5MDI1NzAwNzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dda2d18c41234878b31881ec934dd754",
+      "statement": "The limits of a run are a guard.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/loop.py#L273-L273",
+          "version": "repo-lines-v1:sha256:12d6dd5b428100394c503bce7e4ffffaaad0f0a2ed9cc652deed4b2183bb995c:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTJkNmRkNWI0MjgxMDAzOTRjNTAzYmNlN2U0ZmZmZmFhYWQwZjBhMmVkOWNjNjUyZGVlZDRiMjE4M2JiOTk1YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTJkNmRkNWI0MjgxMDAzOTRjNTAzYmNlN2U0ZmZmZmFhYWQwZjBhMmVkOWNjNjUyZGVlZDRiMjE4M2JiOTk1YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTRmODNhYjhjZTRmMmVhMDg1ZGZjZTIxNzQ3OTc3NjdiZGFjMDY0NTU1ZDEyOGI1YjA5YThmMzg0YTFmNjkwMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDYxZTQ4MWI0ZGVmNzNmMmQ1MWU1OWNmNDVjOGU3YjAzYmFjNmJjYjlhZTA3OTE2MzM1MTBiYzk3MTQ4ZjFmOCJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/points.py#L91-L97",
+          "version": "repo-lines-v1:sha256:dafca707bb5e53e0d02d6e7ee3e5f32b1bdf2f4a0928c2ee075b36f3de983bad:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2I2M2QyMjNkYTUzZWQ5NWY3MThhOGVkNTNjZjk4YzZhOTRjNTJiN2YwYjQwNmUxZTFhODI3MWYzM2FmNTJkMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTk3MWNjNmM1ZTg3MDgyZjg3Zjc3MjJlM2UyMTE5Y2VjZmI3ODcwNDFiZGU2ZTE0YzEwOTJlN2Y4OTllMDk2YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2EyNjM0NDQyMGVlNGQ4OThkMmZhZGQ3MjVkY2YyNzQ0OTBjNGI0MWVkZDc3MGIxNGQyMWMzMWJkNDU5NzYzMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmNhNDU2N2M4ZTJlNzZiNzVjZGNhZDI2Mjg1Njc3ZTUyNDBiMTNhODE3MWZlMGY1YjE2MGRmM2Y0MTc3Zjc3NCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_79ad6c9589a4499a95f33c8089fbbb75",
+      "statement": "The workspace decides last whether the tool may open or change the file.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L202-L205",
+          "version": "repo-lines-v1:sha256:7c1426003ad4d5fac73b7a5c089b1f61429aa264231928c6044a439c8537c66e:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWUyYTlmZDg3YWQyZjRiYzlmOTMwNDQzYjljNWJmYTQ2N2JlYThiMWY4NWM2ZTdkNmQ0MzJhM2I0Y2M3NDY1ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzIyNzYwNDBiZDMxYzY1ZmJiNWY1NzljM2YzNTM1NmYyY2Q2NzQ3ZWM1ODdkNTcwODg1OTQ4YWRmNDQ3NmQ5ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTU1YmM1YWMzNjRlYWY4YTc4MGI2MGE4MjliZWM5NDk4YWJjNGE4NTg1ZTE1MDcxMTQ5NTM1NTVjZGJkNjVmMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjhlNzYwZWUzZjc5YWQyMGE3ZGFkZDBmZDEzZGQ1YzZkY2RkZTdjMjViNWI0NTkwOTk2MTcyZDk3NDAzNDE0MiJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L269-L278",
+          "version": "repo-lines-v1:sha256:e52c3135953d10358bf8ef5f13a00452a12f4135ecc5db241922f23240cdb048:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdjZWQzOGM2ZDU1YzU0NDljNGQzMDZkMjAwNWRiOGQ3MWMwYzU5NGQ3N2Y3YzA2ZjU1NjNjZjY0YWExMzNlMzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI1YTJmM2ZmYWI3MTkyYzViYjVjNzEyMTBjZmVlZTBiOWEzNzNhNDg3OTg3Yjk3MWU4MDM0NTNmOGViYTM2ZjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRiZjhjNTJiYzU2NmI4YjcwOGNjZWU2ODJhMDI0NzhkMTI4MTZmYjkzZjAzNzJkZjNkMWI4MjY3ZTBhMjc1NWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxZTczMWYyZGUyMGZhN2U0OTI3MWRjMTc2NjIwYjM2Mzk4NDk5NTc1NzJhMjgzNDJkNTY2Zjk2N2NjM2I0ODAifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L91-L109",
+          "version": "repo-lines-v1:sha256:20cba02925302f74d57491bb7fc1ded038e57602022ea00ce09c6805f73c1053:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI0NjZmM2NlYTk5YWU3ZmY4YzJhNDZiOTZjNDc5YzhmYjA5Njk0N2NiZWRiMTdhNzQxNzE1ZTFjNDkxZWZjYTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYxM2RhYmMxOWQ4M2JmZmE4MTNjYTc3NmI1NTEyYmI5ZmYzOTA1YzAyZGM0ZmZhNzgwNzEwMGVkODU3MzhmMDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVmNDBmZDE5NGNhYTEyMzhmYjgyYWNlOGE4YjkwY2EzN2MxOTVjMmRkMWM4ZWQ4NzZlYWVkYjU2ZmMxZWNkZTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ4ZGExOWEyMmNhZmExMDcxZWRlNjAyZDIxMGI0MDU3OGFiZTBjMjdkOGYyZDA3ZDY3MDVmYWIwMjJjZGFhNWYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ecb7d84a6d8b49788438632d663cf9af",
+      "statement": "Tools that the agent may not use are not offered to its model.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L148-L150",
+          "version": "repo-lines-v1:sha256:068d6edf6c5e057e3772698795ea9131c5137851158ccef545e91b916f60a377:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjYwZDMzYTI1NTBjYzkyMDdjN2MyZDNkYWQ2MmEyNjNhMDJlZTRlM2Y0ODk1ZjBjNDdiNTYwZDkyZDZiNzk0ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2I0MzMxYWI3ZWQyMGNjNGFiNDI0NmUxYzFhYmU5ZGI1NzJlMWM4NjU5YmM2ZmI5MjBhMmIwMTA4NzBmOTQ0MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTIxODQ0NzUzNGM3YTQyNjhkODgxOGU5OTMyMWY1N2Q1M2ZiYWM3NmFhZDllODMzYTNiNmFmMmFhMjRmMTYxMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzkwZTcwNTIwZGJhMDY0MGNlNzJlMzk4Nzk4NTZmNDM3ZDBmNjVkNGVjY2YyMjRkZDJkZTA5NzhjZmIyZTU4YiJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L152-L159",
+          "version": "repo-lines-v1:sha256:3c080610d71be24a5d75a6382b763c8c5b31b80bdbc93effe69af24fa816beef:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjdjOGU2Nzk2ZTNhMmYxZmQ3MDVmMDgxODc5OGNlMjFhZGIxM2U0NzM5ZTU4ZDgwOTBhNjQwMzY4NTE5MDMyZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGRjNmQ4ODFlNzAxNWZkYjI2Zjg4NDUxYTc2NTIzMDVlYjRhZTIyYmM1MTdjZGE1ZTgzOGEwOTM0NWFmMmQ0MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDE5NDkwYTFhYTFkNTI4MWNjNDExNmE3NmNhMGEzYmNiMGU4OWVjMTEyZGE2MmMyZjg2YmMxYzhhODM2ZjZhZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDZjNzBjOWMxNTAyODY2Mjk0NGY5NzM4Zjc0Y2NiNzE5OWFiZWI5YjZiNTQwYzUwMWZmMTExZTlkOGRjZWE5MCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_5abac988b2d7487593a7108551582d69",
+      "statement": "A role names the tools, the most that the agent may change at once and after a person's approval, and which files it may see and change.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/roles.py#L27-L33",
+          "version": "repo-lines-v1:sha256:3f825f9fbe6634f0e088933bc54df605694ec85e0e7cedb1d2d8045c94b8786f:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTQxZjhjMmNlMGM4YmFiZjAwOTM0ZGY0MTA1YzIwN2Y2MGQ5MTllYmIxY2M3YjMwYWJhNzEzNGZkNjJjNDU0NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWNjMGRjNzliZGQzMTk2N2I2YTFmZDE2NTYwNGNkZDZhMDZmYzBkODM2OTY3MWVjNTczNGZkZjI1ZjBlNGQxOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzBjZTNmMjRhYjQ3YzJmNWE5ZDMzN2YzNzdlZDg1NzNmYTU2NTg0MDc2NDAyZjFhZjA1NGEzZGVkNjE5NDYyZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmY1MDEwMzFlZGFkZDUwYzVlZWVmNmFjMjU1ZTJlYmZmYzFlMDdkODk3YWM1NWVkZWUzZTVhY2EwNDg1ZTFlMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_7cf6e4206344409496003d1afe5979f5",
+      "statement": "Without a role, an agent may only look.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/loop.py#L261-L261",
+          "version": "repo-lines-v1:sha256:1aa955a829bb3ac17f050f444a98697e8c11e154f684fa55dd0bfed675dbc532:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWFhOTU1YTgyOWJiM2FjMTdmMDUwZjQ0NGE5ODY5N2U4YzExZTE1NGY2ODRmYTU1ZGQwYmZlZDY3NWRiYzUzMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWFhOTU1YTgyOWJiM2FjMTdmMDUwZjQ0NGE5ODY5N2U4YzExZTE1NGY2ODRmYTU1ZGQwYmZlZDY3NWRiYzUzMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDhhMGUwMTU5NmZhNTc3MmZjOGYwYzM5MzVhMzdlYTQ2NzY0NzY0ZjVjNTBkYjY1MjM0YmMzNTIxYzYzZDBkYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDQxNDA2MTlmNGJjZDEzNzYwNDhjN2MwOGRhMzIyMGI0OWFlMWRkNGU5YWQzMTg0ZDdjZWNlYjFhMzVmNjk5MyJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/roles.py#L27-L33",
+          "version": "repo-lines-v1:sha256:3f825f9fbe6634f0e088933bc54df605694ec85e0e7cedb1d2d8045c94b8786f:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTQxZjhjMmNlMGM4YmFiZjAwOTM0ZGY0MTA1YzIwN2Y2MGQ5MTllYmIxY2M3YjMwYWJhNzEzNGZkNjJjNDU0NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWNjMGRjNzliZGQzMTk2N2I2YTFmZDE2NTYwNGNkZDZhMDZmYzBkODM2OTY3MWVjNTczNGZkZjI1ZjBlNGQxOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzBjZTNmMjRhYjQ3YzJmNWE5ZDMzN2YzNzdlZDg1NzNmYTU2NTg0MDc2NDAyZjFhZjA1NGEzZGVkNjE5NDYyZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmY1MDEwMzFlZGFkZDUwYzVlZWVmNmFjMjU1ZTJlYmZmYzFlMDdkODk3YWM1NWVkZWUzZTVhY2EwNDg1ZTFlMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_b59f1e821485474f80fe5a56106692b3",
+      "statement": "The engine's own tools reach files only through the Workspace.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L322-L379",
+          "version": "repo-lines-v1:sha256:ba469335c13ad5f218b6022bfc67796b6ea08c9a4919ab84a2325d74d5e60341:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlODYyZTMyODg0ZTk2NzNjODg1ZjlkM2ZhNGIxNmI1YTk3YWRhNGRkNWRkMDlhYmUwZmIxYTUxMGNjYWUyMTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YWNmMjM3ODg1MTEzNjVkODlkMzExZTFhOGM1YTgwZjU3OGNjZTA2YmNhYmNkY2I0NzI1YjAyOGI2ZDFlYmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE1M2I1N2YwNjU2MjRkYzM5N2QyMjY5OTQ4ZWM3ZTJkOGY5ZDY1Zjk2ZGJlYjI4ODRlMjUzZGJmYmJmMGFhNzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE1N2UxNDdiOGQ4NmE2NDVmNDVmYzE4NmEyMWU4MzNkY2QyMTVlMTM5Mzc1YTQxZGI4OTYwZmFmODA4MDY3NzgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d64623715c9544d89ed40c9e89151153",
+      "statement": "A command that the settings offer to an agent runs as any program does, and can open every file that the person can.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L428-L453",
+          "version": "repo-lines-v1:sha256:49c7df51715b446b9f79fa56932a3f9c9ff898fa56d2e3176c91fbfa7f817053:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRiZTEwYjQ2YjIzY2JjYzgwYWQ2NmE4NTY0MWM5NzE1NzRlMmNhZWE4NTM1YmY5M2FkNTNiNmQ5ZDg3NWNkYmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlZjI5YjgzZDRmYzM1YzQzMDAyOTI4ZjY1OTk3ODg2MzljMjcyZDZiODM1MGZiM2I1YTk5NjJmMzEyMzJiYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY0MGQyNDE0Mzg2ZjJhMGM5YjUxMTFjOGRjZGNkYTBhYjQ4ZWNmNzU2MTcwYzQ2Njc5NWFkZTlkOGQ0YjNkYjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e108b49b325f4412b33cecf411bb642f",
+      "statement": "A command that the settings offer gets no environment variable that looks like a secret, unless its settings name it with keep.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L428-L453",
+          "version": "repo-lines-v1:sha256:49c7df51715b446b9f79fa56932a3f9c9ff898fa56d2e3176c91fbfa7f817053:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRiZTEwYjQ2YjIzY2JjYzgwYWQ2NmE4NTY0MWM5NzE1NzRlMmNhZWE4NTM1YmY5M2FkNTNiNmQ5ZDg3NWNkYmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlZjI5YjgzZDRmYzM1YzQzMDAyOTI4ZjY1OTk3ODg2MzljMjcyZDZiODM1MGZiM2I1YTk5NjJmMzEyMzJiYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY0MGQyNDE0Mzg2ZjJhMGM5YjUxMTFjOGRjZGNkYTBhYjQ4ZWNmNzU2MTcwYzQ2Njc5NWFkZTlkOGQ0YjNkYjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/process.py#L53-L56",
+          "version": "repo-lines-v1:sha256:d28bbe199abdc28f292493982af423885e95d9089df9578b7f285f8694fef3ad:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGMyMDI0ZjMxYzQ3YjdjNmFmYjg2NmU1NjM0MzA1ZTFkNjEzNTc3MzdlZjcwMTg1NTI3MTY3M2ExZTEyMjRmZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWM4NTExYTAzMGQ5ZjY2NDFkOTVjNWE1NDg1MjVkZTg0YjY4NjFjNWZkZjVlODczMDA4NDBmNjIxNTMxNDgyOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzJjZDk4N2ViOGU0YmZkYjkyODliOTkwYThhMTk5OTM0MWYzNTgxZDM3MTZlNDc2NGFmMjQwNWM1MTQxNDhmNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTQzY2M2NDkxYWRhZDBhZWI4NjY5MGY0NTBiYTMzZjhlZWM1MTkxZWIxNjM3ODhjZTdiMTI1MDIyMThjYmY0YyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c079a90ce2f749049c39a13b1b996107",
+      "statement": "A path is looked at after its links are followed, and one that leads out of the folder is refused.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L210-L233",
+          "version": "repo-lines-v1:sha256:1d4d144dabf7353a1d0d6e35592ba64b66eb7fa1a25420c9f96e1d0b61bdc306:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhiNzU1ZTMyZTk1YjBjY2Y1ZWVjNjZlNWNlOGUxMzNlNjkwNDE1ZDE1MDViZDBlYmJiODMxYjc3NTYwZDNjNmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlN2M5NTdiY2I0NGZiNjczYzk4YjAwNTBhNzVkMzgwODJkYjgxZDkxOGRlMzEzYTNmMDdjMTIzNTMwNmQ3ZWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNkNjhjZmU2OTY5MDE4Y2RjZmVjYmZhNDllOWVmNDZmZmY1MWEzYjgwNWI3MTRmMTVmYWNmYjhiZjhjZjIwNjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI1MTI5OTZhZWQyNzJkZTgzODY2ZDZiOGRhMTNmMGMwYmQ0YWMwZGE2OTE1ODM3NjIzZDcyZjk0YmY5ZWMwMDUifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L91-L109",
+          "version": "repo-lines-v1:sha256:20cba02925302f74d57491bb7fc1ded038e57602022ea00ce09c6805f73c1053:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI0NjZmM2NlYTk5YWU3ZmY4YzJhNDZiOTZjNDc5YzhmYjA5Njk0N2NiZWRiMTdhNzQxNzE1ZTFjNDkxZWZjYTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYxM2RhYmMxOWQ4M2JmZmE4MTNjYTc3NmI1NTEyYmI5ZmYzOTA1YzAyZGM0ZmZhNzgwNzEwMGVkODU3MzhmMDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVmNDBmZDE5NGNhYTEyMzhmYjgyYWNlOGE4YjkwY2EzN2MxOTVjMmRkMWM4ZWQ4NzZlYWVkYjU2ZmMxZWNkZTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ4ZGExOWEyMmNhZmExMDcxZWRlNjAyZDIxMGI0MDU3OGFiZTBjMjdkOGYyZDA3ZDY3MDVmYWIwMjJjZGFhNWYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_15d0db90007245c9b7a5a634242a9390",
+      "statement": "The rules and the history are closed to every agent: .git, .agent-cognition, cognition.toml, agent-policy.toml, and the settings and the log of the run if they have other names.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/loop.py#L269-L269",
+          "version": "repo-lines-v1:sha256:ee3d62478761abb4526e5f47d0ef168a3d8085a690e13dd7bcb85ef05793a9b0:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWUzZDYyNDc4NzYxYWJiNDUyNmU1ZjQ3ZDBlZjE2OGEzZDgwODVhNjkwZTEzZGQ3YmNiODVlZjA1NzkzYTliMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWUzZDYyNDc4NzYxYWJiNDUyNmU1ZjQ3ZDBlZjE2OGEzZDgwODVhNjkwZTEzZGQ3YmNiODVlZjA1NzkzYTliMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWIzMTc1NzBhNDAzNDY3ZTJlNWM5YmVlZmQ0MDgxZmFmMjc1Y2YwZjZkN2RhYjg4NGRmMDlmMDcwOThmZWRiNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTRmODNhYjhjZTRmMmVhMDg1ZGZjZTIxNzQ3OTc3NjdiZGFjMDY0NTU1ZDEyOGI1YjA5YThmMzg0YTFmNjkwMyJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L243-L247",
+          "version": "repo-lines-v1:sha256:402eb6f3336598017c6d9af65e5287138ad25380df0b6f2d3c3cbf427756b90e:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmVmMDIwNzU3N2QwNmUzYWUwY2U3NWRhMzYzNmZhMTliOTk1YmYxMmVlYTgyMDZiOTg0YjkxMzFkMjZlNmY0NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzgyMDJhY2NlMDdiNjI2OTM1NWJiYzQ1MjY4OWE5YTcyMTVlNmNlOGFjYmMxNzJkYTNjNDRjNGY3YTcxYWYzZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTE5YmY5ZjdiODUzZTVkNTBhNzIwNzFjMWNhYmMwMzUwOWY3YjU5YzQyNDI2YTgwNjY3YTViMzE3MWNmNjQ3NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTVhMzVmNGJlOTRmYmRkNzg3MjgwMWQwOTA1Njc0MTE1YjhhYWEzZGYwNDU4NGZlMmY3Zjk1YzE4MWQ2NmExYyJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L249-L257",
+          "version": "repo-lines-v1:sha256:c92aebeabfd995f78bf8af1faa6f1e064563b88af4b21b06af71f000a073250c:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZjNjZjZDMwNDRkNWIwMWI5MzljZmFhNGFjNDE1NjdkZDhlZWYzOWY3ODk4MGZhZmU3YjVlMzJhY2E4M2ZjNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDg2NzMxZTc0NGQyNTcyNTY4ZDJiYTkzYWE5NmRlNDgzZDE0NjlmZGY4ZGFkOThhYWM5YmNlMGY1MWIzODBhNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDRlYTQ0ZWQzNmI4MzM0ZGJiY2E5ZGEzM2QzZGE1Yzk0YWY1YTVlOTg5MWNhNWQ5NTVlYTc0ZGQyYzRmODQ2ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDE2MWZkOGM1ZjlmZDIyYWZlYjIxNzE0ZjQzOTdmNWE5ZmNmZmRiNjFkMmU5MGNhODZhMjYwOWE1ZjRhNDVlOCJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L27-L27",
+          "version": "repo-lines-v1:sha256:bbc19bb088cf011a97da7345978c3d9e876d48eb985ec74a959c7565ab024c54:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmJjMTliYjA4OGNmMDExYTk3ZGE3MzQ1OTc4YzNkOWU4NzZkNDhlYjk4NWVjNzRhOTU5Yzc1NjVhYjAyNGM1NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmJjMTliYjA4OGNmMDExYTk3ZGE3MzQ1OTc4YzNkOWU4NzZkNDhlYjk4NWVjNzRhOTU5Yzc1NjVhYjAyNGM1NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTI0MjRlMjA5NjQ2YWM2YjA2MjA3ZjdmYjcwZDVhZWQ1OTc5NmJmYjFiNmM5YzQ2Njc4OGNhMWE1ZjRmZWQwZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjJlZGY5ZjNmZjNlZjVmMzAwMzc0Zjc2OWVhMWY2MjM1M2U2YWJjYTIyZWRjNjMwNjIwN2Q5MDhlMzQ3ZDZmMSJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L380-L385",
+          "version": "repo-lines-v1:sha256:c6e8edc10f3181bd0f097a3dbf89d6c6d7cc1a10cedd5d1ee087d41f353bec5a:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjI2ZmNlMTMxZmQ5MTJiNjY2ZjQ4NGUzODIzNzAxYWYxODA5YTViOTU1NWQwOWQxY2IyZDE0MGRkNzJkODJiMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmYzYTAyZTJhNWU0Njc1Yzk1NzFkM2JkNDk1Y2VjM2NjOGEwMzc5YTNjMmFhNzMwMmRiOTcwNmZlNzBlYTViNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmJhOTM2ZWJkYjJmNWM2M2Y1Mzk1MjU3NjFkNjkzMzZmOGRlNGNlODE0YjUzMjlmZmVlZDBlYTczZGFiYjZkNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDkyNDkzY2ZlY2JkMjZhYWIxOWRjMGE1MWRkYTFlY2JmNDkyY2ZhYjgxZWQyMmRiZGE1MGU1NWQ3OTNlNTUyZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_721bd251d8a24ee3b15d1f0c0f67b5e6",
+      "statement": "What may hold a secret by its name is closed to every agent, and so are copies of it.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L28-L42",
+          "version": "repo-lines-v1:sha256:c5073511e717aa31a350bb1664bcdcb81807919da55e4b727924dc0194f2dc92:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllZmJiNjNjYmExNDdhOGZmYWJkOGFlMGExNWUzNzQxMzI3MjZiNzQwOWM2NTA4MjQ5ZGY4ODQ1ZTUxMGRhYmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4NzhmZjY4YmY0OTI5ZmFiYzY4MmY1YzQyN2MzYzI3NWU5NTY2MThmZmIzOWZmOGU1ZTZmOWUyYWQwMTVhZTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkzMDkyZDJiNWM5YjM3Y2I3ZjUwM2YzNzk1ZjA3NTEwOTRkMDIzMGZiZWYxMGFhMDAzNzNjNWQ2M2M2MjAwYjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU2NzcyZTE0MjVhNmZiYzExZmU4NzEwZmY3ODllYjU1ZDQ5OWJjMjZlOTk2MmExYjc1MmRiMDZlYmJmNWFmN2UifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L380-L385",
+          "version": "repo-lines-v1:sha256:c6e8edc10f3181bd0f097a3dbf89d6c6d7cc1a10cedd5d1ee087d41f353bec5a:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjI2ZmNlMTMxZmQ5MTJiNjY2ZjQ4NGUzODIzNzAxYWYxODA5YTViOTU1NWQwOWQxY2IyZDE0MGRkNzJkODJiMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmYzYTAyZTJhNWU0Njc1Yzk1NzFkM2JkNDk1Y2VjM2NjOGEwMzc5YTNjMmFhNzMwMmRiOTcwNmZlNzBlYTViNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmJhOTM2ZWJkYjJmNWM2M2Y1Mzk1MjU3NjFkNjkzMzZmOGRlNGNlODE0YjUzMjlmZmVlZDBlYTczZGFiYjZkNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDkyNDkzY2ZlY2JkMjZhYWIxOWRjMGE1MWRkYTFlY2JmNDkyY2ZhYjgxZWQyMmRiZGE1MGU1NWQ3OTNlNTUyZCJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L388-L393",
+          "version": "repo-lines-v1:sha256:9da9ad0a8641db8333cb2a863f731c581bce6274b022f9b44f6f7747dc95b52f:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzRiMjAzYjJlYmNhMjNjYjQ4NDkxNTgyZjkwY2M5MmI3ZTVlMTRlMGJlNzFjYzJkZGUxYzE0NGI2NzZiYWNmMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzBlMmE0NjUwMDk1ZmE5NWQwZTJiYjQxYjJkYjI5MDk0ZDM0MDRkMjhjZTEyMzM5ZWM4OGJiNGI1YzViZThmNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTBhZmU0MDI0ZTJhY2YyM2I3YzkxMTJlNDNkMWRmYzRiMGUwZDBjMDhhMjU4YzA4NTBhMjM3NjUyZmVkYzEwOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGQ4YzJlYjJiNDMxMmI2ODI0ODgzZDMyZGQwMmU4NzE0M2JmODk2ZjViMDMwMTg5ODc4NDgwNjRhYWMzZjQwMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_06bce9f814c94aeabd183cf35ddf5231",
+      "statement": "A role can limit the files further, and so can agent-policy.toml for the models of one vendor.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/loop.py#L269-L269",
+          "version": "repo-lines-v1:sha256:ee3d62478761abb4526e5f47d0ef168a3d8085a690e13dd7bcb85ef05793a9b0:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWUzZDYyNDc4NzYxYWJiNDUyNmU1ZjQ3ZDBlZjE2OGEzZDgwODVhNjkwZTEzZGQ3YmNiODVlZjA1NzkzYTliMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWUzZDYyNDc4NzYxYWJiNDUyNmU1ZjQ3ZDBlZjE2OGEzZDgwODVhNjkwZTEzZGQ3YmNiODVlZjA1NzkzYTliMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWIzMTc1NzBhNDAzNDY3ZTJlNWM5YmVlZmQ0MDgxZmFmMjc1Y2YwZjZkN2RhYjg4NGRmMDlmMDcwOThmZWRiNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTRmODNhYjhjZTRmMmVhMDg1ZGZjZTIxNzQ3OTc3NjdiZGFjMDY0NTU1ZDEyOGI1YjA5YThmMzg0YTFmNjkwMyJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/policy.py#L19-L22",
+          "version": "repo-lines-v1:sha256:23b1eacfdead96dd90a3ef01ef6a63e613e5ab4c255494d8fbca07098fcc491b:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjY5YTEzOTc1YzI1NmVjODMyMGUyMDE2MDgzYzk2ZGY2MzdjYTNkMzViZWJkZTIzMTRiZWUzYTQ3MTFiNTZjYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjY4NjE1OTE4NTE3NTA0ZTFlYmEyMTA1ZTdhYzM5ODI1NzVhZWY2YmNhYjM3YjQ5ZTJmN2MxYTcwZmFiZDMyZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2YzOTY2MzBmN2YxZWRjNzIxZTZjMzc5NGM2NjVlYTU3ZGIyYTY1MjY0ZmE0NmNmZWRjNjQyOGRjMmIyYjg2MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODk4ZTZiMmY3MzAyMTIwNDZkY2Q2Yzk0YzcyNTA5YzE2N2ZmYTc1ZmRhOWQ1YWNjMmYzMjc4ODdlYTYzYTNlNCJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/roles.py#L52-L52",
+          "version": "repo-lines-v1:sha256:dfc3fa9118781740a0303aa843a03edb0eb2c51b8d3e7ffc820416d327c2f9b9:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGZjM2ZhOTExODc4MTc0MGEwMzAzYWE4NDNhMDNlZGIwZWIyYzUxYjhkM2U3ZmZjODIwNDE2ZDMyN2MyZjliOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGZjM2ZhOTExODc4MTc0MGEwMzAzYWE4NDNhMDNlZGIwZWIyYzUxYjhkM2U3ZmZjODIwNDE2ZDMyN2MyZjliOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTQxMmY0NGQ2MzZhZjA2MTMxMWUzMzMyMGFhNTc3ZjAzMDcwYmRhYzkzMzZjYWE2M2Y3MjFlMTFmMWM5ZDdiNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGE0OTY5NmE2NmNmNzkwNmEyOTVkNmE3YjlhZTUyNTlkOGMyOGRlOGRmNTRmYjVkMzNlMDNmM2I5NDkwMzY4OCJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L75-L81",
+          "version": "repo-lines-v1:sha256:accaeb847f0aaa0a44111b59cbfd3b27c5acf71db563bf421d0898fadde3ff6e:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjVhYzAwOWQyOWE5NmNjMmFmYTNkMjljODQwNTkxMGMxMWFmNWQzZmQ0MmU4NDY4YzhjYmQ1YTAxMzdkMDNlNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2Y0NDhmZjk4ODA2NjhlMWZjODdkM2RjN2VkOTFhZmRjMmRmZDYyZGI4YmNkNjg1OGUxZGFiZjQ3YTk2ZWM5ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTE4N2M3MWZmMzFjMTEyYTNkNTc5OGVkMzAyNmVjZTMwYWNiNjBiYTU5NzY1OTJlNTAxMjE3Njk3Y2IyYWRkOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjc0OTAzYTQ2ZmUwYTcxZTM1NGM1MjE5ZWYxYTU1NWE3MWI3MWExMWFlMjgzOTU1NDdlZjc3NTRjNzA4MTg3MyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_4dfb0aaaa74c4670b0e1374177af6f70",
+      "statement": "A project names the kinds of script that agents may write.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L31-L44",
+          "version": "repo-lines-v1:sha256:296bfb377283b1599b1c8e7e91154ca19fc7adf3bdbec5602df29d51f386d4ce:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YWNmMjM3ODg1MTEzNjVkODlkMzExZTFhOGM1YTgwZjU3OGNjZTA2YmNhYmNkY2I0NzI1YjAyOGI2ZDFlYmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlZjcyODUzYmUyYjllOTdmZjI3NDM5ZjdjM2E5NTMzZWU3OTYxZGUxZmNkNDczYjY3YjkzMjI1ZDRmOGVhNjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI5MWIxMDU2MjU5NTFmNGQzNjg0NzlhMjk3ODQ5NDk2NTBmMmRmOWU0Y2ViZTVhMGEzMzhkZTEyMzIyYjNkYTcifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L47-L49",
+          "version": "repo-lines-v1:sha256:56dce01470594d252d61a24032ae57128f81d91d3865d4e1e39d033a3d222a22:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmJhMzMzNTUwZTY5MzRhNTMxOTU5NDJiYzVhZDE0Njk1ZmNlNDY4MDBiNmQzYWRlNDgzNzYyNmQyNTMwNjNiOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGFhYTIxNjE4YWRjN2M2NWJjZDJkZGZmMjBkNTdlNmU4YTNiOWEyNGQ5MTU3ZDhmNjg4M2M3ZTRlMDU4OGE2MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDlmOTMwODNjMTk3MTIxYjk4MjcwMGJhOGFmYWJkMTcyMmNmMWQzZTc0MDQ1MDllODBlZmEyNzI0N2Y2MmYwNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjY5NmE5ZTQ0Yjc5MmJjOWFmNjk1ZGNkYTEwMmY1YzI1MGEyMjM0NWRmZDQwYjAxZDM3ZDdhODNmMTc4YTIzZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_a753e8ad6948479d9bf0d915c2e2ee1c",
+      "statement": "A script runs in a container without a network, with a limit for its memory, time and number of processes.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L203-L209",
+          "version": "repo-lines-v1:sha256:4c2eb4da3225d08820d24dffe004a3fd67fbb436ea779823f7fb38c3f174d0f3:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzAyMTQzZDE2NzNhMDFiYTU0NzE0ODk4MDRiOThjNzIzYzIzYzJmMjI5NGY4YTUwN2ZmZWUzYzdhNTQ1YmNkYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWY3OGIyZjc2MjcyOGZlMTk2NmNjZmE5N2M4OGRjYTUzYmJhNzVlNjU5OTlkMjdkMmE2MjM1ODg2MDUwZDhhNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTEzOTBjZTBhNDIxYTc1YzBlZWE0Y2IzYTc4ZjMyOTI3MTgyNDM1NzQxNjgzYTU2ODk5NDI4OWJjY2RjYTc2MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTkzYzEwMzUxMDBmZDczOTZiYmYxYzcxMzRhYmNjZjlmMmI3NTUxM2Y3NGJhYTMxY2UxMTc0YmY2MjZlNWUzYiJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L221-L221",
+          "version": "repo-lines-v1:sha256:97e256e8b01e452f6a4ec01096d7e2e118543aa931b7b679c80af9301edc7529:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTdlMjU2ZThiMDFlNDUyZjZhNGVjMDEwOTZkN2UyZTExODU0M2FhOTMxYjdiNjc5YzgwYWY5MzAxZWRjNzUyOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTdlMjU2ZThiMDFlNDUyZjZhNGVjMDEwOTZkN2UyZTExODU0M2FhOTMxYjdiNjc5YzgwYWY5MzAxZWRjNzUyOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTM0ZWQ3ZDA1M2RmNWM3Y2IxOGYyY2Y3OGY3ZjIxODNjZGIwODIyZTQyZjA3M2ViMmY1Y2E4ZDNkYzEzYTc5MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODI5ODNiZTFiYjU1NmNmYWQ5NTJlNGE4N2EzMGZkZjlhMDVkNTkyMTIwMzY4ODNlMTg5YTQwMDIxZGFiNjY0NyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_176cdf2d86ee478b85e8da93ddf0df04",
+      "statement": "A script is never root.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L239-L249",
+          "version": "repo-lines-v1:sha256:162a774747e4f03d54e7c1bd1d294a81e45f4af1694c2e401b5570e45862be24:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg4MzNjODE4NzRlNGQ1ZGEzZTA3NDFjMjMyN2Y3ZWI3ZjhhNmFlNDVjNWFiNWUwZjRlOTk0MGUyYmNhYTBkZDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkMmFlZjEyNmNhYWM4NDIwZmM5NDkwNzFiYzFiMmQyMzUyNGMyOTM2M2JlNTI5NDljMDkyNmZjN2QxMmIwNDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyMjBjMWM0N2YzYzFjNzRmNDcxMjQ5ZGNlYTFjNjliODhhYjZhYWM1OTA1YzQ4YzJiZDA0ODEzNzY2YWJhMjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkOWUxZWJmNDEyOTJlZmYxOTAyNThhMDJkZGNhNWQ3OTUyNmRlZmJkNzJjNDA4N2RhOTY1MWQ4YmMyODIxYzgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8c5d41bb10a24e6a90338ccd8d798dc4",
+      "statement": "It works on a copy of only those files that the agent may see.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L179-L192",
+          "version": "repo-lines-v1:sha256:59575b04d17dfbff1d744b1c254b50d661fc9400ddbf136a6c79023647eb1e88:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkOTUyNGVkMmRmN2QzMTEyY2Y2NzZiNmNlNDA1ZDNjMDFhMTYyOWQxZDFlNjY4Zjg4ZmZkMDcxYTVlN2ZjYzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiODE3Y2ExNDEyNGQzNjM5Mzk1MmY4ZjYyYzlmOWU0ODIxMmJjN2YzNGYzNzUyYWRjNDhlYTlhMjBjZjJlYzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY4MzIxYmZjZmMxMjNkZWI5NzAzNWIzZWMyMmMzMzU5YmU5YjdlNGZkMjU5M2ZjOWVhMzAyYjIzYTU5ZjQ0MDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYzMTAwMmE1YWVlMTAyMjJhMjFjMWQ5Yjk5MzliMGYyZTIwMWZmOTZkMzNkNmNhYWJhNjUzNzY0N2FmZDgzZjkifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L73-L94",
+          "version": "repo-lines-v1:sha256:e05a1521cabd12f9abea73d23e01e0bb34ffcd08f47ae3a6e755fd51b59868f4:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhNzFkMzJiN2ZkZWIyN2Y0ODkyNWViZWE2N2NjMzBlZTgzMDY2MjBhZWZhOThhYTMxYzJjMzAwNTcyN2NlMzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImExMzlkYTU1YzE5OGVmYWQ1YzExYzQ5MzEzNTE1ZDExYTFjNzFjY2EzOTRkNjY2N2MzZGFkYjFkNGI0OTg1MzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ1NzlkODYyOTE4MTBjYzBjNzE1NzNkOGYyZTk4YmQzMmExZDk2MTk3M2NjMmYzMGY1NjJkNmY3NzZjNmIxMWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU3YjI4OGQzOGJkMGVhZWUyZTRmNWViOWNjOGJmMTM5ZTBkZWQ0OWZmZjUxZWYwOTA3NWU5ZmRmZjFjNWQ5YzMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d9e1b840eb0b474daefebb7b91c3ca63",
+      "statement": "What a script changes is thrown away, unless the settings of its kind say that it is kept and the script ended well.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L234-L236",
+          "version": "repo-lines-v1:sha256:f445e930e888b663de960e766d2598aa4f1da6a73a8ea2a0c1a4edd2c44c72a7:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODg5ZTUwZDU0MzY2NDA3Yjk0ZjZkODAwNDI5ZGNkMzQyMjYyMDkyYmEzNGViOGQxZDc2OTVmN2VjNDBjZDdkZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTVkYTcwMjdjNDQ0YWI0ZmIyMWU2NWYyMjRkYmM5ZTE3ODNmZjAxODVkNzgyODJkNGUzYmE4M2FmZWQxNzI2OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2JhN2RhNTM2OTMyYmI0MTJlODU1OWQ4NTE2YzA5NDA5ZjliMjllNWIzZTBlOTA0ODFhMzY2MjI4YjA3ZGQxOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGQ1ZTJkMTMzMmRhZDhkMmNhODFiNDYwZjMwYmQ1NDliZTk4ZTA5MmIyZjJmYzQ1NDJjM2EyMjMzMzNiZWE3MyJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L52-L65",
+          "version": "repo-lines-v1:sha256:8ba94be2a446a3e3b5eb1a6a156aa9e782848c1cbe7df757404fe942b85163e2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxMGIzZDJkMjFlYTJkYjE2Y2UzYTYzZGFhYTU4NDlkNDNlZjA3NDFmZjM2NzkxODI0MTVkNmVlNzBkY2RiMzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwYzFmMTg4ZjE0MmVkN2E4MjQ2ODBiMjA3MTcyYzU1MTliYzYxNGE0OGZkYTdjZjE2N2VkYjhkZGY3OTk1NmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBhZDA4NWIwN2MzNjBiN2M2MjAxNDdiZjE4YjI2OTA4NmJmNjVlMmE2ZWY4ZGUwODkxNDQyNGI3ZDUxNDFlYzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyY2U3YTJjYTY5YTFlNmYwNjE0NTIxMjU0ZjMwMWRlOTNjMzYwM2NkYWRhNGIxYjdmNDRlZWMwN2YxOWM3YjUifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L97-L125",
+          "version": "repo-lines-v1:sha256:4f55e918b331e6a1e90df0ac004f892e1a41eb73ade69d6328cbfa0519cd2ef0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliMWE2NjI1ZjZlYzVmMWM1MzM4YjhlOTBhYWFkNWZkNzY5MTA2MTY3MTY3NTUzMDg4ZjdkMTY0ZmY4NTVlODgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlZjI5YjgzZDRmYzM1YzQzMDAyOTI4ZjY1OTk3ODg2MzljMjcyZDZiODM1MGZiM2I1YTk5NjJmMzEyMzJiYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY1ODk3M2Y0NzU4NzAzZjM0ZTFjMzVhYTE4NmU4NTY4OWI0OTUzODUzZTUwYWE1YzdiZjE3MjZmNDdhZjlhMzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBmM2E0OWQ4YWJmZjQ5ZGUxYTFlODg1NjU3YTY4YWM1NGU1OTYwNTI0YmQ1NmMwZWU2NjVkNDIxMzk0ZDM5NDIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ffbef31fb5e04e68b89ec9a3835b9293",
+      "statement": "A kept change goes by the same rules as one of the engine's own tools, and if one of them is not allowed, none is kept.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L262-L303",
+          "version": "repo-lines-v1:sha256:506b204c01771835673f123b9a2224e970aa1f9a1b003e19eaf066ff291d0aa9:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmZTBhMjc2OWYwMzZiYzFmZjJhZDgxZWZlZTMyNWI4ZjE0NWNlZDVlYzA5ODRkNDMyOGFmZjhkMDEwOTY5OTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkMjQ2MTdkZDU5ODNlMDE4MzI4MTJlNDA4ZmFmNmVjMGFhYzg4MjMyMGViZDliYzcyNWIzNDRhZGMwNmE0MzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQxOWYyYjg5ZDE5ZWI4NzYzYTcyOWE3M2FhYmFmN2IzNjhhOThjZThiZTE0ODEzZGIxNWQ5M2VmNjc0OGUyZTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBlMjc2NDc1MGZkODkzOTY4MWU3NWJlNDZhYzNlNzRhN2Y0OTNjNDJlZTUxMjM0N2EwODhjZTJjN2I1ODNkMWYifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/sandbox.py#L338-L346",
+          "version": "repo-lines-v1:sha256:a25e9a82a1b38deccb0d6b2bed30171a90b902331cbc98ae9e7f6e77d4f76278:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZThiZTFlZDY0NmJhY2Q4YTc3YWQ2NjZmMWY0OThiYjFjMzNlNGRkNzg5NTAxZTY1MWI0MDdkZjE5MTE0NjA3MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDg5NjY0OTQ1MjBkODRiYjI0MzZiNDM1MjIwNzgwOWU3MWZhODRkZTBiNWU0MTFlNzYxMDYwYzQ0NjRmZmQ5OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmVkMjcwN2Q1NjgzZGQ4ZTM2MTU1ZjU0NjI3YWIxMjAwZGEzZWM1NTVjOWU4OWQwOGFjN2NlY2ZjM2U0Y2E3YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWM3MmZhYmRiMDM1MWRmY2ZlNTNkNDAwMjc1YTI2ZGFhODNkZGExZGYxMzgzYTczNWM5MzRkMDA2ZDBkMmFmZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_ec73433acf2944b68b6b779f1ce87bb6",
+      "statement": "Before a tool that can change something is used, the engine copies the files; if it can't, the tool is not used.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L199-L208",
+          "version": "repo-lines-v1:sha256:99c52e5cb5728cd448403c5f37eda93fe53ae6233693199dc4c10f1201ed72c9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwYTBlYjVjNGE0ZThjZTQyM2Q0ZjA1ZjI1MjRmNmFhNWJhNzQyZWMzNWQ5ZGFlNGRiNWIzYTIyY2NlY2YxNDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4MzJmZDZmOWZmYWQyZTljY2JkNTAyZGQzY2M5NTVlYTUwZTA2NzFjZjNjZjhlMTYyOWQ5MjhiYTE5NDQ4Y2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5NjExZWNjZjI5OWFiOWM2NzYwOTMyZmY2MWZhZmU4ZGQ1NTI1MTFjNjI5YjY5MTlkYmZlNjZiMTA3YTQ4N2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIwNmFkZDcxNTFjZjMzMzIxMzlmYTFiMzFlYmFjZTYzNjM2MjE2NjRhYzk4YTEyYjY5ZmIwM2Y2MTg2YWE0MWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a5208124ea084a149d775dc4d8dd5e3d",
+      "statement": "Afterwards it copies them again, and the outcome names both copies and the files that differ.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L213-L220",
+          "version": "repo-lines-v1:sha256:c80dd52e63863ad535f1fe8dd364cddacfd36ac29282f7e941cc89e25f693055:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGM2YzU5YzM1NjYzYzE2ZTExMDhlYzY2MDZlMTA3ODU2NGJiYzJmM2MyOWZiMjNlY2I2M2IyNjk0OWZlYzUyMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmIxY2M2ZWExMWFlZGMzMzBiMzQ2Y2Y5NTIyMmNhZDQwOTJjOTRjZDc2OTM2MzI3NjBiMzBjZmI2OTI2NjA5OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTdmZWMwZTYyNWQ5OWNmMjBkYzhjY2IwNmFlZGY5MjZkZmE3MGE5ZGZiNGNmN2ZlODlhODU2Njc1ZmFiZjRkNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTIzMzIxZDkzNzk4N2FiM2U2OThjN2EzYmExZDNkMmY3OWVlZjU2NjYwZTk2Njg4NGU5NGFhNDk3ZjllODg2MCJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L74-L91",
+          "version": "repo-lines-v1:sha256:dc52d48c0e5e9dea4c63e1882e1ec20dcfb921a90f2ef204b815c54dbfbed132:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2OWExMzk3NWMyNTZlYzgzMjBlMjAxNjA4M2M5NmRmNjM3Y2EzZDM1YmViZGUyMzE0YmVlM2E0NzExYjU2Y2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmOGVlNmNmYzZmZGI2Y2VmYTJlZGY2OTcyZDI4ZTVkZDMwNGRkZTJlZmFhMGI4YjVlZTc3Nzk1YzZkZjkzNTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI2YmU2Zjk1Nzc1NDQyZDRjZjZmMTZlOTA2MWIzZjNlZTQ4NzI3YzhlZWE4OGEwMGUzNmRkZjQ5ZTdiZmEwZjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcwY2UzZjI0YWI0N2MyZjVhOWQzMzdmMzc3ZWQ4NTczZmE1NjU4NDA3NjQwMmYxYWYwNTRhM2RlZDYxOTQ2MmYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3607f56c98034616aab25e715816ce0f",
+      "statement": "If the second copy can't be made, the outcome says that it is not known which files changed.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L214-L219",
+          "version": "repo-lines-v1:sha256:744954f95bd9899d2b79f4ee0e9977f7aee0afdaf1eede1025a30376e5a92ff4:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmRjOTgwMmYwZjAxMDNkZjgyYjI1N2Y3ZGZmMDUxNTU3NjIyYTMzZTI2Yjk3MjIzZjYyYTBmZTVlNTRkZGJlZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTAxYmUwYjllNzc5OTlhYjAzZTc2ZjEwOGQ3YjI5NGU3NWFjN2RhMGU4ZmI4MzUyYzUwYTI5ZTY2ZDAwYWE4MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmQ1NmQwODVmZGJjY2IwYjA4NDM1OWMxMTE1M2I3MDBmNDNjOTU1M2I1NmY4M2Q5N2UzZjRkZmUxMTk0NzU4MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTJmNGU5MGI4YThhYzhiNjFhN2Q4OWQ1MjA0MzNiYzIzNzQ2YTQ2NTU1ODA3NjlkZDM2ZmQ5OWM5NTg4YTgyMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_0650a9e63d154f2f8b78081f18932938",
+      "statement": "Only the checks at the end of a run go on if no copy can be made, and then nobody can tell whether they changed tests.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/proof.py#L106-L115",
+          "version": "repo-lines-v1:sha256:1d46e007918acd386753b7e6d061d6bc472a695d658fa480fb8ccdd262d34a78:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjYzA2NjBkZjY2OTQ1MGNjMmI4MGM3NDRjOGEyN2EyOTM2NjgxYTFiOTE1YzVjOTBjMTk3YTY0ODgwNTc5ODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0NDJmOTliYWVkY2JmYTE4NDdlYmY0YzYzZDE0MmE0YzIyMjcyNTE4NWUyYmE1ZGVlNTI4NGZmMjAwMmM4YzYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdiYmZiZjQwM2MxZWFkMzM4NjcxMjdjZWQ0YTQ5ZmQwNGJlMWY5ZTVlY2JlZGI2NTYxYWRkNDFkNTJhNWNlNjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhlZjFiODUzNTA5ZTVhOWE5NTAyYzk3NGIxMzFiYzE4ZjQ4YTBlZGFkMTcwZWQ5MjhhOGJlNjk1MzdkZjFmOTgifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/proof.py#L56-L68",
+          "version": "repo-lines-v1:sha256:8d06fedf5ebd20a2cbe71c336eb4393ab1c52b066d45821888b3830988318378:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkODY2OTNhZTZkZjUyZjk0YzY0NmRiYTY4MDJkMTQxY2FjMTI4YTFhZmNlYTEwMzkyYzlhZTJiZWYyNDdlOTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkODk0ZTNlZTVjNzU1MTg0NTE3OGMzNjBkMGJlMTA4ZjFiNjg2NDZiMDIwOTZlMWE3ZjFjNmEwMzhhMzIwMTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA2YmNkYjEyMTBhOWMzYTk2OWI2MmIxNzg5Y2MwYjA0YWYyYTRhZjdlNDI0OTkxZGMxZmI4YmIzMzBiM2MwOTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ1Njk0Y2QwODRkYzczOTMwMTBjMzRiNjlhZjdjNGY1YjNhODU4NDI2NDEyNWMxYzk2Njk4M2VkNGVhOGQ0ODAifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/proof.py#L70-L73",
+          "version": "repo-lines-v1:sha256:0e3220c36dc9ec49893ac27d5680abcb12684257bf0b35522c40b0237f60c847:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWYyMzM3OTE2MjYxYTI1ZGQ1NTRiOGRkZjkzNzQ2YmY2OWExODQzYmI4NzVhZDlhZWYyOGU4N2ZjMTI0OGVhNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGU4ODI4ZTY1MWY2YzUzZmZmMDk4YTI3ZmE3YzNlNjA5YTg5ZDExNjQ0NTM4NzA3Njg1MTNlNjZhZDE0ZmU1OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmZmNzUwYTgyNGE5N2ZhYzAzYmZjMjdhNDkwZWVlNGE5OGNhODVlMzdkOTdlYzBjMmYzZWUxZjFjZDQxZTYzNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTU2MTIwYmQzMjhlM2YzNTljMGFiZjM2NTlhZWQxMDMyYmIyYTNjZGMxMzQ4NGQzZTg0MTJmNDY1NWRhNGI2OSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_009d4ec8bb4040c7b0b5b7de971f9413",
+      "statement": "Git keeps the copies in a repository of their own, .agent-cognition/undo.git, and the project's own history is not touched.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L152-L178",
+          "version": "repo-lines-v1:sha256:daf18188da0ce15e5fdbabac6a3cf5e00ce9529a007e8eeb37b9b03c9deea1cf:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmMmE0MGE5OWU3ZTQ0ZDY0YmZjM2EwM2QwOWE4ZWIyNmQwNThmNjcxNmVkY2NiNTU1ZWRlN2M1YzdiNTdkNTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI3M2Y3OTcxY2Y4YTA0MjNmNzIwMGYxYWY0MzY5MGMyNWRhNjM4MzlkODFhN2E3NzY0ZmM3NWQ3MDcwNDI3MWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg4YzM5ZTgyODBhYTQ4OGFmZmEwMmE1MzFlYTg4ODg3YWZkY2QzYzJkYzU3OTdhMmM4MmE5OWNkMTkzODBkYmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYzMDY3Y2RkYmE4ZTMwYzFlZmJkMzJhYmE5MTYxNTcxZmQ5ZjExNmVkNzRmODA1MTI3NjY5OWNkZjk2ZGE4OTEifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L24-L25",
+          "version": "repo-lines-v1:sha256:a0b36ea6a07a08245d02e676dc04b5e1e1ebda3ca47fe932bf039e7d5ccdbf5f:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTlhMGI5Njc3ZmY2MmMzMDhmODY0NjkzYWY5ZGQ4NWM3NTE3MTg0ZjRhOTc1YTU3OGFmNmQxNGNlNmFhZTdiNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2VkMmNkMTVkMDQyYzJkOTE2NDE4ZGFhMmIwMGJkYzlhOGYzNDM3ODY1YTUzMDlkZjZlN2IzZDY5YjdmZTBlMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDk3ZmZmMGZkYjQ4NzE0ZTgzY2I4NzY2ZDc4ZDE3ODE1MTNiNDFlYjAwODA5NjZiNzkwODAwN2M2ODRlOGI1YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGNmMzE2ZGEyMGFhOTdkMmJmMTIwMDcxMTkyNjc4ZDA3YmJiYzZhOWE3MmI5YzYxODlkZjNlM2IyMDBhMzMyYyJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L367-L402",
+          "version": "repo-lines-v1:sha256:10d31eea6c0c9b8ea2dd3814d9ce5c066de2a879ab64391721b2411063ad8d95:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1NGUxNmJkMDIyNGU5NTI5MTFkNTU0YmYyYWE2M2Q4YjFiODA3MmIwM2JhMmRlOWEwOTNhMzc5ZGZmYjZhZTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZlZWVjNTZmYWVjNDYyYmYzOTZhNTI5NTNjMjliZGM5MDg5OTRiNGUyMjZkYTgzMjViY2E1YTM2YWE2OThhYmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzZDA2OTRhYTFmNDc4MTIwNGQ3MGE0NmRmYjY2ZWRkM2ZmOWY2NTkxYTE1MTFmYjAwZWM5YTExMjg1ZDY2ZTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZiYjM5NTY0ZWVkZjczYTYzMzcyZjljZjk5NGU4ZTkzODk1MGQ0OGY1NTY0NjFhYjM2MTEwMzM0NmIwMjVhYWUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_923500acb4ed4a68858d912251c60d4c",
+      "statement": "A store that came with the project, such as in a clone, is refused.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L134-L145",
+          "version": "repo-lines-v1:sha256:b17d560c7944aa06a2aa49123255a64a7f08d86739ab9a36b82baf33c6dd0038:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2YTk4MzhjOTY0MzQ0OWVmYWZmMDgzNDE4YTc3NjJkMTBmZGE4MzUyOTA4OTI1MGQyOGIzMTk0Y2FjM2JhZjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4NTAzZDRhZTFlZDAwMTc3NTdlYmYwODdjOWQzMzg3ZjZkOTRkMjY4ZTViM2I2MmI2YmZmODM4NWFkOTYxOWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4NGI4Zjc4M2M3N2M4NTc4NThlYzJjZjk1NWZlZDMzNjhkOGRmZDI2YWVkZGMzOTkxM2NiMjBiYWEyMDY4NjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZkM2QwOWQxMDcxOGFjNzcwZjI1NzU1OGZiYjUwYjkwYmY1ZDVjNjI0MjQyMmY1M2JlNTQyOTZhOWQxOGM2OTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_da742720e8f24f0984406913ca3250c7",
+      "statement": "The first part of a copy's name is the same for the same files.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L31-L34",
+          "version": "repo-lines-v1:sha256:0dd292d0cc1bdb190b1ede7df0325bd849b6523214dee3045624818b23fa3f89:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTc3ZDIwODM0MWZlZWI3Y2EyNzMzNTAzYjkyYTEzNDA0YzYyZTBmNjRiN2Y3MTBiMzM0MjA0MDYzODY3ZmIzYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjk2NmVjM2E0Njk4ZTkwZGVhMGY2MzQ1MjU3YTQ0NmIyMmQzMjI5ZTBiMTQ4ZmQ1ZGZiZmM3NWVmNTQ1ZGNlNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjQ4ZDdkMTQzZThjZGI0MjcyYmRhMDc4YWM5ZDk1MzhiZTMwMGM5YjRiZjMxN2M5MzM0YjY0MjNlMTYyMzhjZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmUwZGRhZTg5ZDM5YjViMmFkZGIxMWU4YjlhMmJlNWIyMjQ0MGNiZjQxMWY3ZjVkYzViNzJhYzUzYTNiMDg4ZCJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L405-L407",
+          "version": "repo-lines-v1:sha256:5942177c402e6071ad4b48a359cf9c8497255e2cdbafc8cf06b4149e8e8e3f73:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODAyOTI3NzliZTdiYzg1YTNjNjYxOTA0ZDQ2ODE0N2Q4NDkzNWNjYTI1Y2Q3OTk4ZDc1MzVlNTlmNTQ2MjAyMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTZmMzc4NjU5NTZiZmExOGQ5YTI2NGIyZjU3MzQ3NzJjMThhMWFlN2YyYzQxMGNkNTBkMjRhYTBjYzgzZmYyMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGRmMDQyNWZjNWI5ZGY3ODlhODBlNDdkYzc4OTc3YTY1NThkOGNkYjhhNTdhYTEzMjM2NjMxZWE3Y2Q5ZDk3NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzcyZjc2YjM2MGMyOWVjMTUzYzYwMjA1MTU0MmFmZTc0YWNlNGI3ZTA4OTlkZjA2MWU0YTQ1NDIwYTQ2NzgyYyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_df19b20dcf974d01a3d7c67734bc5dbf",
+      "statement": "If a command whose changes are labelled as undoable changed what it may not, or nobody can tell, the copied files go back to how they were before it. What a permanent one did stays, in the files too.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L210-L222",
+          "version": "repo-lines-v1:sha256:394035823ec0bd509f88f184719db79913bedefa84a7a43ad02ee66e334b612b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNjZWU3YTQxYjQ5NTE5M2VhZmE0MjJhMTNiZjdiOGUzMmJhZTY4ZTgzMDFiYjg4MTE4ZTE5MDg3ODRjMTYyMTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4ZDFlMjE5YjA0YzczYzZhYjljNmJmNmI5MjI1MzQ4NWI2NDQyNmEwNzZlN2JkNzRkYTM3YjczMjNkNzk1OTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5NWVmOTc0ZDUzNzMxOGVhNDkyYTdjZTQ0ZWU2OWM4N2EwY2M5MTY4MTI4YjJiZGFlNmNkNjdjMjdlMDYzMTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAwNDI0ODNjZTk2N2JjMTgyNWE5NTEwMjdlODUxOGYxNzRiYTQxNzI2YjAyNmZlMjE5OTZhNmIyZjEwODViMmMifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L245-L261",
+          "version": "repo-lines-v1:sha256:532cccfb0cf26c42c71a01d53da06ff1ec6b177aa5e759a217575c8dc06520b4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5ZjkxZTkxM2QwODU3OWJjYTEwZWJlOWJkZWU2ZjA1MGU1MDNhMWIyYmJjNWNjNGVkZTdlOWRhMDhmOWJmZDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhiY2MxZmYyOTQ3ZTIyYTMxMDg4OGQyZDI4ZjhkNGIwZTgzOGFjZWQ3MTA2NDY2ZjljMWYxNGNjM2ZkYzQwMTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhhZTdlMjRlMWNjNDBkMmQ2MDBiMGYzYWQ0Y2FlZGY4MDg4MGIxNjczZDgwYTU5NDA4ZjYwNjEyN2ZiM2JhZjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiNzcxYjgwZTcxNzI1YmYzYTUyYTMyMDQ3ZGUyOGYwODQxOWYyOWFiYzE5OTVhYzA1MTgyNDVlYzM5YjIyOTkifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L111-L119",
+          "version": "repo-lines-v1:sha256:ddea6ba4fed0291978fd23b433e7b13ee483a89664160ddd8560e826c557c526:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjVjYTMwZTVmZTQ0OTdmMWU3YzIzNGRlNTBiYjM1ZjMxYmU3MWI5MDg5MWMzMzRjOGRkMDA5ZjBkYzhmZTRmZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2VhYWFjN2I5NWQ3MDM1YzJhMTJjZGM3MzJlNzhjMDcwZDAwNDhkMDljYjVjODI2YjFmN2Q2ZWVlYjFmNjVlNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGVkMGZkMzIyZDQwNDQ3ZGRmNjM0ZDA0ZjY3ZDAyODQ0MWQ5N2EwMGE1MTg2ZGUxOTRiYWYxMmQ4NWU4MGU0NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWZjZjMxYjUyYmFlZTM1YTczMTY0ZTVhOTM5MjViOGVlMjc5Y2RjY2NmOGU4Y2ZhYWYxYTljZmU0MWE5YzliMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_04374569fe334a0d9090dae20bf35208",
+      "statement": "Toolbox.undo brings a copy back, and keeps what was there until then as another copy.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L179-L189",
+          "version": "repo-lines-v1:sha256:d81eac4341ae8670b4561c8b308c97acf7ce015900d1fe692b46b843b989b68a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA2MWI4MWUxZTk5MTk1M2FhYmQ1MDdmN2E1NzFlNTc1MDE1OGM2ZTVlZTM1MDEwNjc0MTg0MGM2NDljOWVmMzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE5YjE4ZjJlMDBlYmJlNWIxNmM4Y2I0M2QxMmEzYzAxYTIwYjJiMzZjMTNiYjUyYjBmYmJmNzUwYTgzNWI4NTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU2NzI1ZTdmZjJkMjAwYWQ0MTFlNTExMWY2YTdiMDE4ZWYwNDk5MDlhNGU4MGE1OGFmYjBhY2IwMWExODg3N2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1N2NhZmZiMmJmOGYzMTQ1Mjg4ZGU5OWRiOWVkZDU0MmUyM2E1ZWRjNDBlNGY2YjQ5MDcwZmRhNzc0MDgzZjQifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L77-L95",
+          "version": "repo-lines-v1:sha256:82456c69c5f286ad32bffa5d09e2708b29f6c17ceb5c70679c081d51108e77c8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkOGRkNTlkMGYzYWJmNzM1NTNhMjNmMTYzYzBjOTE1MDM1NDE1MzY0ZTUwNGNhODdiZTRlYWY3ODkzNjUyMjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxZTM3NDAxYTcyM2RmMWZlMjYwZjUxMDIzOGM0Y2JkODMzNjUxNTFhYzkwNmE3NDQwZTdiZDNlYjFmNzY3MzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ5YzcyNDYwY2U2NWJjMzQyNTNmNDhjMjhiNGEwMWQxYTE5MzQ4YzlmZmJmNWQ4YjQ5NWM0NWUyYjVkMTM3NTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg2Yjg2Mzg5MDUzY2NkYTE1MmZiNzFkZmUyMDQ5OWViMGRiZGEzNjNhYjllMWE2NWEwN2E1NzhkYzY1ZDgwNDAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_681950d611ab4bd09f419946b326df8f",
+      "statement": "There is no command for an undo.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/cli.py#L105-L200",
+          "version": "repo-lines-v1:sha256:6a36a0e6e4c659c90909041d32b42a05e54b71576b52a913d6eb22779d84f3d6:eyJzZWxlY3RlZExpbmVDb3VudCI6OTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiM2FhNzIzMDEyYWY3OTIxYTY2NjMyODU5ZDZkN2IyZDU0ZWY4NDJkYzEwOTY0NTZkNmNjMWUyMTEwOWZmYTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxMDhjMjdkMjU0ZDZiYmNhZTUyNTgzN2NiYWM1MzdlM2U4NjBmMTlhNTY4MGMwYWE0ODIzYjNiM2E0YWM2NWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYzNzI2Mjg3YWNmZTIxODQ4YWU0ZTAxZDAzMWUwZmEzNzUxMzAyNGQwOTY4ZDQ0YjNiZGI4OTIwNmE1NDlhZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxY2M3NzE4MmRiNzg0YTUzMTNjNjdhMjI3NTQwZDE2MGIwMGQzMTBkYmJlYmYzMDUzNDU0YTA4YzdmMjg5YzIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_de4ed430e2ce490f8381d9c29e37095b",
+      "statement": "As a rule, a copy leaves out what .gitignore names, folders such as node_modules and venv, and repositories inside the project. But before one of the engine's own tools changes such a file, that file is copied too, and if it can't be, it is not changed.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L199-L208",
+          "version": "repo-lines-v1:sha256:99c52e5cb5728cd448403c5f37eda93fe53ae6233693199dc4c10f1201ed72c9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwYTBlYjVjNGE0ZThjZTQyM2Q0ZjA1ZjI1MjRmNmFhNWJhNzQyZWMzNWQ5ZGFlNGRiNWIzYTIyY2NlY2YxNDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4MzJmZDZmOWZmYWQyZTljY2JkNTAyZGQzY2M5NTVlYTUwZTA2NzFjZjNjZjhlMTYyOWQ5MjhiYTE5NDQ4Y2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5NjExZWNjZjI5OWFiOWM2NzYwOTMyZmY2MWZhZmU4ZGQ1NTI1MTFjNjI5YjY5MTlkYmZlNjZiMTA3YTQ4N2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIwNmFkZDcxNTFjZjMzMzIxMzlmYTFiMzFlYmFjZTYzNjM2MjE2NjRhYzk4YTEyYjY5ZmIwM2Y2MTg2YWE0MWEifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/actions.py#L347-L379",
+          "version": "repo-lines-v1:sha256:46eb7ceae981c90ae74e8e8d5443155c4f07478ef893516ad1277856fc394f23:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU1M2NmMTYxOGRiMzY5ODk1ODUxMTI2ZjU1MDY2YzUzNzA3YzMyN2I4ZGU3N2NmMGFhYzQ2MGExNmY1OWYxZTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YWNmMjM3ODg1MTEzNjVkODlkMzExZTFhOGM1YTgwZjU3OGNjZTA2YmNhYmNkY2I0NzI1YjAyOGI2ZDFlYmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4MjI4MDgxMzBmNWM0YWMzY2ZhNWJjZmJkNTdlM2ZmNTg0MjdhMWQ4ZTFhY2E0Y2JlMzgzZGIwNTcwZTI1ODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE1N2UxNDdiOGQ4NmE2NDVmNDVmYzE4NmEyMWU4MzNkY2QyMTVlMTM5Mzc1YTQxZGI4OTYwZmFmODA4MDY3NzgifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L130-L131",
+          "version": "repo-lines-v1:sha256:ecf8618e3cd850fbcf4a1ffb3fab38b919a346300fd3ad890d47ba12851acf9f:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDJkZmIwNjgzMWZlNmRjNTg2Yzk1MTkwNGY0YzYzZjY0M2Q4OWNlNmMzOWZiZmI1NzlkNjhhMjE5ZmJkMWU1YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODUwMzkxZmQzZmM0YTBkMTY2Mzg0Mjk4MmM4Y2U2NDNiYzI3YmI2MjkxZDg1NGYwMThkNTAxOGExNzMwYmQyYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzgwMGRhNDhkMTc5ODgxZWQ5YjI4ZTRkYzcxMTBkMjE5NjJmMmQyZGI4NGNjZWJmZmE1ZDYxNWZmNWY1NDZkZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzQ4MWU0MDQxODFiZGRkMTE5ZWZjMzk2MDk4YjllYzExZTU5MzQ1YjhlOTY0ZWQ0OWVlNDRlNThhZDQ2NzBhNSJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L152-L178",
+          "version": "repo-lines-v1:sha256:daf18188da0ce15e5fdbabac6a3cf5e00ce9529a007e8eeb37b9b03c9deea1cf:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmMmE0MGE5OWU3ZTQ0ZDY0YmZjM2EwM2QwOWE4ZWIyNmQwNThmNjcxNmVkY2NiNTU1ZWRlN2M1YzdiNTdkNTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI3M2Y3OTcxY2Y4YTA0MjNmNzIwMGYxYWY0MzY5MGMyNWRhNjM4MzlkODFhN2E3NzY0ZmM3NWQ3MDcwNDI3MWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg4YzM5ZTgyODBhYTQ4OGFmZmEwMmE1MzFlYTg4ODg3YWZkY2QzYzJkYzU3OTdhMmM4MmE5OWNkMTkzODBkYmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYzMDY3Y2RkYmE4ZTMwYzFlZmJkMzJhYmE5MTYxNTcxZmQ5ZjExNmVkNzRmODA1MTI3NjY5OWNkZjk2ZGE4OTEifQ"
+        },
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L180-L188",
+          "version": "repo-lines-v1:sha256:672a793e2940c7034f0e79a476b8e87bfdaefc8fe268ce7f676a34b0b21dbf0f:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWJjYmQxY2M1ODQ5NWYwOTZjMTAxMTc2MzU4OGVmMDhlMGViM2E5MzFkNmMzMTk0ZDE4YzE2ZGE5ZGJkZWQ1NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjdiN2ExNjE1YjAyNzk0YmM1M2NiZjRmYTQ0NDZjZTcyMGZkZmVkZjRlNjk2YzRlOGI3NTEyNjk5YzJjOWQ1NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGMyMzVmZGZkYTRhYmVkMDI1Njc3MTBiODUzN2I3NGM4YTNkMzNlN2ViNzk1YzkzNjk2OTBlMzNlOGUzNDljYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWI2YmJmYjkzM2EwMDhkY2M3MDM2NmY4MWZhZTZiZDcwZDI2YjJjODc2M2EyYzEyMjdkMDVjMmI3NTU3ZWE0MiJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L200-L207",
+          "version": "repo-lines-v1:sha256:f3389aefd9ce37c3a5141bca9277776a5d6be1cedc4c77449b3e5c27ac846625:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTkwYjYzMjgzZDliMzVkMTY3ZmI5Njc1NDUwZmI3MjAxYTYxNjU0MTZjZDg4YWViMmJhM2IxZmRlNGRlN2YyMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWEzNTQ3ZjllMDQ5N2ZiYWMyZDM3ZGIxZWZhMDVjNzdmMmJhNjQ4YjFiMzc4ZjJmYzViZGRkNTBlYzBiZTEwZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzlkYzIyODNmYmIyM2YyMmNlMGM3ZWIzOTM1NmVlMWY5MjVhMjFjNjhmNWZjY2ZlMmY1OWI1ZGVmNmY0N2ZkNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjE0NzkzNDZhNTZjMWZiZGU1NDViM2I3MjM4MWM0M2I0NWM3ZGY4ODg2MDUwNjgzNWE2ZTNlMmY0ZmFmZDQ5YSJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/snapshots.py#L209-L217",
+          "version": "repo-lines-v1:sha256:20510262f2abd4baca9530415c6f20de3c1ae9a4501a1749cf10b76c86aeb3de:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjE0MTRiMmIxZDQzMmI5ZDY4NzM4Njk4MDZjZjZkOWRhOGUzNWQ2ZGU1MmQ2NDk4NmQ2YmFkMTNiNzk2OTc4NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjFhOTA3ZWY5ZjhmMzFkMzZkZjM2OGRiYzNlNmQ1ZDJlZjM0MmQxZmZkNTQyNjFkYzQxZGNhNjMyOGIxY2MyOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjYwMTAwZjAyYzUzY2FjNjM5MjI2MzY4OTdkNGY4ZjcxMWE0YWRlMzcxMWNiMzk1MmNmNjA2MmI4MDYyZTIwZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzRiMWY5MzA2NjdhY2RlZTFkNzBkMjVjMmM3ZGIzMjJhZWU3YzA1OTE5YTFiYTZhNjY2YzhjOGY1N2IzMjliYiJ9"
+        },
+        {
+          "resource": "repo://src/agent_cognition/workspace.py#L42-L42",
+          "version": "repo-lines-v1:sha256:9878ff68bf4929fabc682f5c427c3c275e956618ffb39ff8e5e6f9e2ad015ae8:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTg3OGZmNjhiZjQ5MjlmYWJjNjgyZjVjNDI3YzNjMjc1ZTk1NjYxOGZmYjM5ZmY4ZTVlNmY5ZTJhZDAxNWFlOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTg3OGZmNjhiZjQ5MjlmYWJjNjgyZjVjNDI3YzNjMjc1ZTk1NjYxOGZmYjM5ZmY4ZTVlNmY5ZTJhZDAxNWFlOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTFhYTcyNThiNGY2ZWRmNGI5OTZjMDdlOTcwMjc4MmEyNWE4ZjZjYTNlN2JhZTQ5M2QyZTZjMDMxZTU3NmYzYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTY3NzJlMTQyNWE2ZmJjMTFmZTg3MTBmZjc4OWViNTVkNDk5YmMyNmU5OTYyYTFiNzUyZGIwNmViYmY1YWY3ZSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-27T15:57:14.187Z"
+  }
+}
