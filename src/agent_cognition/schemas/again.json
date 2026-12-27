@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:again:1",
+  "title": "A new attempt",
+  "description": "An attempt in a run has failed, its changes to the files were taken back, and the model begins anew: the data of an event of the kind again.",
+  "type": "object",
+  "required": ["v", "attempt", "most", "why"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "attempt": { "description": "The number of the attempt that begins. The first one is 1, and has no such event.", "type": "integer", "minimum": 2 },
+    "most": { "description": "How many attempts the run may have.", "type": "integer", "minimum": 2 },
+    "why": { "description": "Why the attempt before has failed.", "type": "string" },
+    "report": {
+      "description": "What the agent was told when the checks last failed in that attempt. It is empty if they did not. It is left out if the new attempt is told nothing at all, not even that there was one before.",
+      "type": "string"
+    }
+  }
+}

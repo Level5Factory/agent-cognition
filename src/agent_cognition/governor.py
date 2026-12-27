@@ -13,7 +13,7 @@ from typing import Any
 from agent_cognition import actions, contract, models, schema, snapshots
 from agent_cognition.actions import Action
 from agent_cognition.events import Event
-from agent_cognition.points import Part, Say
+from agent_cognition.points import AGAIN, Part, Say
 from agent_cognition.settings import SettingsError, table
 
 NEAR = 0.8  # of a limit: from here on the agent is told
@@ -89,6 +89,9 @@ class Governor(Part):
                 self._files = f"after event {event.seq}"
         elif event.kind == actions.UNDO:
             self._now(data["to"])
+        elif event.kind == AGAIN:  # what was used stays used, but the new attempt knows nothing of the one before
+            self.used["failures"] = 0
+            self._tried.clear()
 
     def before_model(self) -> Say:
         return Say(stop=self.stop(), note=self.near())
@@ -96,13 +99,16 @@ class Governor(Part):
     def before_action(self, action: Action) -> Say:
         return Say(stop=self.stop(begun=1), refuse=self.repeated(action))
 
-    def stop(self, begun: int = 0) -> str:
-        """Why the run may not go on without a person, or nothing.  An action that has begun is counted already."""
+    def stop(self, begun: int = 0, besides: str = "") -> str:
+        """Why the run may not go on without a person, or nothing.  An action that has begun is counted already.
+
+        One limit can be left out, by its name.
+        """
         if self.limits.cost is not None and self.unpriced:
             return f"the cost is limited, but nobody can tell what {self.unpriced!r} costs: its settings lack a price"
         for name, most in self._limits().items():
             used = self.used[name] - (begun if name == "steps" else 0)
-            if used >= most:
+            if used >= most and name != besides:
                 return f"the limit is reached: {_said(name, used, most)}"
         return ""
 

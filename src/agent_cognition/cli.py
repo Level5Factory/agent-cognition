@@ -32,7 +32,7 @@ from agent_cognition import (
 from agent_cognition.actions import Action, Approval
 from agent_cognition.events import Event, LogError, Writer, read
 from agent_cognition.history import HistoryError
-from agent_cognition.points import Part, Say
+from agent_cognition.points import AGAIN, Part, Say
 from agent_cognition.settings import SettingsError
 
 PASS, FAIL, NOT_CHECKED = 0, 1, 2
@@ -349,6 +349,8 @@ class _Shown(Part):
             print(f"    {event.data['answer']}: {_line(event.data['text'])}", file=sys.stderr)
             if "detail" in event.data:
                 print(f"    {_line(event.data['detail'])}", file=sys.stderr)
+        elif event.kind == AGAIN:
+            print(f"attempt {event.data['attempt']} of {event.data['most']}: {event.data['why']}", file=sys.stderr)
         elif event.kind == checks.KIND and event.data["answer"] == "not checked":
             why = [f"{one['name']}: {one['reason']}" for one in event.data["checks"] if one["answer"] == "not checked"]
             print(f"    not checked: {_line('; '.join(why))}", file=sys.stderr)

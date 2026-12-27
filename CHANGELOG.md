@@ -2,6 +2,11 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.19
+
+- `agent-cognition run` can begin anew when an attempt has failed: the files go back, and the model doesn't see what it said before. `[attempts]` in `cognition.toml` sets how often, after how many failed checks, and what the next attempt is told. Without it, the model goes on as before.
+- The result of a run says how many attempts were begun.
+
 ## 0.1.18
 
 - **Fixed:** a run no longer ends as "reached" if a check failed and then could not run any more, such as because the agent had removed the command. Such a run did say that it could not be checked, and its exit code was 2, but the failure was not mentioned. Now the check has to pass, or the agent says that the goal is not reached, or a limit ends the run.

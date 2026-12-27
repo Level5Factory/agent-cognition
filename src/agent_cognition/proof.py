@@ -95,6 +95,11 @@ class ChangedTests(Part):
         self._seen: list[str] = []  # copies from before and after each change; "" is unknown
         self._open = False  # whether a change has begun of which nobody knows yet how it ended
 
+    @property
+    def start(self) -> str | None:
+        """The copy of the files from before the run changed any.  Empty if nobody knows, None if it changed none."""
+        return self._seen[0] if self._seen else "" if self._open else None
+
     def see(self, event: Event) -> None:
         data = event.data
         if event.kind == actions.ACTION:

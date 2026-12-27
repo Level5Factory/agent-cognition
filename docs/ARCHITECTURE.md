@@ -62,15 +62,16 @@ A part may import only parts in the rows above its own. A test enforces this.
 | 18 | `agent_cognition.roles` | What an agent in some role may use, see and change, and when a person is asked |
 | 19 | `agent_cognition.checks` | The checks that the settings name, and running them |
 | 20 | `agent_cognition.proof` | Running the checks before a run may end, and which tests were changed |
-| 21 | `agent_cognition.mcp` | Offering the checks to an agent that speaks the Model Context Protocol |
-| 22 | `agent_cognition.hooks` | Running the checks when somebody else's agent ends its turn |
-| 23 | `agent_cognition.loop` | The loop, in which a model picks one action after another |
-| 24 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
-| 25 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
-| 26 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
-| 27 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
-| 28 | `agent_cognition.usage` | Counting what the calls of models took, from the log |
-| 29 | `agent_cognition.cli` | The command line |
+| 21 | `agent_cognition.again` | Beginning anew, with the files as they were, when an attempt has failed |
+| 22 | `agent_cognition.mcp` | Offering the checks to an agent that speaks the Model Context Protocol |
+| 23 | `agent_cognition.hooks` | Running the checks when somebody else's agent ends its turn |
+| 24 | `agent_cognition.loop` | The loop, in which a model picks one action after another |
+| 25 | `agent_cognition.history` | Which later changes repaired or took back an earlier one, from Git |
+| 26 | `agent_cognition.chance` | How often chance alone makes a difference of some size |
+| 27 | `agent_cognition.measure` | Counting for merged pull requests, and comparing two groups |
+| 28 | `agent_cognition.bench` | Letting agents try tasks with a known answer, and comparing them |
+| 29 | `agent_cognition.usage` | Counting what the calls of models took, from the log |
+| 30 | `agent_cognition.cli` | The command line |
 
 Later packages add their parts to this table.
 
@@ -91,6 +92,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Undo | Which copy of the files was brought back | C10 |
 | Run and its end | The goal, the model, the limits and where the run stands in the work; how it ended, and what it used | C12 |
 | Note | What the engine told an agent beside the outcome of an action | C12 |
+| A new attempt | Why the one before has failed, and what the model is told of it | C16 |
 | End of a turn | What a hook did when somebody else's agent ended its turn | C14 |
 | Diagnosis | The cause, the evidence, the repair that was tried and whether it worked | C16 |
 | Observation | One input, with its source, time and type, and a link to the original | C18 |

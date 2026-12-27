@@ -16,6 +16,7 @@ from agent_cognition.models import Model, Reply
 
 DONE = "done"  # the tool with which an agent ends its run in the engine's own loop
 CHECKS = "the checks"  # what running them is called, as an action of the engine
+AGAIN = "again"  # an event: an attempt has failed, and the next one begins
 
 
 @dataclass(frozen=True)

@@ -16,6 +16,10 @@
       "items": { "type": "array", "items": { "type": "string" } }
     },
     "limits": { "description": "The most that the run may use, by name. Null is no limit.", "type": "object" },
+    "attempts": {
+      "description": "How often the run may begin, when an attempt has failed, and what the next one is told of it, as the settings say. It is left out if they say nothing.",
+      "type": "object"
+    },
     "context": {
       "description": "Where the run stands in the project's work, such as its stage, role, task or situation. Each may have several names.",
       "type": "object",
