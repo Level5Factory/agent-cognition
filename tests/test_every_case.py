@@ -15,6 +15,7 @@ from agent_cognition import actions, checks, cli, events, loop
 from agent_cognition.actions import Action, Approval, Tool, Toolbox
 from agent_cognition.contract import Message
 from agent_cognition.events import CUT, Writer
+from agent_cognition.governor import Governor, Limits
 from agent_cognition.points import CHECKS, DONE, Part, Points, Say
 from agent_cognition.proof import Proof
 from agent_cognition.workspace import Workspace
@@ -63,7 +64,7 @@ def test_only_what_is_allowed_or_approved_is_done(tmp_path: Path) -> None:
     assert cases == 648
 
 
-def test_a_guard_lets_nothing_through_but_the_end_of_a_run(tmp_path: Path) -> None:
+def test_after_a_stop_only_the_checks_and_the_end_get_through_and_no_refusal_is_lost(tmp_path: Path) -> None:
     class Speaker(Part):
         def __init__(self, say: Say) -> None:
             self.say = say
@@ -108,7 +109,7 @@ def test_a_report_passes_only_if_all_did(tmp_path: Path, monkeypatch: pytest.Mon
 def test_no_run_reaches_its_goal_against_a_failed_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, allowed: actions.Change, person: str
 ) -> None:
-    """Whatever the checks say one after the other, and whoever may run them."""
+    """Whatever a check says one time after the other, and whoever may run it.  Its last answer stays the same then."""
     end = {"tool": "done", "reached": True, "text": "It is done."}
 
     def says_done(messages: Sequence[Message]) -> str:
@@ -117,8 +118,8 @@ def test_no_run_reaches_its_goal_against_a_failed_check(
     def approve(action: Action) -> Approval:
         return Approval(SAID[person] is True, "ada")
 
-    for number, found in enumerate(itertools.product(ANSWERS, repeat=2)):
-        left = iter([*found, "pass"])
+    for number, found in enumerate(itertools.product(ANSWERS, repeat=3)):
+        left = itertools.chain(found, itertools.repeat(found[-1]))
         monkeypatch.setattr(checks, "_command", lambda check, folder, left=left: checks.Result("t", next(left), "x"))
         folder = tmp_path / str(number)
         folder.mkdir()
@@ -127,16 +128,23 @@ def test_no_run_reaches_its_goal_against_a_failed_check(
             Workspace(folder), tools, allowed, asks="permanent", approve=approve if SAID[person] is not None else None
         )
         proof = Proof([checks.Check("t", run=("x",))], folder, box)
-        at = Points(folder / "log.jsonl", [loop.Story(), proof])
+        at = Points(folder / "log.jsonl", [loop.Story(), Governor(Limits(failures=5, repeats=9)), proof])
         box.guards = (at.guard,)
         result = loop.run("Do it.", says_done, box, at)
-        assert result.ending == "reached"
-        may = allowed == "permanent" or person == "yes"
-        idle = allowed == "nothing" and person == "nobody"  # nothing can have changed
-        first = next(answer for answer in (*found, "pass") if answer != "fail")
-        assert result.proof == (None if idle else first if may else "not checked"), (found, allowed, person)
+        case = (found, allowed, person)
         ran = [event.data["answer"] for event in events.read(at.log.path).events if event.kind == checks.KIND]
-        assert idle or ran[-1] != "fail"
+        should: tuple[str, str | None, list[str]]
+        if allowed == "nothing" and person == "nobody":  # nothing can have changed
+            should = "reached", None, []
+        elif allowed != "permanent" and person != "yes":
+            should = "reached", "not checked", ["not checked"]
+        elif found[0] != "fail":
+            should = "reached", found[0], [found[0]]
+        elif "pass" in found:  # what could not be checked in between takes no failure back
+            should = "reached", "pass", list(found[: found.index("pass") + 1])
+        else:
+            should = "stopped", None, [*found, found[-1], found[-1]]
+        assert (result.ending, result.proof, ran) == should, case
 
 
 def lines(path: Path) -> list[Mapping[str, Any]]:
@@ -144,28 +152,31 @@ def lines(path: Path) -> list[Mapping[str, Any]]:
 
 
 def test_a_log_survives_a_crash_at_every_byte(tmp_path: Path) -> None:
-    """And at a second one, which can hit the mark that the next writer sets behind the first."""
+    """From the first event on.  And at a second one, which can hit the mark that the next writer sets behind it."""
     path = tmp_path / "log.jsonl"
     writer = Writer(path, "a")
     writer.add("k", {"n": 1})
     whole = path.read_bytes()
     writer.add("k", {"n": 2, "text": "ä\n"})
     both = path.read_bytes()
-    for first in range(len(whole), len(both) + 1):
+    places = {0, len(whole), len(both)}  # where a line ends, so that nothing is cut short
+    for first in range(len(both) + 1):
         path.write_bytes(both[:first])
-        kept = [{"n": 1}, {"n": 2, "text": "ä\n"}] if first == len(both) else [{"n": 1}]
-        assert lines(path) == kept
+        kept = [{"n": 1}, {"n": 2, "text": "ä\n"}][: (first >= len(whole)) + (first == len(both))]
+        cut = [] if first in places else [len(kept) + 1]
+        assert (lines(path), events.read(path).cut) == (kept, cut), first
         Writer(path, "b").add("k", {"n": 3})
-        assert lines(path) == [*kept, {"n": 3}]
+        assert (lines(path), events.read(path).cut) == ([*kept, {"n": 3}], cut), first
         after = path.read_bytes()
         assert after.startswith(both[:first]), "a log is only added to"
-        ends = first in (len(whole), len(whole) + 1, len(both) - 1, len(both))  # else it is the same again and again
+        ends = any(first + step in places for step in (-1, 0, 1))  # else it is the same again and again
         for second in range(first, len(after)) if ends else ():
             path.write_bytes(after[:second])
             assert lines(path) == kept, (first, second)
             Writer(path, "a").add("k", {"n": 4})
             assert lines(path) == [*kept, {"n": 4}], (first, second)
             found = events.read(path)
+            assert bool(found.cut) == (first not in places or second != first), (first, second)
             assert [event.seq for event in found.events if event.run == "a"] == list(range(1, len(kept) + 2))
             assert all(path.read_bytes().split(b"\n")[number - 1].endswith(CUT) for number in found.cut)
 

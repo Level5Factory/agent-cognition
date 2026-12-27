@@ -21,7 +21,8 @@ class Proof(Part):
     """Runs the checks when the agent says that the goal is reached.  If one fails, the work is not done yet.
 
     What could not be checked is no reason for the agent to go on, because it can seldom change that.  A note says so,
-    and `answer` too.
+    and `answer` too.  But a check that has failed must pass before the goal is reached, or an agent could get rid of a
+    failure by breaking the check.
 
     A check runs what the agent wrote.  With the `box` of the agent, it is therefore an action like any other: it needs
     the right to change something for good, or a person's approval, and no guard may refuse it.  An agent that may not
@@ -34,6 +35,7 @@ class Proof(Part):
         self.box = box
         self.answer: checks.Answer | None = None  # to what the agent has done until now; None if no check ran
         self._changed = False
+        self._failed: set[str] = set()  # the checks that have failed, and not passed since
 
     def see(self, event: Event) -> None:
         if event.kind == actions.ACTION:
@@ -41,17 +43,26 @@ class Proof(Part):
             self._changed = self._changed or event.data["changes"] != "nothing"
         elif event.kind == checks.KIND:
             self.answer = event.data["answer"]
+            found = {one["name"]: one["answer"] for one in event.data["checks"]}
+            self._failed |= {check.name for check in self.checks if found.get(check.name) == "fail"}
+            self._failed -= {name for name, answer in found.items() if answer == "pass"}
 
     def before_done(self) -> Say:
         idle = self.box and not self._changed and all(tool.changes == "nothing" for tool in self.box.usable())
-        if idle or not self.checks:
+        if (idle and not self._failed) or not self.checks:
             return Say()
         report = self._report()
-        if report.answer == "fail":
+        if report.answer == "fail" or self._failed:
             hidden = "What the checks printed is left out, because you may not see every file."
             sees_all = not self.box or not self.box.workspace.shown()
-            return Say(refuse=report.shown() if sees_all else f"{report.answer}: {report.reason}. {hidden}")
+            why = report.shown() if sees_all else f"{report.answer}: {report.reason}. {hidden}"
+            return Say(refuse=why if report.answer == "fail" else f"{why}\n{self._lost()}")
         return Say() if report.answer == "pass" else Say(note=f"{report.answer}: {report.unproven()}.")
+
+    def _lost(self) -> str:
+        """What the agent is told if a check that failed can't be run any more."""
+        names = ", ".join(sorted(self._failed))
+        return f"Before that, {names} failed. That has to pass now, or say that the goal is not reached."
 
     def _report(self) -> Report:
         """Run the checks.  They can change tests too, so the log names copies from before and after that."""
