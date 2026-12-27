@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   checks:
-    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/checks.yml@f186f83367292ee62c8040e088fe7e5f2d557c8c
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/checks.yml@7e18a8a851974652ca2e86cb757b44e7d7137e7f
     with:
       # the package, so that tests can import it, and pytest, so that types can read the tests
       install: |

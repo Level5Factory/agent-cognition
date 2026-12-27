@@ -18,7 +18,7 @@ jobs:
       actions: read
       checks: read
       statuses: read
-    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/review-and-merge.yml@f186f83367292ee62c8040e088fe7e5f2d557c8c
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/review-and-merge.yml@7e18a8a851974652ca2e86cb757b44e7d7137e7f
     with:
       checks: |
         build: checks / build
