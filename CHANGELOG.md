@@ -5,6 +5,7 @@ Before 1.0 a minor version may change the interface, so pin the minor version.
 ## 0.1.20
 
 - A run also ends when its agent goes round in circles without doing exactly the same: an action that shows only what was shown before, and leaves the files as they were before, counts as a failure in a row. `docs/LIMITS.md` says when an action brings something new.
+- `agent-cognition run` also says so if a new attempt begins as soon as a run goes on.
 
 ## 0.1.19
 

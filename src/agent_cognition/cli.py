@@ -329,10 +329,13 @@ class _Shown(Part):
     run = ""
     live = False
     _before = 0  # actions
+    _again = ""  # what to say of an attempt that begins as soon as the run goes on
 
     def before_model(self) -> Say:
         if not self.live and self._before:
             print(f"it goes on after {self._before} action{'' if self._before == 1 else 's'}", file=sys.stderr)
+        if not self.live and self._again:
+            print(self._again, file=sys.stderr)
         self.live = True
         return Say()
 
@@ -341,6 +344,12 @@ class _Shown(Part):
             if not self.run:
                 print(f"run {event.run}", file=sys.stderr)
             self.run = event.run
+            self._again = ""  # that one began before
+        elif event.kind == AGAIN:
+            number, most, why = event.data["attempt"], event.data["most"], event.data["why"]
+            self._again = f"attempt {number} of {most} begins, because the one before has failed: {why}"
+            if self.live:
+                print(self._again, file=sys.stderr)
         elif not self.live:
             self._before += event.kind == actions.ACTION
         elif event.kind == actions.ACTION:
@@ -349,8 +358,6 @@ class _Shown(Part):
             print(f"    {event.data['answer']}: {_line(event.data['text'])}", file=sys.stderr)
             if "detail" in event.data:
                 print(f"    {_line(event.data['detail'])}", file=sys.stderr)
-        elif event.kind == AGAIN:
-            print(f"attempt {event.data['attempt']} of {event.data['most']}: {event.data['why']}", file=sys.stderr)
         elif event.kind == checks.KIND and event.data["answer"] == "not checked":
             why = [f"{one['name']}: {one['reason']}" for one in event.data["checks"] if one["answer"] == "not checked"]
             print(f"    not checked: {_line('; '.join(why))}", file=sys.stderr)
