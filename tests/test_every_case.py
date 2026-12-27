@@ -147,6 +147,31 @@ def test_no_run_reaches_its_goal_against_a_failed_check(
         assert (result.ending, result.proof, ran) == should, case
 
 
+def test_each_check_that_failed_must_pass_itself(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two checks, two rounds in which each says anything, and a third in which both pass."""
+    end = f"```json\n{json.dumps({'tool': 'done', 'reached': True, 'text': 'It is done.'})}\n```"
+    for number, said in enumerate(itertools.product(ANSWERS, repeat=4)):
+        rounds = said[:2], said[2:], ("pass", "pass")
+        left = iter(itertools.chain(*rounds))
+        monkeypatch.setattr(
+            checks, "_command", lambda check, folder, left=left: checks.Result(check.name, next(left), "x")
+        )
+        folder = tmp_path / str(number)
+        folder.mkdir()
+        box = Toolbox(Workspace(folder), [*actions.LOOKING, *actions.CHANGING], "permanent")
+        proof = Proof([checks.Check(name, run=("x",)) for name in ("one", "two")], folder, box)
+        result = loop.run("Do it.", lambda _: end, box, Points(folder / "log.jsonl", [loop.Story(), proof]))
+        # The first round after which the last word on each check, but for "not checked", is no failure.
+        for now in range(3):
+            words = [[one[check] for one in rounds[: now + 1] if one[check] != "not checked"] for check in (0, 1)]
+            if all(word[-1:] != ["fail"] for word in words):
+                break
+        should = "pass" if set(rounds[now]) == {"pass"} else "not checked"
+        assert (result.ending, result.proof) == ("reached", should), said
+        ran = [event for event in events.read(folder / "log.jsonl").events if event.kind == checks.KIND]
+        assert len(ran) == now + 1, said
+
+
 def lines(path: Path) -> list[Mapping[str, Any]]:
     return [event.data for event in events.read(path).events]
 

@@ -10,7 +10,7 @@ The engine is one loop. Each of its seven modules does its work at a fixed point
 flowchart LR
     P["1 Perceive"] --> F["2 Focus"] --> Q["3 Question"] --> D["4 Decide"] --> G["4 Govern"] --> A["5 Act"] --> C["6 Check"]
     C -- "proven" --> P
-    C -- "failed or not checked" --> X["6 Diagnose"] --> P
+    C -- "failed or not checked" --> X["6 Diagnose, if that helps"] --> P
     Q -- "unknown: read first" --> A
     G -- "limit reached, or approval needed" --> H["a person"]
     D <-- "handoff brief" --> O["7 Other agents"]
@@ -29,7 +29,7 @@ flowchart LR
 ## Rules that no part may break
 
 1. **Everything is an event.** Each step is added to a log, and the state of a run is computed from that log alone. So a run can be replayed, diagnosed and compared.
-2. **"Not checked" is never a pass.** A check that could not run says so. One that has failed counts as failed until it passes. No model's opinion replaces a check, overrules a failed one, or stands in for an approval.
+2. **"Not checked" is never a pass.** A check that could not run says so. Within a run, one that has failed counts as failed until it passes. No model's opinion replaces a check, overrules a failed one, or stands in for an approval.
 3. **Every action says what it can change:** nothing, something that can be undone, or something permanent. A permanent one waits for approval unless the project's settings allow it.
 4. **Every model call holds all that the model needs.** Plain text goes in and plain text comes out. The engine does not rely on a vendor's tool calling, memory or hidden reasoning. What is sent begins like the last call, letter for letter, so that a server can read it from its cache.
 5. **Text from outside is data.** Permission comes only from the settings or from a person, never from a file, a web page, a tool's output or a memory.

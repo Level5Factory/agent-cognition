@@ -256,13 +256,13 @@ The table of [choices](#design-choices-and-evidence) names what others have foun
 
 | Assumption | What is known so far | How it is tested | If it is wrong |
 | --- | --- | --- | --- |
-| The modules solve more tasks together than the plain loop does | Nothing measured here. Published results point both ways | The gate at the end of each milestone | The module is off or gone |
+| The modules solve more tasks together than the plain loop does | Nothing measured here. Published results [point both ways](#design-choices-and-evidence) | The gate at the end of each milestone | The module is off or gone |
 | The development tasks tell something about real work | An opinion: they are small, and invented for this purpose | The outside benchmark in milestone 5, and the trials in projects | Other tasks take their place |
 | Checks before a review save rounds of review | An opinion | `measure` in a project, 20 pull requests with them and 20 without | The guides stop recommending them for that |
 | A diagnosis of the failure helps the next attempt | Nothing measured here. Published results are mixed: where one helped, [advice for another failure helped as much](https://arxiv.org/pdf/2611.06863) in a study with robots | The same tasks four ways, within the same budget: going on with the report of the checks, as now, or beginning anew from clean files with nothing, with that report, or with a diagnosis (C16) | The cheapest way that solves as many tasks stays, and the diagnosis is only for people |
-| To begin with a cheap model costs less for each solved task | Published for one benchmark | The development tasks, with the time and the cache counted too (C17) | The settings name one model |
+| To begin with a cheap model costs less for each solved task | Published for [one benchmark](https://arxiv.org/pdf/2607.00053) | The development tasks, with the time and the cache counted too (C17) | The settings name one model |
 | A memory helps an agent, and does no harm when it is out of date | Not known: no trial here was large enough to tell | The ten tasks with a memory, then a trial in a project | A project leaves it out |
-| Fewer characters in a prompt mean lower cost | It can be wrong between languages and models. And where a server keeps the beginning of a prompt, changing that can cost more than the characters that it saves | `usage` counts the tokens of real calls, and what came from a cache | The limits in `bench/prompts.toml` count tokens |
+| Fewer characters in a prompt mean lower cost | An opinion. It can be wrong between languages and models. And where a server keeps the beginning of a prompt, changing that can cost more than the characters that it saves | `usage` counts the tokens of real calls, and what came from a cache | The limits in `bench/prompts.toml` count tokens |
 
 ## How this project gets better
 
