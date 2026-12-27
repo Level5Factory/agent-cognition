@@ -16,4 +16,4 @@ permissions:
 
 jobs:
   scan:
-    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/code-scanning.yml@3cf85406d4757d1803ea631e91114076ccce4c70
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/code-scanning.yml@e663ce55f966de6616d9551ce162985324dbe0c2
