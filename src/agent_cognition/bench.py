@@ -370,7 +370,9 @@ def judged(task: Task, folder: Path) -> Judged:
             for place, _, _ in os.walk(copy):
                 os.chmod(place, 0o700)
             lay(task.hidden, copy)
-            end = process.run(command, copy, out, CHECK_LIMIT, environment=_environment("PYTHON"), alone=True)
+            end = process.run(
+                command, copy, out, CHECK_LIMIT, environment=_environment(process.no_secrets(), "PYTHON"), alone=True
+            )
         except OSError as error:
             return Judged("not checked", f"the check could not run: {error}")
         printed = process.ending(out)[0]
@@ -388,10 +390,10 @@ def _left_out(folder: str, names: list[str]) -> list[str]:
     return [name for name in names if name == ".git" or not readable(os.path.join(folder, name))]
 
 
-def _environment(*without: str) -> dict[str, str]:
+def _environment(held: Mapping[str, str] = os.environ, *without: str) -> dict[str, str]:
     """The variables of this program, less those that lead Git to another repository, or that begin with a word."""
     places = {f"GIT_{place}" for place in PLACES}
-    return {name: text for name, text in os.environ.items() if name not in places and not name.startswith(without)}
+    return {name: text for name, text in held.items() if name not in places and not name.startswith(without)}
 
 
 def unfit(task: Task) -> list[str]:

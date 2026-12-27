@@ -59,6 +59,17 @@ def test_a_command(tmp_path: Path, text: str, answer: str, reason: str) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no signals that stop a process")
+def test_a_command_gets_no_secrets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("SOME_API_KEY", "KEPT_TOKEN", "PLAIN"):
+        monkeypatch.setenv(name, "a mark")
+    monkeypatch.setenv("DATABASE_URL", "postgres://me:pass@host/a mark")
+    text = command("import os; print(*sorted(n.upper() for n in os.environ if 'a mark' in os.environ[n]))")
+    assert report(tmp_path, text).checks[0].output == "PLAIN"
+    assert report(tmp_path, f"{text}keep = ['Kept_Token', 'DATABASE_URL']").checks[0].output == (
+        "DATABASE_URL KEPT_TOKEN PLAIN"
+    )
+
+
 def test_a_command_stopped_by_a_signal_proves_nothing(tmp_path: Path) -> None:
     found = report(tmp_path, command("import os; os.kill(os.getpid(), 9)"))
     assert (found.answer, found.checks[0].exit_code) == ("not checked", None)

@@ -2,11 +2,12 @@
 
 import contextlib
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
@@ -14,6 +15,9 @@ from typing import IO
 from agent_cognition import programs
 
 SHOWN = 4000  # characters of what a command printed that are kept, from its end
+# What tells that a variable holds a secret: its name, or its value, such as the address of a database.
+SECRET = re.compile("KEY|TOKEN|SECRET|PASS|_PWD|_PAT$|CREDENTIAL|AUTH(?!ORS?(_|$))|COOKIE", re.IGNORECASE)
+PASSWORD = re.compile(r"://[^/@\s]*:[^/@\s]+@")
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,16 @@ def find(program: str, folder: Path) -> str | None:
         return programs.find(program, ["", *endings] if os.path.splitext(program)[1] else endings, folders)
     found = shutil.which(program)
     return os.path.abspath(found) if found else None  # the command runs in another folder
+
+
+def no_secrets(keep: Iterable[str] = ()) -> dict[str, str]:
+    """The variables of this program without its secrets, for what an agent wrote or chose.  Some may be needed."""
+    needed = {name.upper() for name in keep}
+    return {
+        name: held
+        for name, held in os.environ.items()
+        if name.upper() in needed or not (SECRET.search(name) or PASSWORD.search(held))
+    }
 
 
 def run(

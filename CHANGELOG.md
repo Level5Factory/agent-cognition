@@ -2,6 +2,12 @@
 
 Before 1.0 a minor version may change the interface, so pin the minor version.
 
+## 0.1.17
+
+- **Changed:** a check no longer gets the environment variables that look like a secret, such as `SOME_API_KEY`. It runs what an agent wrote, and what a failing check prints was shown to the model and kept in the log. If a check needs such a variable, name it with `keep`, as for a command: `keep = ["DATABASE_URL"]`.
+- `agent-cognition run` doesn't begin if commands and checks would get the key of its model, because nothing about its variable says that it holds a secret. Use a name that ends in `_KEY`.
+- `agent-cognition bench` keeps such variables from the hidden check too.
+
 ## 0.1.16
 
 - `agent-cognition bench` shows whether a memory helps. A task can name a folder with what its project knows from before, and only an agent with `{memory}` in its command gets it.

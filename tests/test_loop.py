@@ -463,6 +463,19 @@ def test_what_keeps_a_run_from_beginning(
     assert not (project / "projct").exists()
 
 
+def test_no_command_can_see_the_key_of_the_model(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = project / "cognition.toml"
+    monkeypatch.setattr(models, "connect", lambda *_: Scripted(said(**DONE)))
+    held = settings.read_text()
+    for name, code in (("MINE", cli.NOT_CHECKED), ("MINE_KEY", cli.PASS)):
+        settings.write_text(held.replace("[models.small]", f"[models.small]\nkey = '{name}'"))
+        monkeypatch.setenv(name, "a mark")
+        assert cli.main(["run", GOAL, "--model", "small", "--settings", str(settings)]) == code
+        assert ("would see the key of the model 'small'" in capsys.readouterr().err) == (code != cli.PASS)
+
+
 def test_the_goal_and_the_context_must_say_something(
     project: Path,
     work: Callable[..., tuple[int, Scripted]],

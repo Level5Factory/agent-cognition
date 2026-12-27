@@ -4,12 +4,11 @@ An agent may only look at first.  Whoever starts it says whether it may do more,
 """
 
 import json
-import os
 import re
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence, Set
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -29,9 +28,6 @@ TIMEOUT = 600.0  # seconds, unless a tool sets its own
 LISTED = 500  # names of files that are shown at once
 NAMED = 5  # of those that could not be opened
 HOLE = re.compile(r"\{(\w+)\}", re.ASCII)
-# What tells that a variable holds a secret: its name, or its value, such as the address of a database.
-SECRET = re.compile("KEY|TOKEN|SECRET|PASS|_PWD|_PAT$|CREDENTIAL|AUTH(?!ORS?(_|$))|COOKIE", re.IGNORECASE)
-PASSWORD = re.compile(r"://[^/@\s]*:[^/@\s]+@")
 OPTION = ("-", "/") if sys.platform == "win32" else ("-",)  # how the options of a command begin
 OTHERS = 30  # names that an agent is shown if it asked for one that is not there
 TEXT, NUMBER = {"type": "string"}, {"type": "integer"}
@@ -425,11 +421,11 @@ def _checked(name: str, table: Mapping[str, Any], where: str) -> Tool:
             f"{where} must describe each {{name}} of 'run' under 'takes', and no other; 'tool' is taken"
         )
     arguments = {one: {**TEXT, "description": text} for one, text in takes.items()}
-    act = _command(run, table.get("timeout", TIMEOUT), {name.upper() for name in table.get("keep", [])})
+    act = _command(run, table.get("timeout", TIMEOUT), table.get("keep", []))
     return Tool(name, table["description"], act, table.get("changes", "permanent"), arguments, tuple(takes))
 
 
-def _command(run: Sequence[str], timeout: float, keep: Set[str]) -> Callable[[Workspace, Arguments], str]:
+def _command(run: Sequence[str], timeout: float, keep: Sequence[str]) -> Callable[[Workspace, Arguments], str]:
     def act(files: Workspace, given: Arguments) -> str:
         filled = [HOLE.sub(lambda hole: str(given[hole[1]]), part) for part in run[1:]]
         for part, whole in zip(run[1:], filled, strict=True):
@@ -444,10 +440,10 @@ def _command(run: Sequence[str], timeout: float, keep: Set[str]) -> Callable[[Wo
             raise Impossible(f"there is no command {run[0]!r}")
         if given and program.casefold().endswith((".cmd", ".bat")):
             raise Refused(f"{run[0]} is a batch file, and Windows would read a part of an argument as a command")
-        secret = {name for name, held in os.environ.items() if SECRET.search(name) or PASSWORD.search(held)}
-        kept = {name: held for name, held in os.environ.items() if name not in secret or name.upper() in keep}
         with tempfile.TemporaryFile() as out:
-            end = process.run([program, *filled], files.folder, out, timeout, environment=kept, alone=True)
+            end = process.run(
+                [program, *filled], files.folder, out, timeout, environment=process.no_secrets(keep), alone=True
+            )
             text, cut = process.ending(out)
         shown = "\n".join([end.reason, *(["(only the end is shown)"] if cut else []), text]).rstrip()
         if end.code != 0:

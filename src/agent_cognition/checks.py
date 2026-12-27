@@ -31,6 +31,7 @@ class Check:
     run: tuple[str, ...] = ()
     timeout: float = TIMEOUT
     not_checked: tuple[int, ...] = ()  # exit codes by which the command says that it checked nothing
+    keep: tuple[str, ...] = ()  # variables that the command needs although they look like a secret
     json: tuple[str, ...] = ()
     schema: str = ""
 
@@ -83,7 +84,7 @@ def load(path: Path, held: bytes | None = None) -> tuple[Check, ...]:
 def _check(name: str, table: dict[str, Any], where: str) -> Check:
     if ("run" in table) == ("json" in table):
         raise SettingsError(f"{where} needs either 'run' or 'json'")
-    known = {"run", "timeout", "not_checked"} if "run" in table else {"json", "timeout", "schema"}
+    known = {"run", "timeout", "not_checked", "keep"} if "run" in table else {"json", "timeout", "schema"}
     for key in table.keys() - known:
         raise SettingsError(f"{where} has {key!r}, which is not known beside {'run' if 'run' in table else 'json'!r}")
     timeout, codes = table.get("timeout", TIMEOUT), table.get("not_checked", [])
@@ -96,7 +97,8 @@ def _check(name: str, table: dict[str, Any], where: str) -> Check:
         return Check(name, json=patterns, schema=path, timeout=float(timeout))
     if not isinstance(codes, list) or not all(type(code) is int and code != 0 for code in codes):
         raise SettingsError(f"{where}: 'not_checked' must be a list of exit codes other than 0")
-    return Check(name, run=_texts(table["run"], f"{where}: 'run'"), timeout=float(timeout), not_checked=tuple(codes))
+    keep = _texts(table["keep"], f"{where}: 'keep'") if "keep" in table else ()
+    return Check(name, _texts(table["run"], f"{where}: 'run'"), float(timeout), tuple(codes), keep)
 
 
 def _texts(value: Any, where: str) -> tuple[str, ...]:
@@ -142,7 +144,9 @@ def _command(check: Check, folder: Path) -> Result:
         return Result(check.name, "not checked", f"the command {check.run[0]!r} was not found")
     with tempfile.TemporaryFile() as file:
         try:
-            end = process.run([found, *check.run[1:]], folder, file, check.timeout)
+            # It runs what an agent wrote, and what it prints goes to a model.
+            secretless = process.no_secrets(check.keep)
+            end = process.run([found, *check.run[1:]], folder, file, check.timeout, environment=secretless)
         except OSError as error:
             return Result(check.name, "not checked", f"the command did not start: {error}")
         output, cut = process.ending(file)
@@ -162,7 +166,7 @@ def _files(check: Check, folder: Path) -> Result:
     command = [sys.executable, "-I", "-W", "ignore", "-c", COMPARE, root, check.schema, *check.json]
     with tempfile.TemporaryFile() as file:
         try:
-            end = process.run(command, folder, file, check.timeout)
+            end = process.run(command, folder, file, check.timeout, environment=process.no_secrets())
         except OSError as error:
             return Result(check.name, "not checked", f"the comparison did not start: {error}")
         file.seek(0)

@@ -33,7 +33,7 @@ These are examples. The name after `models.` is yours to choose, and the engine 
 | `url` | The whole address that takes the request. Its end tells the format: `/chat/completions` or `/messages` |
 | `model` | What the server calls the model |
 | `vendor` | Who receives what is sent, in small letters. It may only be left out for a model on this machine |
-| `key` | The environment variable that holds the key, and never the key itself |
+| `key` | The environment variable that holds the key, and never the key itself. Give it a name that ends in `_KEY`, so that [no command gets it](ACTIONS.md#give-an-agent-your-own-commands). A run doesn't begin if nothing about the variable says that it holds a secret |
 | `tier` | `small`, `standard` or `frontier`: how much can be asked of it at once. `agent-cognition probe` measures it |
 | `tokens` | The most that it may write, with its hidden thinking; 16000 unless you set it |
 | `window` | The most tokens that it can read and write at once; 128000 unless you set it, or twice what it may write if that is more. The engine's own loop cuts older results to stay below it |

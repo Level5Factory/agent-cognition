@@ -50,7 +50,7 @@ changes = "nothing"
 - **A command sees every file that you can see**, also those that the agent can't reach. With `cat {file}`, an agent could read `.env`.
 - **A command that runs files of the project can do whatever they say.** That includes its tests. An agent that may change files writes what such a command does, so the label is `permanent`, unless all of it happens in a container where nothing can be lost.
 - **The program's own rules still count.** Never give an agent a command that runs whatever it is given, such as `sh -c {line}`, unless it is meant to do anything at all.
-- **Secrets stay behind.** A command does not get the variables whose names hold KEY, TOKEN, SECRET, PASS, _PWD, CREDENTIAL, AUTH (but not AUTHOR) or COOKIE, or end in _PAT, or whose value is an address with a password in it.
+- **Secrets stay behind.** A command does not get the variables whose names hold KEY, TOKEN, SECRET, PASS, _PWD, CREDENTIAL, AUTH (but not AUTHOR) or COOKIE, or end in _PAT, or whose value is an address with a password in it. The same holds for the [checks](../README.md#check-an-agents-work). That keeps a secret out of what is printed by accident. It does not stop a program that looks for one: it runs as the same user as the engine, and Linux shows such a program the variables of the engine too. Use a container or a virtual machine for an agent that you don't trust, with a key that can spend little.
 
 ## Let an agent write scripts
 

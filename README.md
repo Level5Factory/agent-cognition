@@ -11,7 +11,7 @@ An agent often says that it is done when it is not. This command runs your proje
 1. **Install it** in an environment of its own, so that your project gets no new dependency. It needs Python 3.11 or later.
 
    ```sh
-   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.16
+   uv tool install git+https://github.com/Level5Factory/agent-cognition@v0.1.17
    ```
 
    `pipx install` takes the same address.
@@ -52,6 +52,7 @@ Good to know:
 - **It runs the commands in `cognition.toml`.** Use it only in a project whose settings you trust, as you would with a makefile.
 - **A command is a list, not a line for a shell.** For a pipe, name the shell yourself: `["sh", "-c", "..."]`.
 - **The report holds the end of each check's output.** Keep the log out of Git if your checks may print anything private.
+- **A check gets no variable that [looks like a secret](docs/ACTIONS.md#give-an-agent-your-own-commands)**, such as `SOME_API_KEY`, because it runs what the agent wrote, and a model is shown what it prints. If it needs one, name it: `keep = ["DATABASE_URL"]`.
 - **JSON files are checked against a part of JSON Schema.** A schema that uses anything else, such as `format` or `if`, is reported as not checked rather than half checked. The keywords it knows are in [`schema.py`](src/agent_cognition/schema.py).
 - **The formats are published** as JSON Schema: the [report](src/agent_cognition/schemas/check-report.json) and an [event of the log](src/agent_cognition/schemas/event.json).
 
@@ -70,7 +71,7 @@ The checks run what the agent wrote, with your rights, and it is shown what a fa
 **In CI**, one line does the same, here in a step of GitHub Actions. Only exit code 0 is a pass. Use it instead of the steps that run the same commands, not beside them:
 
 ```yaml
-- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.16 agent-cognition check
+- run: pipx run --spec git+https://github.com/Level5Factory/agent-cognition@v0.1.17 agent-cognition check
 ```
 
 **To remove it**, run `uv tool uninstall agent-cognition`. Then delete `cognition.toml`, the folder `.agent-cognition` if there is one, and the lines that you added to `AGENTS.md`, to CI and to the settings of your agents. It leaves nothing else behind.
