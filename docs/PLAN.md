@@ -33,12 +33,12 @@ An agent whose loop can't be changed can still hand the engine a whole task and 
 
 ## How a project tries a part
 
-1. **Measure first.** The `measure` command reads the last 20 merged pull requests. It needs no model, and asks only GitHub. If what the part is meant to prevent hardly ever happens, there is nothing to win, and the trial ends here.
+1. **Measure first.** The `measure` command reads the last 20 merged pull requests, and `tools/look_back.py --days 30` those of the last 30 days. Both need no model, and ask only GitHub. If what the part is meant to prevent hardly ever happens, there is nothing to win, and the trial ends here.
 2. **Pick one part and one measure**, and write down how much better it has to get.
 3. **Take turns.** Do 20 tasks with the part and 20 without it, with the same agent and model, or stop after four weeks.
 4. **Keep, change or drop.** If the chosen measure doesn't improve enough, or another one gets worse, the part is switched off. A part that is off makes no files and no calls.
 
-Every trial takes its measure from this list, so that results can be put side by side. Beside each count stands another one that shows whether the problem has only moved. Only numbers leave the project.
+A trial of the engine or of agent-memory takes its measure from this list, so that results can be put side by side. Beside each count stands another one that shows whether the problem has only moved. Only numbers leave the project.
 
 | Count | Told by | Look at this too |
 | --- | --- | --- |
@@ -48,8 +48,11 @@ Every trial takes its measure from this list, so that results can be put side by
 | Later fixes and reverts | `measure` | Review rounds, and cost |
 | Comments by people, as far as they are on GitHub | `measure` | Comments that were made elsewhere |
 | Questions to a person that were asked again | The project's own agent, by hand | Work that went on with a decision that no longer held |
+| Decisions that were broken | The project's own agent, by hand | How many decisions were recorded |
 | Recorded failures that happened again | The project's own agent, by hand | How many failures were recorded |
 | Tokens and cost for each finished task | `usage`, for calls through the engine | Later fixes |
+
+`measure --compare` tells the counts of both groups. `look_back.py` doesn't know the groups, but it names each pull request that failed at its first push and each one of which that is not known, so the shares can be worked out by hand.
 
 **Asked again** is a question to a person whose answer was written down before, if those words alone decide it and the reasons still hold. What needs a yes each time, such as a release or a payment, is never one. A decision counts once, whatever reminders follow, and a case in doubt is counted as unclear. So the project reports three numbers: asked, asked again and unclear.
 

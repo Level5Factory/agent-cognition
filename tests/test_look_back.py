@@ -46,8 +46,9 @@ class GitHub:
     def __init__(self) -> None:
         self.pulls: list[dict[str, Any]] = []
         self.reviews: dict[int, list[str | None]] = {}
-        self.checks: dict[int, list[dict[str, str | None]]] = {}  # of each commit, and how they ended
-        self.forced: set[int] = set()
+        self.checks: dict[int, list[dict[str, Any]]] = {}  # of each commit, and how they ended, each time if in a list
+        self.events: dict[int, list[str]] = {}
+        self.writer: dict[str, Any] = {"author_association": "MEMBER", "user": {"type": "User"}}
 
     def pull(
         self,
@@ -75,19 +76,30 @@ class GitHub:
         return number
 
     def ask(self, path: str) -> Any:
-        asked = {"per_page": "30", "page": "1", "sort": "created", "direction": "desc"}  # what holds if nothing is said
+        asked = {
+            "per_page": "30",
+            "page": "1",
+            "sort": "created",
+            "direction": "desc",
+            "filter": "latest",
+        }  # by default
         asked |= parse_qsl(path.partition("?")[2])
         part = slice((int(asked["page"]) - 1) * int(asked["per_page"]), int(asked["page"]) * int(asked["per_page"]))
         kind, name, what = [*path.partition("?")[0].split("/"), "", ""][3:6]
         if what == "reviews":
-            return [{"body": body} for body in self.reviews[int(name)]][part]
+            return [{"body": body, **self.writer} for body in self.reviews[int(name)]][part]
         if what == "events":
-            return [{"event": "head_ref_force_pushed" if int(name) in self.forced else "merged"}][part]
+            return [{"event": event} for event in self.events.get(int(name), [])][part]
         if kind == "pulls" and what == "commits":
             return [{"sha": f"{name}-{place}"} for place in range(len(self.checks[int(name)]))][part]
         if what == "check-runs":
             number, place = map(int, name.split("-"))
-            runs = [{"name": check, "conclusion": end} for check, end in self.checks[number][place].items()]
+            runs = []
+            for check, ends in self.checks[number][place].items():
+                every = ends if isinstance(ends, list) else [ends]
+                runs += [
+                    {"name": check, "conclusion": end} for end in every[-1 if asked["filter"] == "latest" else 0 :]
+                ]
             return {"total_count": len(runs), "check_runs": runs[part]}
         assert path.startswith("repos/a/b/pulls?")
         listed = [one for one in self.pulls if one["state"] == asked["state"]]
@@ -145,24 +157,82 @@ def test_what_else_stands_out(
     assert (code, f"look at #1: {why}" in text) == (1, True)
 
 
-def test_what_failed_at_the_first_push(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize(
+    ("commits", "said_of_it"),
+    [
+        ([{"tests": "success"}, {"tests": "failure"}], "0 of 1"),
+        ([{"tests": "failure", "types": "timed_out"}, {"tests": "success"}], "1 of 1 (#1): tests (1), types (1)"),
+        ([{"tests": ["failure", "success"]}], "0 of 1"),  # it passed when it was run again
+        ([{"tests": ["success", "failure"]}], "1 of 1 (#1): tests (1)"),
+        ([{"tests": "failure", "docs": "cancelled"}], "1 of 1 (#1): tests (1)"),
+        ([{"tests": "success", "docs": "skipped"}, {"tests": "failure"}], "0 of 1"),
+        # nothing looked at the first commits, so the next one counts
+        ([{}, {"tests": "failure"}], "1 of 1 (#1): tests (1)"),
+        ([{"tests": "skipped", "docs": "neutral"}, {"tests": "failure"}], "1 of 1 (#1): tests (1)"),
+        ([{"call / review": "failure", "merge": "failure"}, {"tests": "success"}], "0 of 1"),
+        # a check that was stopped, or still runs, may have failed
+        ([{"tests": "success", "docs": "cancelled"}, {"docs": "failure"}], "0 of 0; not known: #1"),
+        ([{"tests": None}], "0 of 0; not known: #1"),
+        ([{"tests": "skipped"}], "0 of 0; not known: #1"),
+        ([{}], "0 of 0; not known: #1"),
+        ([{}] * 100 + [{"tests": "failure"}], "1 of 1 (#1): tests (1)"),
+        ([{f"test {number}": "success" for number in range(100)} | {"last": "failure"}], "1 of 1 (#1): last (1)"),
+        ([{"a\x1b[31mb\n" + "c" * 200: "failure"}], f"1 of 1 (#1): a[31mb{'c' * 94}... (1)"),
+    ],
+)
+def test_what_failed_at_the_first_push(
+    tool: Any, capsys: pytest.CaptureFixture[str], commits: list[dict[str, Any]], said_of_it: str
+) -> None:
     hub = GitHub()
-    pushed: list[list[dict[str, str | None]]] = [
-        [{}, {"call / review": "failure"}, {"tests": "failure", "types": "failure"}, {"tests": "success"}],
-        [{"tests": "timed_out", "docs": "cancelled"}],
-        [{"tests": "success", "docs": "skipped", "call / review": "failure", "merge": "failure"}, {"tests": "failure"}],
-        [{"tests": "cancelled"}, {"tests": "failure"}],
-        [{"tests": None}],
-        [{}],
-        [{f"test {number}": "success" for number in range(101)}],
-        [{"tests": "failure"}],
-    ]
-    for commits in pushed:
-        hub.checks[hub.pull(APPROVED)] = commits
-    hub.forced.add(8)
+    hub.checks[hub.pull(APPROVED)] = commits
     code, text = said(tool, hub, capsys)
-    assert "\n  a check failed at the first push: 2 of 3 (#1, #2): tests (2), types (1); not known: 5\n" in text
+    assert f"\n  a check failed at the first push: {said_of_it}\n" in text
     assert code == 0  # it is a count, and no reason to look at one of them
+
+
+def test_a_forced_push_hides_the_first_one(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    hub = GitHub()
+    for events in ([], ["labeled"] * 100 + ["head_ref_force_pushed"], [], ["head_ref_force_pushed"]):
+        hub.events[hub.pull(APPROVED)] = events
+    assert "at the first push: 0 of 2; not known: #2, #4\n" in said(tool, hub, capsys)[1]
+
+
+@pytest.mark.parametrize(
+    "review",
+    [
+        "- `a.py:1` (tests): One.\n- Two, without a file.",
+        "- `a.py:1` (tests): One.\n\n- `b.py`, 2: Two.",
+        "- `a.py:1` (tests): One.\n\nThe rest of this review is not shown.",
+        "Worth a look, but not in the way:\n\n- `a.py:1` (tests): One.",
+    ],
+)
+def test_a_review_that_is_read_in_part(tool: Any, capsys: pytest.CaptureFixture[str], review: str) -> None:
+    hub = GitHub()
+    hub.pull(f"**Review: changes needed.** It adds newts.\n\nTo fix before this can merge:\n\n{review}")
+    code, text = said(tool, hub, capsys)
+    assert (code, "look at #1: 1 of its reviews could not be read in full" in text) == (1, True)
+
+
+def test_a_problem_may_have_more_than_one_part(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    hub = GitHub()
+    problems = (
+        '- `a.py:1` (tests): It says "The rest of this review is not shown", twice.\n\n  More.\n- `b.py:2` (rules): No.'
+    )
+    rest = "Not checked, because the reviewer could not see enough for it:\n\n- Windows\n\n<!-- review: changes 1 -->"
+    hub.pull(f"**Review: changes needed.** It adds newts.\n\nTo fix before this can merge:\n\n{problems}\n\n{rest}")
+    code, text = said(tool, hub, capsys)
+    assert (code, "stood in the way: tests 1, rules 1\n" in text) == (0, True)
+
+
+def test_who_may_say_something(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    hub = GitHub()
+    hub.pull(APPROVED)
+    hub.writer = {"author_association": "NONE", "user": {"type": "User"}}  # anybody
+    assert "look at #1: it was merged without a review" in said(tool, hub, capsys)[1]
+    hub.writer = {"author_association": "NONE", "user": None}  # whose account is gone
+    assert said(tool, hub, capsys)[0] == 1
+    hub.writer = {"author_association": "NONE", "user": {"type": "Bot"}}
+    assert said(tool, hub, capsys)[0] == 0
 
 
 def test_only_the_last_days_count(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
@@ -178,7 +248,9 @@ def test_every_page_is_read(tool: Any, capsys: pytest.CaptureFixture[str]) -> No
     hub = GitHub()
     for _ in range(101):
         hub.pull(APPROVED)
-    assert "101 merged" in said(tool, hub, capsys)[1]
+    hub.pull(*[APPROVED] * 101)
+    text = said(tool, hub, capsys)[1]
+    assert ("102 merged" in text, "look at #102: it took 101 reviews\n" in text) == (True, True)
 
 
 def test_what_can_not_be_counted_is_no_good_news(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
@@ -192,8 +264,10 @@ def test_what_can_not_be_counted_is_no_good_news(tool: Any, capsys: pytest.Captu
     hub.pull(APPROVED)
     assert tool.main(["c/d", "a/b"], ask=lambda path: (broken if "c/d" in path else hub.ask)(path), now=NOW) == 2
     assert "a/b, last 7 days: 1 merged" in capsys.readouterr().out  # the other one is still counted
-    hub.pull(*[APPROVED] * 100)
-    assert tool.main(["a/b"], ask=hub.ask, now=NOW) == 2
+    assert tool.main(["a/b"], ask=lambda path: json.loads("<html>"), now=NOW) == 2
+    endless = [{"number": 1, "updated_at": "2026-05-20T11:00:00Z"}] * 100
+    assert tool.main(["a/b"], ask=lambda path: endless, now=NOW) == 2
+    assert "more" in capsys.readouterr().err
 
 
 def test_where_the_limits_are(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
@@ -201,12 +275,13 @@ def test_where_the_limits_are(tool: Any, capsys: pytest.CaptureFixture[str]) -> 
     hub.pull(opened=6.9, merged=None)  # not yet a week, and no review so far
     hub.pull(APPROVED, opened=30, merged=6.9)
     hub.pull(APPROVED, APPROVED, opened=30, merged=6.9)
-    hub.pull(changes("a.py").replace(" (correctness)", ""), changes("b.py", kind="corner cases"), APPROVED)
+    odd = changes("a.py", kind="looks odd"), changes("a.py").replace(" (correctness)", "")
+    hub.pull(*odd, changes("b.py", kind="corner cases"))
     hub.pull(*[APPROVED] * 5, opened=30, merged=7.1, updated=0)  # what is written later does not bring it back
     assert said(tool, hub, capsys) == (
         0,
         "a/b, last 7 days: 3 merged, 1 open; 6 reviews of what is merged, 2 in the middle, 3 at most\n"
-        "  what stood in the way: other 1, corner cases 1\n"
+        "  what stood in the way: other 2, corner cases 1\n"
         "  a check failed at the first push: 0 of 4\n  nothing stands out\n",
     )
     hub.pull(opened=7, merged=None)
@@ -220,7 +295,7 @@ def test_days_that_show_nothing_are_no_good_news(tool: Any, days: str) -> None:
     assert end.value.code == 2
 
 
-@pytest.mark.parametrize("part", ["- `a:1` (x\n", "- `a\n", "- x\ny\n"])
+@pytest.mark.parametrize("part", ["- `a:1` (x\n", "- `a\n", "- x\ny\n", "\nNot checked, because :", ":", "**Review: "])
 def test_no_text_takes_long(tool: Any, part: str) -> None:
     start = time.perf_counter()
     tool.Pull(1, None).add("**Review: x\nTo fix before this can merge:\n\n" + part * (65536 // len(part)))
@@ -239,6 +314,20 @@ def test_no_page_is_left_out_because_of_its_order(tool: Any, capsys: pytest.Capt
     assert "102 merged, 101 open" in said(tool, hub, capsys)[1]
 
 
+def test_one_that_is_listed_twice_counts_once(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    hub = GitHub()
+    for _ in range(100):
+        hub.pull(APPROVED)
+
+    def moved(path: str) -> Any:  # another one was changed meanwhile, so the last one is on the second page too
+        return (
+            hub.ask(path.replace("page=2", "page=1"))[-1:] if "closed" in path and "&page=2" in path else hub.ask(path)
+        )
+
+    assert tool.main(["a/b"], ask=moved, now=NOW) == 0
+    assert "100 merged" in capsys.readouterr().out
+
+
 def test_every_reason_is_said(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
     hub = GitHub()
     hub.pull(*[changes("a.py")] * 3, *["**Review: declined.** A new word."] * 2, opened=9, merged=None)
@@ -255,9 +344,9 @@ def test_every_reason_is_said(tool: Any, capsys: pytest.CaptureFixture[str]) -> 
 
 def test_a_console_that_knows_few_letters(tool: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     hub = GitHub()
-    hub.pull(*[changes("@\u200btypes/newt.ts")] * 3)  # the action hides such a sign behind each @
+    hub.pull(*[changes("@\u200btypes/\u043dewt.ts")] * 3)  # the action hides such a sign behind each @
     out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
     monkeypatch.setattr(sys, "stdout", out)
     assert tool.main(["a/b"], ask=hub.ask, now=NOW) == 1
     out.flush()
-    assert b"types/newt.ts had a problem in 3 reviews" in out.buffer.getvalue()
+    assert rb"look at #1: @types/\u043dewt.ts had a problem in 3 reviews" in out.buffer.getvalue()
