@@ -20,4 +20,4 @@ What the engine must do is in [`docs/SPEC.md`](docs/SPEC.md), the plan in [`docs
 Mark a pull request ready when it is finished. Claude then reviews it, and it merges by itself once every check has passed. If it stays open after that, or if the workflow could give no review, use [these commands](https://github.com/Level5Factory/agent-infrastructure-operations#review-and-merge). They merge only what a fresh reviewer has approved and what has passed every check. Merge in no other way.
 
 - **Each round of review costs money.** Correct all that a review names in one push, and don't push only for what it calls "not in the way".
-- **A merge by the workflow starts no release,** because GitHub lets its token start nothing. After such a merge, run the workflow `release` on `main`.
+- **A merge by the workflow starts no release and no code scan,** because GitHub lets its token start nothing. After such a merge, run the workflows `release` and `code scanning` on `main`.

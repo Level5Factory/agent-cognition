@@ -1,11 +1,13 @@
-# GitHub's CodeQL looks for security faults. A new one that is severe stops the merge.
+# GitHub's CodeQL looks for security faults. The job itself passes whatever it finds. A new fault that is severe fails
+# GitHub's own check `CodeQL`, and a merge waits for both.
 name: code scanning
 
 on:
   pull_request:
   push:
     branches: [main]
-  schedule: # new rules find faults in code that nobody has changed
+  workflow_dispatch: # for `main` after a merge by the workflow, which starts no other workflow
+  schedule: # new rules find faults in code that nobody has changed, and nobody may have started it after a merge
     - cron: "41 5 * * 2"
 
 permissions:
