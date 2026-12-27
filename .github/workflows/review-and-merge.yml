@@ -29,6 +29,7 @@ jobs:
         security: checks / security
         code scanning: scan / scan
         what it found: CodeQL
+        copies: checks / copies
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

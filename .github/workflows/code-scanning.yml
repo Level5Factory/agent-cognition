@@ -7,7 +7,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch: # for `main` after a merge by the workflow, which starts no other workflow
-  schedule: # new rules find faults in code that nobody has changed, and nobody may have started it after a merge
+  # New rules find faults in code that nobody has changed, and nobody may have started it after a merge. GitHub turns this off
+  # after 60 days in which nothing happened in the repository.
+  schedule:
     - cron: "41 5 * * 2"
 
 permissions:
