@@ -1,0 +1,17 @@
+# GitHub's CodeQL looks for security faults. A new one that is severe stops the merge.
+name: code scanning
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule: # new rules find faults in code that nobody has changed
+    - cron: "41 5 * * 2"
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  scan:
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/code-scanning.yml@3cf85406d4757d1803ea631e91114076ccce4c70
