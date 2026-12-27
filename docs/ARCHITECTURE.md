@@ -92,7 +92,7 @@ The parts share these records and nothing else. Each is published as JSON Schema
 | Undo | Which copy of the files was brought back | C10 |
 | Run and its end | The goal, the model, the limits and where the run stands in the work; how it ended, and what it used | C12 |
 | Note | What the engine told an agent beside the outcome of an action | C12 |
-| A new attempt | Why the one before has failed, and what the model is told of it | C16 |
+| A new attempt | Why the one before has failed, what names the files that it left, and what the model is told of it | C16 |
 | End of a turn | What a hook did when somebody else's agent ended its turn | C14 |
 | Diagnosis | The cause, the evidence, the repair that was tried and whether it worked | C16 |
 | Observation | One input, with its source, time and type, and a link to the original | C18 |

@@ -4,7 +4,7 @@ Before 1.0 a minor version may change the interface, so pin the minor version.
 
 ## 0.1.19
 
-- `agent-cognition run` can begin anew when an attempt has failed: the files go back, and the model doesn't see what it said before. `[attempts]` in `cognition.toml` sets how often, after how many failed checks, and what the next attempt is told. Without it, the model goes on as before.
+- `agent-cognition run` can begin anew when an attempt has failed: the files go back, and the model doesn't see what it said before. `[attempts]` in `cognition.toml` sets how often, after how many failed checks, and what the next attempt is told. Without it, the model goes on as before. What decides over the agent, such as `cognition.toml`, does not go back.
 - The result of a run says how many attempts were begun.
 
 ## 0.1.18

@@ -58,6 +58,7 @@ class Governor(Part):
     def __init__(self, limits: Limits) -> None:
         self.limits = limits
         self.used: dict[str, float] = {"steps": 0, "tokens": 0, "cost": 0.0, "time": 0.0, "failures": 0}
+        self.unanswered = 0  # calls among the failures in a row that brought no answer, for which no agent can do much
         self.unpriced = ""  # a model whose calls cost something, but nobody knows how much
         self._files = ""  # what names the files as they are, once there is a copy
         self._tried: Counter[tuple[str, str]] = Counter()  # by the files that there were, and the action
@@ -74,6 +75,7 @@ class Governor(Part):
             self.used["cost"] += data.get("cost") or 0
             if data["problem"]:
                 self._ended(well=False, action=False)
+                self.unanswered += 1
         elif event.kind == contract.KIND:
             self._ended(well=data["value"] is not None, action=not self.used["steps"])
         elif event.kind == actions.ACTION:
@@ -90,7 +92,7 @@ class Governor(Part):
         elif event.kind == actions.UNDO:
             self._now(data["to"])
         elif event.kind == AGAIN:  # what was used stays used, but the new attempt knows nothing of the one before
-            self.used["failures"] = 0
+            self.used["failures"] = self.unanswered = 0
             self._tried.clear()
 
     def before_model(self) -> Say:
@@ -129,7 +131,7 @@ class Governor(Part):
         if not well:
             self.used["failures"] += 1
         elif action:  # an answer that can be read is no progress yet, unless the run has no actions at all
-            self.used["failures"] = 0
+            self.used["failures"] = self.unanswered = 0
 
     def _now(self, copy: str | None) -> None:
         if copy is None:

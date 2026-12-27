@@ -2,17 +2,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-cognition:again:1",
   "title": "A new attempt",
-  "description": "An attempt in a run has failed, its changes to the files were taken back, and the model begins anew: the data of an event of the kind again.",
+  "description": "An attempt in a run has failed, the files were taken back to those from before the run changed any, and the model begins anew: the data of an event of the kind again.",
   "type": "object",
-  "required": ["v", "attempt", "most", "why"],
+  "required": ["v", "attempt", "most", "why", "left"],
   "additionalProperties": false,
   "properties": {
     "v": { "description": "The version of this format.", "const": 1 },
     "attempt": { "description": "The number of the attempt that begins. The first one is 1, and has no such event.", "type": "integer", "minimum": 2 },
     "most": { "description": "How many attempts the run may have.", "type": "integer", "minimum": 2 },
     "why": { "description": "Why the attempt before has failed.", "type": "string" },
+    "left": { "description": "What names the files that the attempt before has left. It is the same for the same files, and empty if nobody knows.", "type": "string" },
     "report": {
-      "description": "What the agent was told when the checks last failed in that attempt. It is empty if they did not. It is left out if the new attempt is told nothing at all, not even that there was one before.",
+      "description": "What the agent was last told in that attempt when the checks had failed. It is empty if they did not, or if the run was cut off before the agent was told. It is left out if the new attempt is not told that there was one before.",
       "type": "string"
     }
   }

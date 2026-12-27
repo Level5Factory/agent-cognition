@@ -176,9 +176,12 @@ class Toolbox:
             log.add(OUTCOME, {**outcome.record(), "action": begins.seq})
         return outcome
 
-    def undo(self, before: str, log: Writer | None = None) -> list[str]:
-        """Bring back the files of a copy that an outcome names, and say which.  What was there is kept too."""
-        now, files = self.copies.restore(before)
+    def undo(self, before: str, log: Writer | None = None, asked: bool = True) -> list[str]:
+        """Bring back the files of a copy that an outcome names, and say which.  What was there is kept too.
+
+        If no person has asked for it, what decides over the agent stays as it is now.
+        """
+        now, files = self.copies.restore(before) if asked else self.copies.restore(before, self.workspace.decides)
         try:
             if log:
                 log.add(UNDO, {"v": 1, "to": before, "from": now, "changed": files})

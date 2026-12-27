@@ -11,7 +11,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from functools import cache
 from pathlib import Path, PurePosixPath
@@ -74,8 +74,11 @@ class Snapshots:
             files, others = self._since(self._commit(old), self._commit(new))
         return [name for name in files if made or others.get(name, True)]
 
-    def restore(self, copy: str) -> tuple[str, list[str]]:
-        """Bring back the files of a copy.  The answer names a copy of what was there until now, and what changed."""
+    def restore(self, copy: str, stays: Callable[[str], bool] = lambda _: False) -> tuple[str, list[str]]:
+        """Bring back the files of a copy.  The answer names a copy of what was there until now, and what changed.
+
+        A file for whose name `stays` says yes is left as it is now, or missing if it is.
+        """
         with self._alone():
             old = self._commit(copy)
             others = self._since(old, LAST)[1]
@@ -87,9 +90,11 @@ class Snapshots:
             now = self._take(way, (name for name, is_file in back.items() if is_file and not self._mode(name)))
             self._see_kept(way)
             files, others = self._since(old, self._commit(now))
-            held = {name: known for name, known in others.items() if known}
+            held: dict[str, str | None] = {name: known for name, known in others.items() if known}
+            held |= {name: files.pop(name) for name in list(files) if stays(name)}
+            closed = {name: mode for name, mode in self._closed_since(old, tree).items() if not stays(name)}
             try:
-                self._write(self._with(old, held) if held else old, files, self._closed_since(old, tree))
+                self._write(self._with(old, held) if held else old, files, closed)
             except (SnapshotError, OSError) as error:
                 raise SnapshotError(f"{error} (what was there until now is in the copy {now})") from None
             return now, list(files)
@@ -355,12 +360,12 @@ class Snapshots:
         finally:
             os.close(place)
 
-    def _with(self, copy: str, files: Mapping[str, str]) -> str:
-        """The files of a copy, and some more."""
+    def _with(self, copy: str, files: Mapping[str, str | None]) -> str:
+        """The files of a copy, and some more, or without those that are None."""
         with tempfile.TemporaryDirectory() as place:
             there = {"GIT_INDEX_FILE": str(Path(place, "index"))}
             self._git("read-tree", copy, where=there)
-            lines = "".join(f"{held}\t{name}\0" for name, held in files.items())
+            lines = "".join(f"{held or f'0 {copy}'}\t{name}\0" for name, held in files.items())
             self._git("update-index", "-z", "--index-info", given=lines, where=there)
             return self._git("write-tree", where=there).strip()
 

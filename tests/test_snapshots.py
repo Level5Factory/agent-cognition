@@ -76,6 +76,29 @@ def test_the_copies_stay_out_of_the_project_and_out_of_reach_of_others(folder: P
         assert (folder / ".agent-cognition/undo.git").stat().st_mode & 0o77 == 0
 
 
+@pytest.mark.parametrize("then", ["new", None])
+@pytest.mark.parametrize("first", ["old", None])
+def test_a_file_that_stays_as_it_is(folder: Path, first: str | None, then: str | None) -> None:
+    kept, copies = folder / "conf/kept", Snapshots(folder)
+    kept.parent.mkdir()
+    (folder / "a.txt").write_text("old")
+    if first:
+        kept.write_text(first)
+        kept.chmod(0o600)
+    before = copies.take()
+    (folder / "a.txt").write_text("new")
+    kept.unlink(missing_ok=True)
+    if then:
+        kept.write_text(then)
+        kept.chmod(0o644)
+    now, files = copies.restore(before, lambda name: name == "conf/kept")
+    assert files == ["a.txt"] and (folder / "a.txt").read_text() == "old"
+    assert (kept.read_text() if kept.exists() else None) == then
+    assert not then or sys.platform == "win32" or stat.S_IMODE(kept.stat().st_mode) == 0o644
+    copies.restore(now)
+    assert (folder / "a.txt").read_text() == "new" and kept.exists() == bool(then)
+
+
 def test_what_git_ignores_is_kept_only_if_it_is_named(folder: Path) -> None:
     copies = Snapshots(folder)
     before = copies.take()

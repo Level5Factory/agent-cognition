@@ -35,3 +35,8 @@ same as long as the server runs, so that it is paid for in full only once."""
 [back]
 step_chars = 171
 why = "How `agent-cognition hook` sends an agent back to work, without the report of the checks. Three times at most."
+
+[again]
+fixed_chars = 198
+why = """What the first message of a new attempt says more than the one before it, without why that failed and what the \
+checks said last. With `tell = "nothing"` it is nothing at all."""

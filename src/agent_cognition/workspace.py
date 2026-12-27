@@ -118,6 +118,10 @@ class Workspace:
             return f"{name if seen else 'a file that it is not shown'} may not be changed by this agent"
         return ""
 
+    def decides(self, name: str) -> bool:
+        """Whether a file belongs to what decides over the agent or tells what it did."""
+        return self._kept(name) == RULES
+
     def read(self, path: str, first: int = 1) -> str:
         """The lines of a file from the first one on, as many as can be shown at once."""
         text = self._text(path).replace("\r\n", "\n")

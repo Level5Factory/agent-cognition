@@ -1,21 +1,24 @@
 import itertools
 import json
 import sys
-from collections.abc import Callable, Sequence
-from contextlib import suppress
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from agent_cognition import actions, events, loop, models, schema
+from agent_cognition import actions, cli, events, loop, models, schema
+from agent_cognition.actions import Toolbox
 from agent_cognition.contract import Message
 from agent_cognition.events import Event, Writer
-from agent_cognition.loop import Result
-from agent_cognition.models import Scripted
+from agent_cognition.loop import Result, Story
+from agent_cognition.models import Model as Named
+from agent_cognition.models import Reply, Scripted
 from agent_cognition.points import AGAIN
 from agent_cognition.proof import Proof
 from agent_cognition.settings import SettingsError
+from agent_cognition.workspace import Workspace
 
 Model = Callable[[Sequence[Message]], str]
 SETTINGS = f"""
@@ -51,6 +54,8 @@ def wrote(text: str) -> str:
 
 DONE = said(tool="done", reached=True, text="It is.")
 LOST = said(tool="read", path="b.txt")  # there is none
+LOOK = said(tool="read", path="a.txt")
+UNCHANGED = [wrote("wrong"), wrote("old")]
 
 
 @pytest.fixture
@@ -76,6 +81,37 @@ def ran(
             assert schema.problems(event.data, schema.published("again")) == []
     assert schema.problems(found.record(), schema.published("run-end")) == []
     return found, script.asked if isinstance(script, Scripted) else [], written
+
+
+def lefts(log: Sequence[Event]) -> list[str]:
+    """What names the files that the attempts before the last one left."""
+    return [event.data["left"] for event in log if event.kind == AGAIN]
+
+
+def reports(log: Sequence[Event]) -> list[str]:
+    return [event.data["report"] for event in log if event.kind == AGAIN]
+
+
+def undo(folder: Path) -> None:
+    """A person takes all changes of the run back, while it is stopped."""
+    log = folder / ".agent-cognition/log.jsonl"
+    start = next(event.data["before"] for event in events.read(log).events if "before" in event.data)
+    Toolbox(Workspace(folder), []).undo(start, Writer(log, "r"))
+
+
+@contextmanager
+def cut_off(monkeypatch: pytest.MonkeyPatch, at: str) -> Iterator[None]:
+    """What runs inside breaks off before the log learns of the first event of a kind, or outcome with an answer."""
+    add = Writer.add
+
+    def adds(log: Writer, kind: str, data: dict[str, Any]) -> Event:
+        if at == (data["answer"] if kind == actions.OUTCOME else kind):
+            raise OSError("cut off")
+        return add(log, kind, data)
+
+    with monkeypatch.context() as patch, pytest.raises(OSError, match="cut off"):
+        patch.setattr(Writer, "add", adds)
+        yield
 
 
 def test_an_attempt_that_failed_is_taken_back(folder: Path) -> None:
@@ -163,8 +199,7 @@ def test_a_new_attempt_sees_no_older_note(folder: Path) -> None:
 
 
 def test_the_same_action_may_be_tried_in_each_attempt(folder: Path) -> None:
-    look = said(tool="read", path="a.txt")
-    answers = [look, look, wrote("wrong"), DONE, look, look, wrote("right"), DONE]
+    answers = [LOOK, LOOK, wrote("wrong"), DONE, LOOK, LOOK, wrote("right"), DONE]
     found, _, log = ran(folder, answers, "most = 2\nchecks = 1")
     assert found.ending == "reached"
     assert [event.data["answer"] for event in log if event.kind == actions.OUTCOME].count("refused") == 1
@@ -184,18 +219,131 @@ def test_nobody_knows_how_the_files_were(folder: Path, monkeypatch: pytest.Monke
 
 
 def test_a_change_that_was_cut_off_may_have_changed_the_files(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    add = Writer.add
-
-    def cut_off(log: Writer, kind: str, data: dict[str, Any]) -> Event:
-        if data.get("before"):
-            raise OSError("cut off")
-        return add(log, kind, data)
-
-    with monkeypatch.context() as patch, pytest.raises(OSError):
-        patch.setattr(Writer, "add", cut_off)
+    with cut_off(monkeypatch, "done"):
         ran(folder, [LOST, LOST, wrote("wrong")], "most = 2", run_id="r")
     found, _, _ = ran(folder, ["What?"], "most = 2", run_id="r")
     assert found.text.endswith("no other can begin: nobody knows how the files were at the start")
+
+
+@pytest.mark.parametrize(("undone", "attempts"), [(False, 4), (True, 2)])
+def test_a_later_change_that_was_cut_off(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, undone: bool, attempts: int
+) -> None:
+    ran(folder, UNCHANGED, "most = 9", run_id="r")
+    for _ in range(1 if undone else 2):
+        ran(folder, [LOST] * 3, "most = 9", run_id="r")
+        with cut_off(monkeypatch, "done"):
+            ran(folder, [wrote("wrong")], "most = 9", run_id="r")
+    if undone:  # then it is known again how the files are
+        undo(folder)
+    found, _, written = ran(folder, [*[LOST] * 3, wrote("right"), DONE], "most = 9", run_id="r")
+    assert found.attempts == attempts
+    assert "the same files" in found.text if undone else lefts(written)[1:] == ["", ""]
+
+
+def test_a_run_that_was_cut_off_again_and_again_before_its_new_attempt(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for answers in ([wrote("wrong"), DONE], [], []):
+        with cut_off(monkeypatch, AGAIN):
+            ran(folder, answers, "most = 9\nchecks = 1", run_id="r")
+    found, _, log = ran(folder, [DONE, wrote("wrong"), DONE], "most = 9\nchecks = 1", run_id="r")
+    assert (found.ending, found.attempts) == ("stopped", 3) and "the same files" in found.text
+    assert [event.kind for event in log].count(actions.UNDO) == 5  # three of them before the run was cut off
+
+
+def test_what_an_attempt_left_before_a_person_took_it_back(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with cut_off(monkeypatch, "refused"):
+        ran(folder, [wrote("wrong"), DONE], "most = 9\nchecks = 1", run_id="r")
+    undo(folder)
+    found, _, _ = ran(folder, [DONE, wrote("wrong"), DONE], "most = 9\nchecks = 1", run_id="r")
+    assert (found.ending, found.attempts) == ("stopped", 3)
+    assert found.text.startswith("attempt 3 ended with the same files as one before it")
+
+
+@pytest.mark.parametrize(("first", "then"), [("# one", "# two"), (None, "# two"), ("# one", None)])
+def test_what_a_person_changed_in_the_settings_stays(folder: Path, first: str | None, then: str | None) -> None:
+    allowed, settings = folder / "agent-policy.toml", folder / "cognition.toml"
+    if first:
+        allowed.write_text(first)
+    found, _, _ = ran(folder, [wrote("wrong"), DONE], "most = 1\nchecks = 1", run_id="r")
+    assert found.text.startswith("the last of 1 attempts has failed")
+    allowed.write_text(then) if then else allowed.unlink()
+    answers = [wrote("wronger"), DONE, wrote("right"), DONE]
+    found, _, log = ran(folder, answers, "most = 3\nchecks = 1", run_id="r")
+    assert (found.ending, found.attempts) == ("reached", 3)
+    assert "most = 3" in settings.read_text() and (allowed.read_text() if allowed.exists() else None) == then
+    assert [event.data["changed"] for event in log if event.kind == actions.UNDO] == [["a.txt"]] * 2
+
+
+@pytest.mark.parametrize(("before", "attempts"), [([], 1), ([LOOK], 2), ([DONE], 3)])
+def test_a_model_that_gives_no_answer_ends_no_attempt(folder: Path, before: list[str], attempts: int) -> None:
+    given: dict[str, Any] = {"attempts": "most = 9\nchecks = 1", "run_id": "r"}
+    ran(folder, [wrote("wrong")], **given)
+    small = Named("small", "http://localhost:1/v1/chat/completions", "m")
+    log = Writer(folder / ".agent-cognition/log.jsonl", "r")
+    log.add(models.KIND, Reply(problem="failed", reason="the server is gone").record(small, []))
+    found, _, _ = ran(folder, [*before, *[LOST] * 3, wrote("right"), DONE], **given)
+    assert (found.ending, found.attempts) == ("reached" if before else "stopped", attempts)
+    if not before:
+        assert "3 of 3 failures in a row" in found.text and (folder / "a.txt").read_text() == "wrong"
+
+
+def test_a_new_attempt_is_told_what_the_checks_said_last(folder: Path) -> None:
+    answers = [wrote("wrong"), *[DONE] * 4, wrote("right"), DONE]
+    found, asked, log = ran(folder, answers, "most = 2\nchecks = 9", "failures = 4\nrepeats = 1")
+    assert found.ending == "reached" and "exactly this was tried" in asked[4][-1]["content"]
+    assert "a.txt is wrong" in reports(log)[0] and "exactly this" not in asked[5][0]["content"]
+
+
+def test_a_check_that_could_not_run_has_not_failed(folder: Path) -> None:
+    answers = [wrote("wrong"), DONE, wrote(""), DONE, LOST, LOST, wrote("right"), DONE]
+    found, _, log = ran(folder, answers, "most = 3\nchecks = 1")
+    assert (found.ending, found.attempts, reports(log)[1]) == ("reached", 3, "")
+
+
+def test_the_run_was_cut_off_before_the_agent_was_told_of_its_checks(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with cut_off(monkeypatch, "refused"):
+        ran(folder, [wrote("wrong"), DONE], "most = 2", run_id="r")
+    found, _, log = ran(folder, [*[LOST] * 3, wrote("right"), DONE], "most = 2", run_id="r")
+    assert (found.ending, reports(log)) == ("reached", [""])
+
+
+def test_a_new_attempt_fits_into_the_window_of_the_model() -> None:
+    window, story, number = 8000, Story(tokens=8000, begins=GOAL), itertools.count(1)
+
+    def happens(kind: str, data: dict[str, Any]) -> None:
+        story.see(Event(1, "r", next(number), "", kind, data))
+
+    happens(loop.RUN, {"goal": GOAL})
+    about = {"v": 1, "most": 9, "why": "its checks failed", "left": "", "report": "x" * 90_000}
+    for attempt in (2, 3):
+        happens(AGAIN, {**about, "attempt": attempt})
+        for step in range(20):
+            sent = story.told()
+            read = sum(len(message["content"]) for message in sent) // 2  # tokens, of two characters each
+            assert read <= window, (attempt, step)
+            call: dict[str, Any] = {"sent": sent, "input_tokens": read, "output_tokens": 1, "cost": 0, "seconds": 1}
+            happens(models.KIND, call)
+            happens(actions.ACTION, {"tool": "read", "arguments": {"path": "a"}, "changes": "nothing"})
+            happens(actions.OUTCOME, {"answer": "done", "text": "x" * 3000})
+
+
+def test_the_command_line(folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    ran(folder, [], "most = 2\nchecks = 1")  # it writes the settings
+    script = Scripted(wrote("wrong"), DONE, wrote("right"), DONE)
+    monkeypatch.setattr(models, "connect", lambda *_: script)
+    monkeypatch.chdir(folder)
+    assert cli.main(["run", GOAL, "--model", "small", "--role", "writer"]) == cli.PASS
+    assert "\nattempt 2 of 2: its checks failed 1 of 1 times\n" in capsys.readouterr().err
+
+
+def test_a_log_from_before_there_were_attempts() -> None:
+    story = Story()
+    story.see(Event(1, "r", 1, "", loop.END, {"ending": "reached", "text": "", "used": {}}))
+    assert story.result and (story.result.attempts, story.result.changed_tests) == (1, None)
 
 
 def test_a_log_among_the_files_would_go_back_with_them(folder: Path) -> None:
@@ -218,6 +366,7 @@ def test_a_run_goes_on_wherever_it_was_cut_off(folder: Path, monkeypatch: pytest
         return add(log, kind, data)
 
     monkeypatch.setattr(Writer, "add", cut_off)
+    names: set[str] = set()
     for at in itertools.count(1):
         adds = itertools.count(1)
         (folder / "a.txt").write_text("old")
@@ -232,11 +381,13 @@ def test_a_run_goes_on_wherever_it_was_cut_off(folder: Path, monkeypatch: pytest
         if at == 4:  # the first change was lost, so nobody knows how the files were before it
             assert found.text.endswith("nobody knows how the files were at the start")
             continue
-        kinds = [event.kind for event in events.read(log).events if event.run == run]
+        whole_log = [event for event in events.read(log).events if event.run == run]
+        kinds = [event.kind for event in whole_log]
+        names |= set(lefts(whole_log))
         assert (found.ending, found.attempts, kinds.count(AGAIN)) == ("reached", 2, 1), at
         assert (folder / "a.txt").read_text() == "right"
         if whole:
-            assert at > 15
+            assert at > 15 and len(names) == 1 and "" not in names  # each time it is known what the first one left
             break
 
 
@@ -244,6 +395,7 @@ def test_a_run_goes_on_wherever_it_was_cut_off(folder: Path, monkeypatch: pytest
     ("attempts", "why"),
     [
         ("checks = 1", "'most' is missing"),
+        ("# nothing yet", "'most' is missing"),
         ("most = 0", "most"),
         ("most = 2\ntell = 'all'", "tell"),
         ("most = 2\nmore = 1", "more"),
