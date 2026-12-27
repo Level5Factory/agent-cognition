@@ -58,7 +58,6 @@ def test_a_command(tmp_path: Path, text: str, answer: str, reason: str) -> None:
     assert reason in found.checks[0].reason
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no signals that stop a process")
 def test_a_command_gets_no_secrets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("SOME_API_KEY", "KEPT_TOKEN", "PLAIN"):
         monkeypatch.setenv(name, "a mark")
@@ -70,6 +69,7 @@ def test_a_command_gets_no_secrets(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     )
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no signals that stop a process")
 def test_a_command_stopped_by_a_signal_proves_nothing(tmp_path: Path) -> None:
     found = report(tmp_path, command("import os; os.kill(os.getpid(), 9)"))
     assert (found.answer, found.checks[0].exit_code) == ("not checked", None)
