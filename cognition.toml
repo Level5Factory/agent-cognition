@@ -5,10 +5,10 @@ timeout = 300
 not_checked = [5]
 
 [checks.types]
-run = ["python", "-m", "mypy", "src", "tests"]
+run = ["python", "-m", "mypy", "src", "tests", "tools"]
 
 [checks.types-on-windows]
-run = ["python", "-m", "mypy", "--platform", "win32", "src", "tests"]
+run = ["python", "-m", "mypy", "--platform", "win32", "src", "tests", "tools"]
 
 [checks.lint]
 run = ["python", "-m", "ruff", "check", "."]
