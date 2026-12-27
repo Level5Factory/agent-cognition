@@ -5,7 +5,7 @@ It answers one question: does an agent do better with this model, this setting o
 ## Compare agents
 
 1. Clone this repository, and [install the command](../README.md#check-an-agents-work). Git must be there too.
-2. Copy [`agents.example.toml`](agents.example.toml) to `agents.toml`, and name the agents. To test a setting, name the same agent twice, with it and without it. The first one is what the others are compared with.
+2. Copy [`agents.example.toml`](agents.example.toml) to `agents.toml`, and name the agents. To test a setting, name the same agent twice, with it and without it. The first one is what the others are compared with. For the loop of this engine, copy [`cognition.example.toml`](cognition.example.toml) to `cognition.toml` too. If you change it later, give the agent a new name, because `bench` doesn't look into it.
 3. Run it:
 
    ```sh

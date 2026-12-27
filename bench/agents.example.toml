@@ -33,11 +33,12 @@ input_tokens = "usage.input_tokens"
 cached_tokens = "usage.cached_input_tokens"
 output_tokens = "usage.output_tokens"
 
-# The loop of this engine, with the models and roles in a cognition.toml beside this file: ../docs/LOOP.md
+# The loop of this engine, with the models and roles in a cognition.toml beside this file: copy cognition.example.toml.
+# The log holds each step of each try.  Without --log it would be deleted with the folder of the try.
 [agents.plain-loop]
 run = [
     "agent-cognition", "run", "--settings", "{here}/cognition.toml", "--folder", ".", "--model", "MODEL",
-    "--role", "builder", "--json",
+    "--role", "builder", "--log", "{here}/log.jsonl", "--json",
 ]
 model = "MODEL"
 cost = "used.cost"
@@ -65,7 +66,7 @@ output_tokens = "usage.output_tokens"
 run = [
     "python", "{here}/with_memory.py", "{memory}", "VENDOR",
     "agent-cognition", "run", "--settings", "{here}/cognition.toml", "--folder", ".", "--model", "MODEL",
-    "--role", "builder", "--json",
+    "--role", "builder", "--log", "{here}/log.jsonl", "--json",
 ]
 model = "MODEL"
 cost = "used.cost"

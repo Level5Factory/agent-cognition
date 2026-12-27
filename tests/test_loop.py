@@ -1,6 +1,7 @@
 import io
 import itertools
 import json
+import os
 import subprocess
 import sys
 import time
@@ -10,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition import actions, bench, cli, events, loop, models, schema
+from agent_cognition import actions, bench, cli, events, loop, models, roles, schema
 from agent_cognition.actions import Action, Approval, Toolbox
 from agent_cognition.contract import Message
 from agent_cognition.governor import Governor, Limits
@@ -742,3 +743,22 @@ def test_the_example_for_the_benchmark() -> None:
     printed = {"used": dict.fromkeys(loop.USED, 1)}
     for path in (*ours.cost, *ours.input_tokens, *ours.cached_tokens, *ours.output_tokens):
         assert printed[path.split(".")[0]][path.split(".")[1]] == 1
+
+
+@pytest.mark.parametrize("kind", ["tasks", "memory"])
+def test_with_the_settings_for_the_benchmark_every_task_can_be_solved(
+    tmp_path: Path, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(Path(sys.executable).parent), prepend=os.pathsep)
+    folder = GUIDE.parent.parent / "bench"
+    settings = folder / "cognition.example.toml"
+    role = roles.load(settings)["builder"]
+    for number, task in enumerate(bench.tasks(folder / kind)):
+        project = tmp_path / task.name
+        bench.lay({**task.start, "try.py": "print(6 * 7)"}, project)
+        box = role.toolbox(Workspace(project), [*actions.CHANGING, *actions.load(settings)])
+        if number == 0:
+            assert box.act(Action("python", {"file": "try.py"}, "permanent")).text == "exit code 0\n42"
+        for name, text in task.solution.items():
+            box.workspace.delete(name) if text is False else box.workspace.write(name, str(text))
+        assert bench.judged(task, project).answer == "pass", task.name

@@ -1,0 +1,25 @@
+# Settings for the loop of this engine in the benchmark, as agents.example.toml calls it.  Copy this file to
+# cognition.toml, beside your agents.toml, and name your model.  All that it can hold: ../docs/LOOP.md
+#
+# The agent may change every file and run what it wrote, because the tasks need that.  So start the benchmark in a
+# container or a virtual machine, where nothing can be lost.  The role in the guide allows less, and with it an agent
+# can solve none of these tasks: they have no folder `src`.
+
+[models.MODEL]
+url = "http://localhost:11434/v1/chat/completions"
+model = "qwen3:8b"
+window = 32000
+# For a hosted model also: vendor, key and price, and an agent-policy.toml beside this file.  See ../docs/MODELS.md
+
+[tools.python]
+description = "Runs a Python file of the project, such as a small test that you wrote."
+run = ["python", "{file}"]
+takes = { file = "Its path, such as try.py" }
+timeout = 60
+
+[roles.builder]
+allowed = "permanent"
+
+[limits]
+time = 800    # seconds; `bench` stops a try after 900, and then nobody knows what it cost
+# cost = 0.15 # for one try, in the currency of your prices.  A call that has begun can go a little beyond
