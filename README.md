@@ -99,6 +99,8 @@ It looks at the default branch; `--branch NAME` takes another one. A review befo
 
 The counts are signs, not proof. A fix that adds lines without replacing any is not seen, for example, and lines where only a version differs are left out. Reverts and later fixes are unknown until the 14 days are over; `--days` sets another number. The [format](src/agent_cognition/schemas/measure-report.json) of `--json` is published.
 
+**Once a week**, [`tools/look_back.py`](tools/look_back.py) says which pull requests are worth a look, so that nobody has to read all reviews. It is in this repository and not in the installed package. It reads what the [shared review action](https://github.com/Level5Factory/agent-infrastructure-operations#review-and-merge) wrote, and names those that stand out, for example after four reviews, or when three of them found a problem in the same file. It also counts in how many a check failed at the first push.
+
 ## Compare agents, models or settings
 
 `bench` gives each agent the same tasks: an invented project, an instruction, and a check that the agent never sees. It counts what each one solves, costs and takes, and says whether chance could explain the difference.

@@ -16,6 +16,7 @@ What the engine must do is in [`docs/SPEC.md`](docs/SPEC.md), the plan in [`docs
 - **Licences.** Permissive ones only, such as MIT, BSD, Apache-2.0 or ISC. Code without a licence is not used.
 - **Changes.** Each pull request closes its issue. A change under `src/` raises the version and adds a section to `CHANGELOG.md`. The main branch is never rewritten, and nobody pushes a tag by hand.
 - **Before you say that work is done:** `agent-cognition check` passes. It needs `pip install -e . pytest mypy ruff`.
+- **Look back once a week** with `python tools/look_back.py Level5Factory/agent-cognition`. If something stands out, [this guide](https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/improving.md#look-back) says what to do.
 
 ## Review and merge
 
