@@ -33,7 +33,7 @@ from export import export
 
 here = timezone(timedelta(hours=-1))
 parcels = [
-    {"number": "0017", "island": "Holm", "delivered": datetime(2026, 3, 4, 23, 5, 6, 789000, here)},
+    {"number": "0017", "island": "Holm", "delivered": datetime(2026, 3, 4, 23, 5, 6, 289000, here)},
     {"number": "0018", "island": "Skarv", "delivered": None},
     {"number": "0019", "island": "Holm", "delivered": datetime(2026, 7, 1, 8, 0, tzinfo=UTC)},
 ]

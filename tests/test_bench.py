@@ -392,7 +392,14 @@ def test_what_a_memory_finds_comes_after_the_task(monkeypatch: pytest.MonkeyPatc
         assert text.startswith("Schreib März.\n") and text.endswith("Use UTC.")
 
 
-@pytest.mark.parametrize("error", [FileNotFoundError("agent-memory"), subprocess.CalledProcessError(2, "agent-memory")])
+@pytest.mark.parametrize(
+    "error",
+    [
+        FileNotFoundError("agent-memory"),
+        subprocess.CalledProcessError(2, "agent-memory"),
+        UnicodeDecodeError("utf-8", b"\xe4", 0, 1, "no text"),
+    ],
+)
 def test_an_agent_did_not_give_up_if_its_memory_breaks(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
     def run(command: list[str], **_: Any) -> None:
         assert command[0] == "agent-memory", "no agent is started without its memory"

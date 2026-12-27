@@ -1,4 +1,5 @@
-# Agents for `agent-cognition bench`.  Copy this file, and put the name of a model where MODEL stands.
+# Agents for `agent-cognition bench`.  Copy this file, and put the name of a model where MODEL stands.  VENDOR is who made
+# it, as agent-policy.toml names them, or `here` for a model on this machine.
 #
 # run            the command.  The agent reads the task as its input, or finds it where {instruction} stands.
 #                {here} stands for the folder of this file, and {memory} for a folder with the memory of the task.
@@ -55,6 +56,9 @@ run = [
 vendor = "Anthropic"
 model = "MODEL"
 cost = "total_cost_usd"
+input_tokens = ["usage.input_tokens", "usage.cache_creation_input_tokens", "usage.cache_read_input_tokens"]
+cached_tokens = "usage.cache_read_input_tokens"
+output_tokens = "usage.output_tokens"
 
 # And this one gets what agent-memory finds for the task.  Any agent that reads the task as its input can stand there.
 [agents.plain-loop-with-memory]
@@ -65,6 +69,9 @@ run = [
 ]
 model = "MODEL"
 cost = "used.cost"
+input_tokens = "used.input_tokens"
+cached_tokens = "used.cached_tokens"
+output_tokens = "used.output_tokens"
 gave_up = [1]
 
 [agents.my-own]
