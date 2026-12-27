@@ -45,14 +45,15 @@ def find(program: str, folder: Path) -> str | None:
     return os.path.abspath(found) if found else None  # the command runs in another folder
 
 
+def secret(variable: str) -> bool:
+    """Whether a variable of this program looks like a secret.  Windows knows it by any mix of capitals."""
+    return bool(SECRET.search(variable) or PASSWORD.search(os.environ.get(variable, "")))
+
+
 def no_secrets(keep: Iterable[str] = ()) -> dict[str, str]:
     """The variables of this program without its secrets, for what an agent wrote or chose.  Some may be needed."""
     needed = {name.upper() for name in keep}
-    return {
-        name: held
-        for name, held in os.environ.items()
-        if name.upper() in needed or not (SECRET.search(name) or PASSWORD.search(held))
-    }
+    return {name: held for name, held in os.environ.items() if name.upper() in needed or not secret(name)}
 
 
 def run(

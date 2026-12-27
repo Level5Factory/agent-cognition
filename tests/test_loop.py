@@ -469,7 +469,7 @@ def test_no_command_can_see_the_key_of_the_model(
     settings = project / "cognition.toml"
     monkeypatch.setattr(models, "connect", lambda *_: Scripted(said(**DONE)))
     held = settings.read_text()
-    for name, code in (("MINE", cli.NOT_CHECKED), ("MINE_KEY", cli.PASS)):
+    for name, code in (("MINE", cli.NOT_CHECKED), ("Another", cli.NOT_CHECKED), ("Mine_Key", cli.PASS)):
         settings.write_text(held.replace("[models.small]", f"[models.small]\nkey = '{name}'"))
         monkeypatch.setenv(name, "a mark")
         assert cli.main(["run", GOAL, "--model", "small", "--settings", str(settings)]) == code

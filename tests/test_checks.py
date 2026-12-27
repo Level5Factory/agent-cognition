@@ -149,6 +149,15 @@ def test_json_files(tmp_path: Path, files: dict[str, str], rules: str | None, an
     assert says in f"{result.reason}\n{result.output}"
 
 
+def test_the_comparison_gets_no_secrets(data: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    given: dict[str, Any] = {}
+    run = process.run
+    monkeypatch.setenv("SOME_API_KEY", "a mark")
+    monkeypatch.setattr(process, "run", lambda *held, **more: given.update(more) or run(*held, **more))
+    assert report(data.parent, JSON_CHECK).answer == "pass"
+    assert given["environment"] and "SOME_API_KEY" not in given["environment"]
+
+
 LINKS = pytest.mark.skipif(sys.platform == "win32", reason="Windows lets only some accounts make links")
 
 
@@ -237,7 +246,9 @@ def test_what_was_left_out_is_said(tmp_path: Path) -> None:
         "[checks.c]\nrun = ['x']\ntimeout = 0",
         "[checks.c]\nrun = ['x']\ntimeout = nan",
         "[checks.c]\nrun = ['x']\nnot_checked = [0]",
+        "[checks.c]\nrun = ['x']\nkeep = 'DATABASE_URL'",
         "[checks.c]\nrun = ['x']\njson = ['x']",
+        "[checks.c]\njson = ['x']\nschema = 'y'\nkeep = ['DATABASE_URL']",
         "[checks.c]\njson = ['x']",
         "[checks.c",
     ],

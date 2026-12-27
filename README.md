@@ -52,7 +52,7 @@ Good to know:
 - **It runs the commands in `cognition.toml`.** Use it only in a project whose settings you trust, as you would with a makefile.
 - **A command is a list, not a line for a shell.** For a pipe, name the shell yourself: `["sh", "-c", "..."]`.
 - **The report holds the end of each check's output.** Keep the log out of Git if your checks may print anything private.
-- **A check gets no variable that [looks like a secret](docs/ACTIONS.md#give-an-agent-your-own-commands)**, such as `SOME_API_KEY`, because it runs what the agent wrote, and a model is shown what it prints. If it needs one, name it: `keep = ["DATABASE_URL"]`.
+- **A check gets no variable that [looks like a secret](docs/ACTIONS.md#give-an-agent-your-own-commands)**, such as `SOME_API_KEY`, because it runs what the agent wrote, and a model is shown what it prints. If it needs one, name it: `keep = ["DATABASE_URL"]`. A test that is skipped without its variable proves nothing, and the check still passes.
 - **JSON files are checked against a part of JSON Schema.** A schema that uses anything else, such as `format` or `if`, is reported as not checked rather than half checked. The keywords it knows are in [`schema.py`](src/agent_cognition/schema.py).
 - **The formats are published** as JSON Schema: the [report](src/agent_cognition/schemas/check-report.json) and an [event of the log](src/agent_cognition/schemas/event.json).
 

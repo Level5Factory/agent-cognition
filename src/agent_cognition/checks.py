@@ -91,19 +91,20 @@ def _check(name: str, table: dict[str, Any], where: str) -> Check:
     if not isinstance(timeout, int | float) or isinstance(timeout, bool) or not 0 < timeout < math.inf:
         raise SettingsError(f"{where}: 'timeout' must be a number of seconds above 0")
     if "json" in table:
-        patterns, path = _texts(table["json"], f"{where}: 'json'"), table.get("schema")
+        patterns, path = _texts(table["json"], f"{where}: 'json'", "data/*.json"), table.get("schema")
         if not isinstance(path, str) or not path or "\0" in path:
             raise SettingsError(f"{where} needs 'schema', the path of the schema that the files must match")
         return Check(name, json=patterns, schema=path, timeout=float(timeout))
     if not isinstance(codes, list) or not all(type(code) is int and code != 0 for code in codes):
         raise SettingsError(f"{where}: 'not_checked' must be a list of exit codes other than 0")
-    keep = _texts(table["keep"], f"{where}: 'keep'") if "keep" in table else ()
-    return Check(name, _texts(table["run"], f"{where}: 'run'"), float(timeout), tuple(codes), keep)
+    command = _texts(table["run"], f"{where}: 'run'", "python", "-m", "pytest")
+    keep = _texts(table["keep"], f"{where}: 'keep'", "DATABASE_URL") if "keep" in table else ()
+    return Check(name, command, float(timeout), tuple(codes), keep)
 
 
-def _texts(value: Any, where: str) -> tuple[str, ...]:
+def _texts(value: Any, where: str, *such: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not value or not all(isinstance(text, str) and text for text in value):
-        raise SettingsError(f'{where} must be a list of texts, such as ["python", "-m", "pytest"]')
+        raise SettingsError(f"{where} must be a list of texts, such as {json.dumps(such)}")
     if any("\0" in text for text in value):
         raise SettingsError(f"{where} holds a character that no command can take")
     return tuple(value)
