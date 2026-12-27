@@ -18,7 +18,7 @@ jobs:
       actions: read
       checks: read
       statuses: read
-    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/review-and-merge.yml@f186f83367292ee62c8040e088fe7e5f2d557c8c
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/review-and-merge.yml@e663ce55f966de6616d9551ce162985324dbe0c2
     with:
       checks: |
         build: checks / build
@@ -27,6 +27,9 @@ jobs:
         lint: checks / lint
         secrets: checks / secrets
         security: checks / security
+        code scanning: scan / scan
+        what it found: CodeQL
+        copies: checks / copies
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

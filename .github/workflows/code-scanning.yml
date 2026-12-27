@@ -1,0 +1,21 @@
+# GitHub's CodeQL looks for security faults. The job itself passes whatever it finds. A new fault that is severe fails
+# GitHub's own check `CodeQL`, and a merge waits for both.
+name: code scanning
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: # for `main` after a merge by the workflow, which starts no other workflow
+  # New rules find faults in code that nobody has changed, and nobody may have started it after a merge. GitHub turns this off
+  # after 60 days in which nothing happened in the repository.
+  schedule:
+    - cron: "41 5 * * 2"
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  scan:
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/code-scanning.yml@e663ce55f966de6616d9551ce162985324dbe0c2
