@@ -188,6 +188,7 @@ The strongest evidence is against building too much: extra steps often cost more
 | A cheap model starts, and a deeper one takes over early if it struggles | On one coding benchmark a small model solved [55.6% for $17 and a frontier model 70.4% for $391](https://arxiv.org/pdf/2607.00053) |
 | Search over several actions only when the engine is stuck, and within a budget | Search raised success [by 39.7% relative](https://arxiv.org/abs/2407.01476) on one web benchmark with a 2024 model; budget-aware search [beat baselines](https://arxiv.org/abs/2603.12634) given four times the resources |
 | Diagnosis starts from rules and the full log, and may answer "unknown" | The best early method found the decisive failing step [14.2% of the time](https://arxiv.org/pdf/2505.00212); full logs [raise that to about 30%](https://aclanthology.org/2026.acl-long.912.pdf) |
+| An agent gets only a few tries at a failure, and beginning anew is compared with repairing before a diagnosis is built (C16) | Most models lost [60 to 80% of their skill at repair within two or three tries](https://arxiv.org/abs/2506.18403v2). Small models did better by [trying again without seeing what failed](https://arxiv.org/pdf/2607.26117). On 75 real bugs, no kind of note about the failure was [significantly better than a plain new attempt](https://arxiv.org/pdf/2610.41433) |
 | A separate context only for long tool loops, returning a short summary | Useful summaries are [often 1,000 to 2,000 tokens](https://anthropic.com/engineering/effective-context-engineering-for-ai-agents); forced delegation [raised cost by about 55%](https://infoq.com/news/2026/12/anthropic-agent-harnesses) |
 | A container with no network and no credentials first; stronger isolation as an option | A container shares the host's kernel. [gVisor or a microVM](https://fly.io/learn/firecracker-vs-gvisor/) is for code that may try to escape |
 
@@ -219,7 +220,7 @@ All 21 items of the [specification](SPEC.md) are here. Each has a first version,
 | **7** Minimal handoff packets | Goal, verified facts, limits and expected output in one file. Memory is asked with the receiver's vendor in mind | A new agent finishes from the brief alone, and no internal note is in it |
 | **7** Cross-agent verification | A model from another lab reviews what no tool can check. It can object, and never overrules a check | An error planted in a document, missed by the author's model, is found |
 
-The plan adds five things that the specification does not mention: the event log, the label for what an action can change, the `measure` command, the benchmark, and the trials in other projects.
+The plan adds six things that the specification does not mention: the event log, the label for what an action can change, the `measure` command, the benchmark, the trials in other projects, and shared state for agents that work at the same time.
 
 ## Measuring it
 
@@ -232,6 +233,38 @@ Every module is compared with the plain loop on the same tasks, for success and 
 Each development or gate task is a small invented repository, an instruction and a hidden check. A quarter of them carry a planted fault: a stale file, a failing tool, a missing fact, bait for a loop, or an instruction hidden in tool output.
 
 Each task runs three times per setup and model, which makes 120 runs for each model at a gate. That can show a difference of about 12 percentage points or more. If the gains are smaller, the benchmark needs more tasks.
+
+## What is not proven yet
+
+The table of [choices](#design-choices-and-evidence) names what others have found. What follows are assumptions about this engine. Each has a test, and a consequence if it is wrong.
+
+| Assumption | What is known so far | How it is tested | If it is wrong |
+| --- | --- | --- | --- |
+| The modules solve more tasks together than the plain loop does | Nothing measured here. Published results point both ways | The gate at the end of each milestone | The module is off or gone |
+| The development tasks tell something about real work | An opinion: they are small, and invented for this purpose | The outside benchmark in milestone 5, and the trials in projects | Other tasks take their place |
+| Checks before a review save rounds of review | An opinion | `measure` in a project, 20 pull requests with them and 20 without | The guides stop recommending them for that |
+| A diagnosis of the failure helps the next attempt | Nothing measured here. Published results are mixed: where one helped, [advice for another failure helped as much](https://arxiv.org/pdf/2611.06863) in a study with robots | The same tasks four ways, within the same budget: going on with the report of the checks, as now, or beginning anew from clean files with nothing, with that report, or with a diagnosis (C16) | The cheapest way that solves as many tasks stays, and the diagnosis is only for people |
+| To begin with a cheap model costs less for each solved task | Published for one benchmark | The development tasks, with the time and the cache counted too (C17) | The settings name one model |
+| A memory helps an agent, and does no harm when it is out of date | Nothing published here | The ten tasks with a memory, then a trial in a project | A project leaves it out |
+| Fewer characters in a prompt mean lower cost | True for the same text and model, not between languages or models | `usage` counts the tokens of real calls | The limits in `bench/prompts.toml` count tokens |
+
+## How this project gets better
+
+- **Facts, assumptions and opinions are told apart.** A fact names its source, or a test that anybody can run. What has neither is called an assumption or an opinion, and an assumption that a choice rests on goes into the table above.
+- **A choice names the alternatives, and what decided between them.** If they could not be measured, it says so.
+- **An experiment says before it starts** what it asks, what counts as success, and how many runs, how much money and how much time it may take. Then it ends, whatever it has shown. What it showed goes into this file, also if it was nothing.
+- **The state of the art is looked up again** before a package of size M or L starts, and at the end of each milestone: what is new, and what speaks against the choices here. Where nothing published answers a question, an experiment here is to do so, with tasks and a method that others can repeat.
+- **Each milestone ends with a look back** at the numbers below. The worst one gets one change, and only one, or nobody can tell what helped.
+- **Rules that must never break are checked for every case**, not only for examples, where the cases can be counted: who may do what, which answer a report gives, and what a log holds after a crash. [`tests/test_every_case.py`](../tests/test_every_case.py) does that, and works out what is right in another way than the engine does. A model checker such as TLA+ is for the point where several agents change the same state (C36).
+- **Work that brings nothing ends.** Two attempts at the same fault without something new are enough. Then the reason is looked for, or a person is asked. A review that finds only what is not in the way ends the work on a change.
+
+| What should get better | Measure | Told by |
+| --- | --- | --- |
+| Quality | Solved tasks. Fixes and reverts after a merge | `bench`, `measure` |
+| Reliability | Planted faults that are caught. Runs that break off, and answers that are "not checked" | The tests, `bench` and the log |
+| Cost | Tokens and money for each solved task. How much of a prompt comes from a cache | `bench`, `usage` |
+| Usefulness | Parts that a project keeps after its trial. Corrections by a person | The trials, `measure` |
+| The work on the engine itself | Rounds of review for each pull request. The same check failing again | `measure` on this repository |
 
 ## Risks
 
@@ -246,12 +279,13 @@ Each task runs three times per setup and model, which makes 120 runs for each mo
 | Undo misses something, such as a sent message | Permanent actions are never part of a search, and need approval |
 | agent-memory or agent-verifier isn't ready | Each sits behind an interface with a simple stand-in, so nothing before milestone 5 waits for them |
 | Private project data reaches this public repository | Logs stay in the project, and all benchmark tasks are invented |
+| Work on the engine goes round in circles, or polishes what nobody needs | Limits for each experiment, an end after two attempts without something new, and the numbers of the [table above](#how-this-project-gets-better) |
 | The engine uses prompt-engineering to pick rules, and it has no licence file | Add `MIT OR Apache-2.0` there before C20 |
 
 ## Sources
 
-All pages were opened on 22 December 2026.
+The pages were opened on 22 December 2026, and those about trying again on 27 December.
 
-- Research: [self-correction](https://arxiv.org/abs/2310.01798), [planning with outside verifiers](https://arxiv.org/abs/2402.01817), [tree search for agents](https://arxiv.org/abs/2407.01476), [budget-aware search](https://arxiv.org/abs/2603.12634), [failure attribution, 2025](https://arxiv.org/pdf/2505.00212), [failure attribution with full logs, 2026](https://aclanthology.org/2026.acl-long.912.pdf), [agent overconfidence](https://arxiv.org/abs/2602.06948), [cognitive architectures for language agents](https://arxiv.org/abs/2309.02427)
+- Research: [self-correction](https://arxiv.org/abs/2310.01798), [planning with outside verifiers](https://arxiv.org/abs/2402.01817), [tree search for agents](https://arxiv.org/abs/2407.01476), [budget-aware search](https://arxiv.org/abs/2603.12634), [failure attribution, 2025](https://arxiv.org/pdf/2505.00212), [failure attribution with full logs, 2026](https://aclanthology.org/2026.acl-long.912.pdf), [agent overconfidence](https://arxiv.org/abs/2602.06948), [skill at repair, try by try](https://arxiv.org/abs/2506.18403v2), [trying again against repairing](https://arxiv.org/pdf/2607.26117), [notes about a failure](https://arxiv.org/pdf/2610.41433), [what makes a new try succeed](https://arxiv.org/pdf/2611.06863), [how runs of coding agents fail](https://arxiv.org/pdf/2607.09510), [cognitive architectures for language agents](https://arxiv.org/abs/2309.02427)
 - Practice: [context engineering](https://anthropic.com/engineering/effective-context-engineering-for-ai-agents), [harness design for long-running apps](https://anthropic.com/engineering/harness-design-long-running-apps), [harness anti-patterns](https://infoq.com/news/2026/12/anthropic-agent-harnesses), [agent framework comparison](https://pydantic.dev/articles/best-python-ai-agent-frameworks), [sandbox comparison](https://fly.io/learn/firecracker-vs-gvisor/)
 - Any vendor: [model and harness pairings](https://arxiv.org/pdf/2610.00917), [text against structured tool calls](https://arxiv.org/abs/2607.03953), [silent repair by parsers](https://neurips.cc/virtual/2026/171301), [review by a second model](https://arxiv.org/pdf/2610.01471), [routing between models](https://arxiv.org/pdf/2607.00053), [asking or assuming](https://www.alphaxiv.org/abs/2603.26233.md), [hooks that fail open](https://www.developersdigest.tech/blog/coding-agent-hooks-fail-open-vs-fail-closed-2026)
