@@ -8,8 +8,10 @@ What the engine must do is in [`docs/SPEC.md`](docs/SPEC.md), the plan in [`docs
 - **The core installs nothing.** Only Python's standard library, from 3.11. Extras are optional installs.
 - **No vendor is built in.** No instruction, prompt or part of the core needs one vendor's model, tool or agent.
 - **"Not checked" is never a pass.** When you cannot tell, say so.
+- **Tell facts, assumptions and opinions apart,** in the plan, in issues and in pull requests. A fact names its source, or a test that anybody can run.
+- **Choose by evidence.** Name the alternatives, and what decided between them. An experiment says before it starts what it asks, what counts as success, and when it ends. After two attempts at the same fault without something new, look for the reason or ask. [The plan](docs/PLAN.md#how-this-project-gets-better) has more.
 - **Keep the layers.** A part imports only the layers above its own in the architecture's table. A new part is added to that table and to the test.
-- **Tests plant a fault.** Each test must be able to fail. Never skip or loosen one to get a pass.
+- **Tests plant a fault.** Each test must be able to fail. Never skip or loosen one to get a pass. A rule that must never break is tested in every case, in `tests/test_every_case.py`, if its cases can be counted.
 - **Tokens cost money.** `bench/prompts.toml` holds what the engine adds to a prompt, and a test measures it. If a number gets worse, say in that file what it buys. The beginning of a prompt stays the same from call to call.
 - **Licences.** Permissive ones only, such as MIT, BSD, Apache-2.0 or ISC. Code without a licence is not used.
 - **Changes.** Each pull request closes its issue. A change under `src/` raises the version and adds a section to `CHANGELOG.md`. The main branch is never rewritten, and nobody pushes a tag by hand.
@@ -21,7 +23,7 @@ What the engine must do is in [`docs/SPEC.md`](docs/SPEC.md), the plan in [`docs
 Mark a pull request ready when it is finished. Claude then reviews it, and it merges by itself once every check has passed. If it stays open after that, or if the workflow could give no review, use [these commands](https://github.com/Level5Factory/agent-infrastructure-operations#review-and-merge). They merge only what a fresh reviewer has approved and what has passed every check. Merge in no other way.
 
 - **Each round of review costs money.** Correct all that a review names in one push, and don't push only for what it calls "not in the way".
-- **A merge by the workflow starts no release and no code scan,** because GitHub lets its token start nothing. After such a merge, run the workflows `release` and `code scanning` on `main`.
+- **A merge by the workflow starts no release and no code scan,** because a push with GitHub's own token starts no workflow. After such a merge, run the workflows `release` and `code scanning` on `main`.
 
 ## Wiki
 
