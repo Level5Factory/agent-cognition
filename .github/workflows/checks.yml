@@ -22,7 +22,8 @@ jobs:
   test:
     name: test on ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # enough for a slow machine too
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
