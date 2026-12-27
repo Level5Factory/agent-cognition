@@ -5,13 +5,14 @@ a run that was broken off can go on.
 """
 
 import json
+import os
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
-from agent_cognition import actions, checks, contract, governor, models, policy, roles, sandbox
+from agent_cognition import actions, checks, contract, governor, models, policy, process, roles, sandbox
 from agent_cognition.actions import TEXT, Action, Approval, Arguments, Tool, Toolbox
 from agent_cognition.contract import Call, Message
 from agent_cognition.events import Event
@@ -254,6 +255,9 @@ def start(
     if role and "role" in (context or {}):
         raise SettingsError(f"the context can't name a role beside {role!r}, which the agent has")
     its = _named(models.load(settings), model, f"{settings} has no model")
+    if its.key in os.environ and not process.secret(its.key):
+        why = f"commands and checks would see the key of the model {model!r}, because {its.key!r} looks like no secret"
+        raise SettingsError(f"{settings}: {why}. Use a name that ends in _KEY")
     acts = _named(roles.load(settings), role, f"{settings} has no role") if role else Role("")
     limits = governor.load(settings)
     allowed = settings.with_name(policy.FILE)

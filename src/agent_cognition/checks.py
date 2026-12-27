@@ -31,6 +31,7 @@ class Check:
     run: tuple[str, ...] = ()
     timeout: float = TIMEOUT
     not_checked: tuple[int, ...] = ()  # exit codes by which the command says that it checked nothing
+    keep: tuple[str, ...] = ()  # variables that the command needs although they look like a secret
     json: tuple[str, ...] = ()
     schema: str = ""
 
@@ -83,25 +84,27 @@ def load(path: Path, held: bytes | None = None) -> tuple[Check, ...]:
 def _check(name: str, table: dict[str, Any], where: str) -> Check:
     if ("run" in table) == ("json" in table):
         raise SettingsError(f"{where} needs either 'run' or 'json'")
-    known = {"run", "timeout", "not_checked"} if "run" in table else {"json", "timeout", "schema"}
+    known = {"run", "timeout", "not_checked", "keep"} if "run" in table else {"json", "timeout", "schema"}
     for key in table.keys() - known:
         raise SettingsError(f"{where} has {key!r}, which is not known beside {'run' if 'run' in table else 'json'!r}")
     timeout, codes = table.get("timeout", TIMEOUT), table.get("not_checked", [])
     if not isinstance(timeout, int | float) or isinstance(timeout, bool) or not 0 < timeout < math.inf:
         raise SettingsError(f"{where}: 'timeout' must be a number of seconds above 0")
     if "json" in table:
-        patterns, path = _texts(table["json"], f"{where}: 'json'"), table.get("schema")
+        patterns, path = _texts(table["json"], f"{where}: 'json'", "data/*.json"), table.get("schema")
         if not isinstance(path, str) or not path or "\0" in path:
             raise SettingsError(f"{where} needs 'schema', the path of the schema that the files must match")
         return Check(name, json=patterns, schema=path, timeout=float(timeout))
     if not isinstance(codes, list) or not all(type(code) is int and code != 0 for code in codes):
         raise SettingsError(f"{where}: 'not_checked' must be a list of exit codes other than 0")
-    return Check(name, run=_texts(table["run"], f"{where}: 'run'"), timeout=float(timeout), not_checked=tuple(codes))
+    command = _texts(table["run"], f"{where}: 'run'", "python", "-m", "pytest")
+    keep = _texts(table["keep"], f"{where}: 'keep'", "DATABASE_URL") if "keep" in table else ()
+    return Check(name, command, float(timeout), tuple(codes), keep)
 
 
-def _texts(value: Any, where: str) -> tuple[str, ...]:
+def _texts(value: Any, where: str, *such: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not value or not all(isinstance(text, str) and text for text in value):
-        raise SettingsError(f'{where} must be a list of texts, such as ["python", "-m", "pytest"]')
+        raise SettingsError(f"{where} must be a list of texts, such as {json.dumps(such)}")
     if any("\0" in text for text in value):
         raise SettingsError(f"{where} holds a character that no command can take")
     return tuple(value)
@@ -142,7 +145,9 @@ def _command(check: Check, folder: Path) -> Result:
         return Result(check.name, "not checked", f"the command {check.run[0]!r} was not found")
     with tempfile.TemporaryFile() as file:
         try:
-            end = process.run([found, *check.run[1:]], folder, file, check.timeout)
+            # It runs what an agent wrote, and what it prints goes to a model.
+            secretless = process.no_secrets(check.keep)
+            end = process.run([found, *check.run[1:]], folder, file, check.timeout, environment=secretless)
         except OSError as error:
             return Result(check.name, "not checked", f"the command did not start: {error}")
         output, cut = process.ending(file)
@@ -162,7 +167,7 @@ def _files(check: Check, folder: Path) -> Result:
     command = [sys.executable, "-I", "-W", "ignore", "-c", COMPARE, root, check.schema, *check.json]
     with tempfile.TemporaryFile() as file:
         try:
-            end = process.run(command, folder, file, check.timeout)
+            end = process.run(command, folder, file, check.timeout, environment=process.no_secrets())
         except OSError as error:
             return Result(check.name, "not checked", f"the comparison did not start: {error}")
         file.seek(0)

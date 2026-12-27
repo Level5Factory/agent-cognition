@@ -166,6 +166,12 @@ def test_settings_of_the_shell_change_nothing(tmp_path: Path, monkeypatch: pytes
     assert sorted(path.name for path in (mine / ".git").iterdir()) == held
 
 
+def test_the_check_gets_no_secrets_but_the_agent_does(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SOME_API_KEY", "a mark")
+    check = f"import os; assert 'SOME_API_KEY' not in os.environ; {CHECK}"
+    assert tried(tmp_path, f"import os; os.environ['SOME_API_KEY']; {SOLVES}", check=check).answer == "pass"
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows can't tell what an ended command left")
 def test_what_an_agent_leaves_running_is_stopped(tmp_path: Path) -> None:
     beat = tmp_path / "beat"

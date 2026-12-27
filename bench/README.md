@@ -22,7 +22,7 @@ It answers one question: does an agent do better with this model, this setting o
 Good to know:
 
 - **It costs money.** Try one task first (`--only stale-limit`), and multiply.
-- **An agent works with your rights**, and the hidden check runs what the agent wrote. Use a container without secrets for an agent that you don't trust. What an agent leaves running is stopped, but not on Windows, and not if it runs in a session of its own.
+- **An agent works with your rights**, and the hidden check runs what the agent wrote. The check gets no variable that [looks like a secret](../docs/ACTIONS.md#give-an-agent-your-own-commands), but the agent gets them all, because it may need a key. Use a container without secrets for an agent that you don't trust. What an agent leaves running is stopped, but not on Windows, and not if it runs in a session of its own.
 - **These tasks are public**, so a model may have seen them, and an agent that looks for the answers can find them. Use them while you build. For a decision, keep other tasks in a private place, and give their folder to `bench` instead.
 - **A small difference needs many tries.** 40 tasks with three tries each can show about 12 percentage points.
 

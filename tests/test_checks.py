@@ -58,6 +58,17 @@ def test_a_command(tmp_path: Path, text: str, answer: str, reason: str) -> None:
     assert reason in found.checks[0].reason
 
 
+def test_a_command_gets_no_secrets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("SOME_API_KEY", "KEPT_TOKEN", "PLAIN"):
+        monkeypatch.setenv(name, "a mark")
+    monkeypatch.setenv("DATABASE_URL", "postgres://me:pass@host/a mark")
+    text = command("import os; print(*sorted(n.upper() for n in os.environ if 'a mark' in os.environ[n]))")
+    assert report(tmp_path, text).checks[0].output == "PLAIN"
+    assert report(tmp_path, f"{text}keep = ['Kept_Token', 'DATABASE_URL']").checks[0].output == (
+        "DATABASE_URL KEPT_TOKEN PLAIN"
+    )
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no signals that stop a process")
 def test_a_command_stopped_by_a_signal_proves_nothing(tmp_path: Path) -> None:
     found = report(tmp_path, command("import os; os.kill(os.getpid(), 9)"))
@@ -136,6 +147,15 @@ def test_json_files(tmp_path: Path, files: dict[str, str], rules: str | None, an
     result = report(tmp_path, JSON_CHECK).checks[0]
     assert result.answer == answer
     assert says in f"{result.reason}\n{result.output}"
+
+
+def test_the_comparison_gets_no_secrets(data: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    given: dict[str, Any] = {}
+    run = process.run
+    monkeypatch.setenv("SOME_API_KEY", "a mark")
+    monkeypatch.setattr(process, "run", lambda *held, **more: given.update(more) or run(*held, **more))
+    assert report(data.parent, JSON_CHECK).answer == "pass"
+    assert given["environment"] and "SOME_API_KEY" not in given["environment"]
 
 
 LINKS = pytest.mark.skipif(sys.platform == "win32", reason="Windows lets only some accounts make links")
@@ -226,7 +246,9 @@ def test_what_was_left_out_is_said(tmp_path: Path) -> None:
         "[checks.c]\nrun = ['x']\ntimeout = 0",
         "[checks.c]\nrun = ['x']\ntimeout = nan",
         "[checks.c]\nrun = ['x']\nnot_checked = [0]",
+        "[checks.c]\nrun = ['x']\nkeep = 'DATABASE_URL'",
         "[checks.c]\nrun = ['x']\njson = ['x']",
+        "[checks.c]\njson = ['x']\nschema = 'y'\nkeep = ['DATABASE_URL']",
         "[checks.c]\njson = ['x']",
         "[checks.c",
     ],
