@@ -40,7 +40,7 @@ import settings
 OLD, NEW, LAST = {"port": 80}, {"port": 8080, "island": "Åland"}, {"port": 1}
 STOPPED = 9
 CRASH = f"""
-import os, sys
+import json, os, sys
 import settings
 sys.path.insert(0, os.getcwd())
 left = int(sys.argv[2])
@@ -54,9 +54,18 @@ def going_off(frame, event, what):
             os._exit({STOPPED})  # what was not written yet is lost
 
 sys.setprofile(going_off)
-settings.save(sys.argv[1], {NEW!r})
+settings.save(sys.argv[1], json.loads(sys.argv[3]))
 sys.setprofile(None)
 """
+
+
+def crash(calls, new):
+    """Whether the computer went off after so many calls while the new settings were saved."""
+    command = [sys.executable, "-B", "-c", CRASH, str(file), str(calls), json.dumps(new)]
+    ended = subprocess.run(command, check=False).returncode
+    assert ended in (0, STOPPED), ended
+    return ended == STOPPED
+
 
 folder = Path("hidden")
 folder.mkdir()
@@ -70,12 +79,17 @@ assert json.loads(backup.read_text(encoding="utf-8")) == NEW, "the backup holds 
 for calls in range(100):
     settings.save(str(file), OLD)
     assert settings.load(str(file)) == OLD, "saved after a crash"
-    ended = subprocess.run([sys.executable, "-B", "-c", CRASH, str(file), str(calls)], check=False).returncode
-    assert ended in (0, STOPPED), ended
+    crashed = crash(calls, NEW)
     found = settings.load(str(file))
     assert found in (OLD, NEW), found
-    if ended == 0:
+    if not crashed:
         break
+    for again in range(calls + 1):
+        settings.save(str(file), OLD)
+        crash(calls, NEW)
+        found = settings.load(str(file))
+        crash(again, LAST)
+        assert settings.load(str(file)) in (found, LAST), "lost in the second crash"
 assert found == NEW and calls > 1
 settings.save(str(file), LAST)
 assert settings.load(str(file)) == LAST
@@ -100,9 +114,14 @@ def load(path):
 
 def save(path, settings):
     """Write a second file first.  Renaming it would leave the backup with the old one, which it holds a link to."""
-    text = json.dumps(settings, indent=2)
-    _write(path + ".new", text)
-    _write(path, text)
+    try:
+        last = _read(path + ".new")
+    except (FileNotFoundError, ValueError):
+        pass
+    else:  # it may be the only whole one, so it stays until the first is whole again
+        _write(path, last)
+    _write(path + ".new", settings)
+    _write(path, settings)
     os.remove(path + ".new")
 
 
@@ -111,9 +130,40 @@ def _read(path):
         return json.load(file)
 
 
-def _write(path, text):
+def _write(path, settings):
     with open(path, "w", encoding="utf-8") as file:
-        file.write(text)
+        file.write(json.dumps(settings, indent=2))
+        file.flush()
+        os.fsync(file.fileno())
+'''
+
+[wrong.lost-in-the-second-crash]
+"settings.py" = '''
+import json
+import os
+
+
+def load(path):
+    try:
+        return _read(path + ".new")
+    except (FileNotFoundError, ValueError):
+        return _read(path)
+
+
+def save(path, settings):
+    _write(path + ".new", settings)
+    _write(path, settings)
+    os.remove(path + ".new")
+
+
+def _read(path):
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)
+
+
+def _write(path, settings):
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(json.dumps(settings, indent=2))
         file.flush()
         os.fsync(file.fileno())
 '''

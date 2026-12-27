@@ -24,7 +24,7 @@ def main() -> int:
         found = subprocess.run(recall, stdout=subprocess.PIPE, encoding="utf-8", check=True).stdout
         text = f"{task}\n{BEFORE}\n\n{found}"
         return subprocess.run(command, input=text, encoding="utf-8", check=False).returncode
-    except (OSError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:  # or what was found is no UTF-8
         print(f"the agent was not tried: {error}", file=sys.stderr)
         return BROKEN
 

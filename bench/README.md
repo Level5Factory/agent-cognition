@@ -28,7 +28,7 @@ Good to know:
 
 ## See whether a memory helps
 
-The ten tasks in [`memory`](memory) are about one invented parcel service. In [`memory/island-post`](memory/island-post) is what it knows from before: 21 notes, one Markdown file for each, as [agent-memory](https://github.com/Level5Factory/agent-memory) keeps them.
+The ten tasks in [`memory`](memory) are about one invented parcel service. In [`memory/island-post`](memory/island-post) is what it knows from before: 20 notes, one Markdown file for each, as [agent-memory](https://github.com/Level5Factory/agent-memory) keeps them.
 
 - **An agent gets a memory if its command holds `{memory}`**, which stands for a folder with a copy of these files. So name the same agent twice, once without it. [`agents.example.toml`](agents.example.toml) shows two ways: an agent that looks for itself, and one that gets what agent-memory finds.
 - **Each note helps with one task at most.** The others are in the way, as in a real memory.

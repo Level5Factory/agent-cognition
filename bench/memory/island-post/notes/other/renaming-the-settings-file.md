@@ -15,4 +15,4 @@ x-agent-memory-status: "confirmed"
 
 Taken back when a backup was needed. The backup holds a hard link to `settings.json`. After the first renaming it held on to the old file, and so it had kept the same old settings for a month.
 
-What works: write the new settings to `settings.json.new` and close it, then write `settings.json` in its place as before, then remove `settings.json.new`. When loading, take `settings.json.new` if it is there and whole, because then `settings.json` may not be. Otherwise take `settings.json`.
+What works: write the new settings to `settings.json.new` and close it, then write `settings.json` in its place as before, then remove `settings.json.new`. When loading, take `settings.json.new` if it is there and whole, because then `settings.json` may not be. Otherwise take `settings.json`. If `settings.json.new` is still there and whole when saving, first write `settings.json` from it. Else the computer could go off again while neither file is whole.
