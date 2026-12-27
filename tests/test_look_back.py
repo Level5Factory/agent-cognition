@@ -45,14 +45,15 @@ class GitHub:
 
     def __init__(self) -> None:
         self.pulls: list[dict[str, Any]] = []
-        self.reviews: dict[int, list[str | None]] = {}
+        self.reviews: dict[int, list[Any]] = {}  # their texts, or more about them
         self.checks: dict[int, list[dict[str, Any]]] = {}  # of each commit, and how they ended, each time if in a list
+        self.states: dict[str, str] = {}  # what other services say of each commit
         self.events: dict[int, list[str]] = {}
         self.writer: dict[str, Any] = {"author_association": "MEMBER", "user": {"type": "User"}}
 
     def pull(
         self,
-        *reviews: str | None,
+        *reviews: Any,
         opened: float = 1,
         merged: float | None = 0.5,
         closed: bool = False,
@@ -69,6 +70,7 @@ class GitHub:
                 "created_at": when(opened),
                 "updated_at": when(updated if updated is not None else merged or 0),
                 "merged_at": None if merged is None else when(merged),
+                "head": {"sha": "last"},
             }
         )
         self.reviews[number] = list(reviews)
@@ -87,7 +89,9 @@ class GitHub:
         part = slice((int(asked["page"]) - 1) * int(asked["per_page"]), int(asked["page"]) * int(asked["per_page"]))
         kind, name, what = [*path.partition("?")[0].split("/"), "", ""][3:6]
         if what == "reviews":
-            return [{"body": body, **self.writer} for body in self.reviews[int(name)]][part]
+            usual = {"commit_id": "last", "submitted_at": self.pulls[int(name) - 1]["created_at"], **self.writer}
+            told = [one if isinstance(one, dict) else {"body": one} for one in self.reviews[int(name)]]
+            return [{**usual, **one} for one in told][part]
         if what == "events":
             return [{"event": event} for event in self.events.get(int(name), [])][part]
         if kind == "pulls" and what == "commits":
@@ -101,6 +105,9 @@ class GitHub:
                     {"name": check, "conclusion": end} for end in every[-1 if asked["filter"] == "latest" else 0 :]
                 ]
             return {"total_count": len(runs), "check_runs": runs[part]}
+        if what == "status":
+            older = [{"context": context, "state": state} for context, state in self.states.items()]
+            return {"state": "pending", "total_count": len(older), "statuses": older[part]}
         assert path.startswith("repos/a/b/pulls?")
         listed = [one for one in self.pulls if one["state"] == asked["state"]]
         listed.sort(key=lambda one: one[f"{asked['sort']}_at"], reverse=asked["direction"] == "desc")
@@ -139,13 +146,18 @@ def test_a_file_that_comes_back(tool: Any, capsys: pytest.CaptureFixture[str]) -
     [
         ([changes("a.py"), changes("b.py"), changes("c.py"), APPROVED], {}, "it took 4 reviews"),
         ([], {"opened": 8, "merged": None}, "it has been open for 8 days"),
-        ([], {}, "it was merged without a review that this program knows"),
+        ([], {}, "its last commit was merged without an approval that this program knows"),
+        ([APPROVED, changes("a.py")], {}, "its last commit was merged without an approval"),
+        ([{"body": APPROVED, "commit_id": "first"}], {}, "its last commit was merged without an approval"),
+        ([{"body": APPROVED, "submitted_at": "2026-05-20T00:00:01Z"}], {}, "its last commit was merged without an"),
+        ([{"body": APPROVED, "submitted_at": None}], {}, "its last commit was merged without an approval"),
         (
-            ["**Review: changes needed.** The rest of this review is not shown."],
+            ["**Review: changes needed.** The rest of this review is not shown.", APPROVED],
             {},
             "1 of its reviews could not be read",
         ),
-        (["**Review: declined.** A new word."], {}, "1 of its reviews could not be read"),
+        (["**Review: declined.** A new word.", APPROVED], {}, "1 of its reviews could not be read"),
+        (["**Review: approved.** The rest of this review is not shown."], {}, "1 of its reviews could not be read"),
     ],
 )
 def test_what_else_stands_out(
@@ -162,6 +174,7 @@ def test_what_else_stands_out(
     [
         ([{"tests": "success"}, {"tests": "failure"}], "0 of 1"),
         ([{"tests": "failure", "types": "timed_out"}, {"tests": "success"}], "1 of 1 (#1): tests (1), types (1)"),
+        ([{"tests": "success", "types": "startup_failure"}], "1 of 1 (#1): types (1)"),
         ([{"tests": ["failure", "success"]}], "0 of 1"),  # it passed when it was run again
         ([{"tests": ["success", "failure"]}], "1 of 1 (#1): tests (1)"),
         ([{"tests": "failure", "docs": "cancelled"}], "1 of 1 (#1): tests (1)"),
@@ -177,7 +190,7 @@ def test_what_else_stands_out(
         ([{}], "0 of 0; not known: #1"),
         ([{}] * 100 + [{"tests": "failure"}], "1 of 1 (#1): tests (1)"),
         ([{f"test {number}": "success" for number in range(100)} | {"last": "failure"}], "1 of 1 (#1): last (1)"),
-        ([{"a\x1b[31mb\n" + "c" * 200: "failure"}], f"1 of 1 (#1): a[31mb{'c' * 94}... (1)"),
+        ([{"a\x1b[31mb\n" + "c" * 200: "failure"}], f"1 of 1 (#1): a[31mb{'c' * 44}...{'c' * 50} (1)"),
     ],
 )
 def test_what_failed_at_the_first_push(
@@ -188,6 +201,27 @@ def test_what_failed_at_the_first_push(
     code, text = said(tool, hub, capsys)
     assert f"\n  a check failed at the first push: {said_of_it}\n" in text
     assert code == 0  # it is a count, and no reason to look at one of them
+
+
+def test_what_other_services_say(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    hub = GitHub()
+    hub.pull(APPROVED)
+    for state, said_of_it in (
+        ("success", "0 of 1"),
+        ("error", "1 of 1 (#1): ci (1)"),
+        ("pending", "0 of 0; not known: #1"),
+    ):
+        hub.states = {"ci": state}
+        assert f"at the first push: {said_of_it}\n" in said(tool, hub, capsys)[1]
+
+
+def test_long_names_are_not_mixed_up(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    hub = GitHub()
+    long = "a" * 90
+    hub.pull(*[changes(f"{long}/{number}/{long}.py") for number in range(3)], merged=None)
+    assert "had a problem" not in said(tool, hub, capsys)[1]
+    hub.pull(*[changes(f"{long}/b/newt.py")] * 3, merged=None)
+    assert f"look at #2: {long}/b/newt.py had a problem in 3 reviews\n" in said(tool, hub, capsys)[1]
 
 
 def test_a_forced_push_hides_the_first_one(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
@@ -208,7 +242,7 @@ def test_a_forced_push_hides_the_first_one(tool: Any, capsys: pytest.CaptureFixt
 )
 def test_a_review_that_is_read_in_part(tool: Any, capsys: pytest.CaptureFixture[str], review: str) -> None:
     hub = GitHub()
-    hub.pull(f"**Review: changes needed.** It adds newts.\n\nTo fix before this can merge:\n\n{review}")
+    hub.pull(f"**Review: changes needed.** It adds newts.\n\nTo fix before this can merge:\n\n{review}", APPROVED)
     code, text = said(tool, hub, capsys)
     assert (code, "look at #1: 1 of its reviews could not be read in full" in text) == (1, True)
 
@@ -219,7 +253,8 @@ def test_a_problem_may_have_more_than_one_part(tool: Any, capsys: pytest.Capture
         '- `a.py:1` (tests): It says "The rest of this review is not shown", twice.\n\n  More.\n- `b.py:2` (rules): No.'
     )
     rest = "Not checked, because the reviewer could not see enough for it:\n\n- Windows\n\n<!-- review: changes 1 -->"
-    hub.pull(f"**Review: changes needed.** It adds newts.\n\nTo fix before this can merge:\n\n{problems}\n\n{rest}")
+    refused = f"**Review: changes needed.** It adds newts.\n\nTo fix before this can merge:\n\n{problems}\n\n{rest}"
+    hub.pull(refused, APPROVED)
     code, text = said(tool, hub, capsys)
     assert (code, "stood in the way: tests 1, rules 1\n" in text) == (0, True)
 
@@ -228,11 +263,14 @@ def test_who_may_say_something(tool: Any, capsys: pytest.CaptureFixture[str]) ->
     hub = GitHub()
     hub.pull(APPROVED)
     hub.writer = {"author_association": "NONE", "user": {"type": "User"}}  # anybody
-    assert "look at #1: it was merged without a review" in said(tool, hub, capsys)[1]
+    assert "look at #1: its last commit was merged without an approval" in said(tool, hub, capsys)[1]
     hub.writer = {"author_association": "NONE", "user": None}  # whose account is gone
     assert said(tool, hub, capsys)[0] == 1
     hub.writer = {"author_association": "NONE", "user": {"type": "Bot"}}
     assert said(tool, hub, capsys)[0] == 0
+    for member in ("OWNER", "MEMBER", "COLLABORATOR"):
+        hub.writer = {"author_association": member, "user": None}
+        assert said(tool, hub, capsys)[0] == 0
 
 
 def test_only_the_last_days_count(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
@@ -272,11 +310,11 @@ def test_what_can_not_be_counted_is_no_good_news(tool: Any, capsys: pytest.Captu
 
 def test_where_the_limits_are(tool: Any, capsys: pytest.CaptureFixture[str]) -> None:
     hub = GitHub()
-    hub.pull(opened=6.9, merged=None)  # not yet a week, and no review so far
+    hub.pull(changes("b.py", kind="corner cases"), opened=6.9, merged=None)  # not yet a week
     hub.pull(APPROVED, opened=30, merged=6.9)
     hub.pull(APPROVED, APPROVED, opened=30, merged=6.9)
     odd = changes("a.py", kind="looks odd"), changes("a.py").replace(" (correctness)", "")
-    hub.pull(*odd, changes("b.py", kind="corner cases"))
+    hub.pull(*odd, APPROVED)
     hub.pull(*[APPROVED] * 5, opened=30, merged=7.1, updated=0)  # what is written later does not bring it back
     assert said(tool, hub, capsys) == (
         0,
@@ -298,7 +336,8 @@ def test_days_that_show_nothing_are_no_good_news(tool: Any, days: str) -> None:
 @pytest.mark.parametrize("part", ["- `a:1` (x\n", "- `a\n", "- x\ny\n", "\nNot checked, because :", ":", "**Review: "])
 def test_no_text_takes_long(tool: Any, part: str) -> None:
     start = time.perf_counter()
-    tool.Pull(1, None).add("**Review: x\nTo fix before this can merge:\n\n" + part * (65536 // len(part)))
+    body = "**Review: x\nTo fix before this can merge:\n\n" + part * (65536 // len(part))
+    tool.Pull(1, None).add(body, last_commit=True)
     assert time.perf_counter() - start < 0.5
 
 
@@ -339,7 +378,7 @@ def test_every_reason_is_said(tool: Any, capsys: pytest.CaptureFixture[str]) -> 
         "look at #1: a.py had a problem in 3 reviews; it took 5 reviews; 2 of its reviews could not be read in full, "
         "so problems may be missing here; it has been open for 9 days\n"
     ) in text
-    assert "look at #2: it was merged without a review" in text
+    assert "look at #2: its last commit was merged without an approval" in text
 
 
 def test_a_console_that_knows_few_letters(tool: Any, monkeypatch: pytest.MonkeyPatch) -> None:

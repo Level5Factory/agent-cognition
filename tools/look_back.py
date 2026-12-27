@@ -27,14 +27,14 @@ MANY = 4  # reviews of one pull request: from here on it is worth a look
 AGAIN = 3  # reviews that find a problem in the same file: from here on, mending what was named is not enough
 OLD = 7  # days that a pull request may be open
 PAGE = 100
-LONGEST = 100  # letters of a name that are shown
+SHOWN = 100  # letters of a name, about
 AT_ONCE = 8  # pull requests that are looked at at the same time
-FAILED = ("failure", "timed_out", "startup_failure")
+FAILED = ("failure", "error", "timed_out", "startup_failure")
 IDLE = ("neutral", "skipped")  # the check looked at nothing
 JUDGES = re.compile(r"(^|/ )(review|merge)$")  # the shared action's own checks, which come after the others
 WRITERS = ("OWNER", "MEMBER", "COLLABORATOR")  # anybody else can post a review too, but it is not counted
 AREAS = ("correctness", "corner cases", "tests", "security", "secrecy", "rules", "performance", "quality")
-VERDICT = re.compile(r"\*\*Review: (approved|changes needed)\.\*\*")
+APPROVED, REFUSED = "**Review: approved.**", "**Review: changes needed.**"
 CUT = re.compile(r"^(?:\*\*Review: [^*\n]*\*\* )?The rest of this review is not shown", re.MULTILINE)
 PROBLEMS = "\nTo fix before this can merge:\n"
 AFTER = re.compile(r"^(?:Worth a look, but not in the way|Not checked, because [^\n]*):$", re.MULTILINE)
@@ -47,42 +47,45 @@ Ask = Callable[[str], Any]
 class Pull:
     number: int
     days: float | None  # since it was opened, or None if it is merged
-    reviews: int = 0
+    approved: bool = False  # by the last review, of the last commit
+    reviews: int = 0  # before the merge
     failed: frozenset[str] | None = None  # checks that failed at the first push, or None if that is not known
     unread: int = 0  # reviews with a verdict that is not known here, or with a problem that could not be read
     places: Counter[str] = field(default_factory=Counter)  # in how many reviews a file had a problem
     kinds: Counter[str] = field(default_factory=Counter)
 
-    def add(self, body: str) -> None:
+    def add(self, body: str, last_commit: bool) -> None:
         """Count a review that begins as those of the shared action do.  Anything else is none."""
         if not body.startswith("**Review: "):
             return
         self.reviews += 1
-        verdict, listed = VERDICT.match(body), AFTER.split(body.partition(PROBLEMS)[2], maxsplit=1)[0]
+        known, listed = body.startswith((APPROVED, REFUSED)), AFTER.split(body.partition(PROBLEMS)[2], maxsplit=1)[0]
         found = PROBLEM.findall(listed)
-        nothing = verdict and verdict[1] == "changes needed" and not found
-        if not verdict or nothing or len(found) < len(ITEM.findall(listed)) or CUT.search(body):
+        nothing = body.startswith(REFUSED) and not found
+        if not known or nothing or len(found) < len(ITEM.findall(listed)) or CUT.search(body):
             self.unread += 1
-        self.places.update({plain(place) for place, _ in found})
+        self.approved = body.startswith(APPROVED) and last_commit
+        self.places.update({place for place, _ in found})
         self.kinds.update(kind if kind in AREAS else "other" for _, kind in found)
 
     def stands_out(self) -> list[str]:
-        said = [f"{place} had a problem in {times} reviews" for place, times in self.places.items() if times >= AGAIN]
+        often = [(place, times) for place, times in self.places.items() if times >= AGAIN]
+        said = [f"{plain(place)} had a problem in {times} reviews" for place, times in often]
         if self.reviews >= MANY:
             said.append(f"it took {self.reviews} reviews")
         if self.unread:
             said.append(f"{self.unread} of its reviews could not be read in full, so problems may be missing here")
         if self.days is not None and self.days >= OLD:
             said.append(f"it has been open for {self.days:.0f} days")
-        if self.days is None and not self.reviews:
-            said.append("it was merged without a review that this program knows")
+        if self.days is None and not self.approved:
+            said.append("its last commit was merged without an approval that this program knows")
         return said
 
 
 def plain(name: str) -> str:
-    """A name as it can be shown: whoever opens a pull request chooses it."""
+    """A name as it can be shown, because whoever opens a pull request chooses it."""
     name = "".join(filter(str.isprintable, name))
-    return name if len(name) <= LONGEST else name[:LONGEST] + "..."
+    return name if len(name) <= SHOWN else f"{name[: SHOWN // 2]}...{name[-SHOWN // 2 :]}"
 
 
 def every(ask: Ask, path: str, name: str = "") -> Iterator[Any]:
@@ -117,9 +120,11 @@ def look(repository: str, pull: Any, now: datetime, ask: Ask) -> Pull:
     """What GitHub knows of one of them."""
     number = pull["number"]
     one = Pull(number, None if pull["merged_at"] else (now - _time(pull["created_at"])) / timedelta(days=1))
-    for review in every(ask, f"repos/{repository}/pulls/{number}/reviews"):
-        if review["author_association"] in WRITERS or (review["user"] or {}).get("type") == "Bot":
-            one.add((review["body"] or "").replace("\r\n", "\n"))
+    for review in every(ask, f"repos/{repository}/pulls/{number}/reviews"):  # the oldest first
+        known = review["author_association"] in WRITERS or (review["user"] or {}).get("type") == "Bot"
+        when = review.get("submitted_at")  # one's own draft has none
+        if known and when and not (pull["merged_at"] and _time(when) > _time(pull["merged_at"])):
+            one.add((review["body"] or "").replace("\r\n", "\n"), review["commit_id"] == pull["head"]["sha"])
     one.failed = first_push(repository, number, ask)
     return one
 
@@ -127,17 +132,21 @@ def look(repository: str, pull: Any, now: datetime, ask: Ask) -> Pull:
 def first_push(repository: str, number: int, ask: Ask) -> frozenset[str] | None:
     """The checks that failed on the first commit that any looked at, or None if that is not known.
 
-    One that passed when GitHub ran it again there did not fail: the work was right.
+    A job that passed when GitHub ran it again did not fail: the work was right.  But if a workflow started twice on
+    that commit, each start counts.
     """
     events = every(ask, f"repos/{repository}/issues/{number}/events")
     if any(event["event"] == "head_ref_force_pushed" for event in events):
         return None  # GitHub no longer names the commits from before
     for commit in every(ask, f"repos/{repository}/pulls/{number}/commits"):
-        runs = every(ask, f"repos/{repository}/commits/{commit['sha']}/check-runs?filter=latest", "check_runs")
-        ends = [(run["name"], run["conclusion"]) for run in runs if not JUDGES.search(run["name"])]
-        if failed := frozenset(plain(name) for name, end in ends if end in FAILED):
+        here = f"repos/{repository}/commits/{commit['sha']}"
+        runs = every(ask, f"{here}/check-runs?filter=latest", "check_runs")
+        ends = [(run["name"], run["conclusion"]) for run in runs]
+        ends += [(one["context"], one["state"]) for one in every(ask, f"{here}/status", "statuses")]  # the older way
+        ends = [(name, end) for name, end in ends if end not in IDLE and not JUDGES.search(name)]
+        if failed := frozenset(name for name, end in ends if end in FAILED):
             return failed
-        if ends := [(name, end) for name, end in ends if end not in IDLE]:
+        if ends:
             return frozenset() if all(end == "success" for _, end in ends) else None  # one was stopped, or still runs
     return None
 
@@ -157,7 +166,9 @@ def report(repository: str, found: Sequence[Pull], days: int) -> tuple[list[str]
         line = f"  a check failed at the first push: {len(bad)} of {len(found) - len(dark)}"
         if bad:
             names = Counter(name for one in bad for name in sorted(one.failed or ()))
-            line += f" ({_numbers(bad)}): " + ", ".join(f"{name} ({times})" for name, times in names.most_common())
+            line += f" ({_numbers(bad)}): " + ", ".join(
+                f"{plain(name)} ({times})" for name, times in names.most_common()
+            )
         lines.append(line + (f"; not known: {_numbers(dark)}" if dark else ""))
     out = [f"  look at #{one.number}: {'; '.join(why)}" for one in found if (why := one.stands_out())]
     return lines + (out or ["  nothing stands out"]), bool(out)
