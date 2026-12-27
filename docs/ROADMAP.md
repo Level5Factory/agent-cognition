@@ -2,7 +2,7 @@
 
 Each package is one issue, opened when its milestone starts. Each milestone is a new minor version. The design is in [ARCHITECTURE.md](ARCHITECTURE.md), and the reasons are in [PLAN.md](PLAN.md).
 
-**Done:** C1 to C4 in v0.1.0, C5 in v0.1.1, and C6 in v0.1.2, which completes milestone 0. The 40 tasks of C6 came just after that version, so take them from the repository. C7 is in v0.1.3, C8 in v0.1.4, C9 in v0.1.5, and C10 in v0.1.6 and v0.1.7. C11 is in v0.1.8 and v0.1.9, and C12 in v0.1.10, but for its baseline: nobody has measured yet how many tasks the plain loop solves. C15 is in v0.1.11, ahead of its milestone, C13 in v0.1.12, and C14 in v0.1.13, which completes milestone 1. C32 is in v0.1.14, C33 in v0.1.15, and C34 in v0.1.16. C35 is in v0.1.18, with the repair of a fault that it brought to light.
+**Done:** C1 to C4 in v0.1.0, C5 in v0.1.1, and C6 in v0.1.2, which completes milestone 0. The 40 tasks of C6 came just after that version, so take them from the repository. C7 is in v0.1.3, C8 in v0.1.4, C9 in v0.1.5, and C10 in v0.1.6 and v0.1.7. C11 is in v0.1.8 and v0.1.9, and C12 in v0.1.10, but for its baseline: nobody has measured yet how many tasks the plain loop solves. C15 is in v0.1.11, ahead of its milestone, C13 in v0.1.12, and C14 in v0.1.13, which completes milestone 1. C32 is in v0.1.14, C33 in v0.1.15, and C34 in v0.1.16. C35 is in v0.1.18, with the repair of a fault that it brought to light. Of C16, beginning anew is in v0.1.19. The comparison with going on is still open, and so is a diagnosis.
 
 | Milestone | What a project can do afterwards |
 | --- | --- |

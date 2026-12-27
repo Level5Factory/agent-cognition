@@ -8,7 +8,7 @@
   "additionalProperties": false,
   "properties": {
     "v": { "description": "The version of this format.", "const": 1 },
-    "to": { "description": "The copy whose files are there again.", "type": "string" },
+    "to": { "description": "The copy whose files are there again. If a run did this by itself, what decides over its agent stayed as it was, such as cognition.toml.", "type": "string" },
     "from": { "description": "A copy of what was there until then.", "type": "string" },
     "changed": { "description": "The files that this changed.", "type": "array", "items": { "type": "string" } }
   }

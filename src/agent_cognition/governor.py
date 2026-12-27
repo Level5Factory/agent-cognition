@@ -13,7 +13,7 @@ from typing import Any
 from agent_cognition import actions, contract, models, schema, snapshots
 from agent_cognition.actions import Action
 from agent_cognition.events import Event
-from agent_cognition.points import Part, Say
+from agent_cognition.points import AGAIN, Part, Say
 from agent_cognition.settings import SettingsError, table
 
 NEAR = 0.8  # of a limit: from here on the agent is told
@@ -58,6 +58,7 @@ class Governor(Part):
     def __init__(self, limits: Limits) -> None:
         self.limits = limits
         self.used: dict[str, float] = {"steps": 0, "tokens": 0, "cost": 0.0, "time": 0.0, "failures": 0}
+        self.unanswered = 0  # calls among the failures in a row that brought no answer, for which no agent can do much
         self.unpriced = ""  # a model whose calls cost something, but nobody knows how much
         self._files = ""  # what names the files as they are, once there is a copy
         self._tried: Counter[tuple[str, str]] = Counter()  # by the files that there were, and the action
@@ -74,6 +75,7 @@ class Governor(Part):
             self.used["cost"] += data.get("cost") or 0
             if data["problem"]:
                 self._ended(well=False, action=False)
+                self.unanswered += 1
         elif event.kind == contract.KIND:
             self._ended(well=data["value"] is not None, action=not self.used["steps"])
         elif event.kind == actions.ACTION:
@@ -89,6 +91,9 @@ class Governor(Part):
                 self._files = f"after event {event.seq}"
         elif event.kind == actions.UNDO:
             self._now(data["to"])
+        elif event.kind == AGAIN:  # what was used stays used, but the new attempt knows nothing of the one before
+            self.used["failures"] = self.unanswered = 0
+            self._tried.clear()
 
     def before_model(self) -> Say:
         return Say(stop=self.stop(), note=self.near())
@@ -96,13 +101,16 @@ class Governor(Part):
     def before_action(self, action: Action) -> Say:
         return Say(stop=self.stop(begun=1), refuse=self.repeated(action))
 
-    def stop(self, begun: int = 0) -> str:
-        """Why the run may not go on without a person, or nothing.  An action that has begun is counted already."""
+    def stop(self, begun: int = 0, besides: str = "") -> str:
+        """Why the run may not go on without a person, or nothing.  An action that has begun is counted already.
+
+        One limit can be left out, by its name.
+        """
         if self.limits.cost is not None and self.unpriced:
             return f"the cost is limited, but nobody can tell what {self.unpriced!r} costs: its settings lack a price"
         for name, most in self._limits().items():
             used = self.used[name] - (begun if name == "steps" else 0)
-            if used >= most:
+            if used >= most and name != besides:
                 return f"the limit is reached: {_said(name, used, most)}"
         return ""
 
@@ -123,7 +131,7 @@ class Governor(Part):
         if not well:
             self.used["failures"] += 1
         elif action:  # an answer that can be read is no progress yet, unless the run has no actions at all
-            self.used["failures"] = 0
+            self.used["failures"] = self.unanswered = 0
 
     def _now(self, copy: str | None) -> None:
         if copy is None:

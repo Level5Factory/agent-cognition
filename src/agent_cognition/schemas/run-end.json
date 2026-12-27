@@ -26,6 +26,7 @@
       "description": "The tests from before the run that it has changed or removed, by their names. Null, or left out in older logs, if nobody can tell.",
       "type": ["array", "null"],
       "items": { "type": "string" }
-    }
+    },
+    "attempts": { "description": "How many attempts were begun. Older logs leave it out.", "type": "integer", "minimum": 1 }
   }
 }

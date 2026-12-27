@@ -63,6 +63,31 @@ Good to know:
 - **A run can go on with another model,** such as a larger one. That model is shown all that the run holds so far. So it must be allowed to see the same files, by the `paths` of its [vendor](MODELS.md#say-who-may-receive-the-projects-data) and of the role, and its role must allow each tool that was used. Else nothing is sent, and you begin a new run. The log says each time with which model, role, limits and context it goes on.
 - **Nobody knows whether an action was done if the run was cut off in the middle of it.** The model is told so, and looks first.
 
+## Let it begin anew
+
+A model that goes on after a failure still sees its first idea, right or wrong. It can also begin anew: its changes to the files are taken back, and it doesn't see what it said before. This is off unless `cognition.toml` asks for it, because [the studies so far](PLAN.md#design-choices-and-evidence) don't agree on whether it solves more, and it can differ from model to model. So compare both on your own tasks, such as with [the benchmark](../bench/README.md).
+
+```toml
+[attempts]
+most = 3
+checks = 2
+tell = "report"
+```
+
+| Setting | Meaning | Unless you set it |
+| --- | --- | --- |
+| `most` | How many attempts a run may have | It has to be there |
+| `checks` | An attempt has failed when the checks at its end have failed so often. The model can go on after each failure before that | 2 |
+| `tell` | What the next attempt is told of the one before: `report` is why it failed, and what the checks said last. With `nothing`, it isn't told that there was one | `report` |
+
+- **Too many failures in a row** end an attempt too, by the same [limit](LIMITS.md) that ends a run without this. A model that gives no answer is no fault of the attempt. So if such calls make the row that long, the run stops as it would without this, and the files stay.
+- **The limits hold for all attempts together.** If one of the others is reached, the run ends, and the files stay as the last attempt left them.
+- **It ends early if nothing new comes.** If an attempt ends with the same files as one before it, there is no other.
+- **Only files go back**, [as with an undo](ACTIONS.md#take-a-change-back), and with them what you changed in the project since the run first changed something. Only what decides over the agent stays as it is now, whoever changed it, such as `cognition.toml` and `agent-policy.toml`. What a command did beside that stays, and the next attempt may do it again, such as send a message. So leave this off if a command of the agent does something that may happen only once.
+- **With `nothing`, the model has to vary its answers.** One that always gives the same answer to the same prompt, as at temperature 0, only repeats its first attempt. It can still learn two things that hold for the whole run: that little of a limit is left, and that a check has failed before if that check can't run now.
+- **The log must not lie among the files that go back.** Leave it in `.agent-cognition`, or keep it outside of the project.
+- **In a loop of your own** there is no such part yet.
+
 ## In your own loop
 
 `points.Points` puts the parts of the engine together. Your loop asks it at each of the five points, and does what it says:

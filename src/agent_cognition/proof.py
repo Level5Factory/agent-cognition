@@ -95,6 +95,16 @@ class ChangedTests(Part):
         self._seen: list[str] = []  # copies from before and after each change; "" is unknown
         self._open = False  # whether a change has begun of which nobody knows yet how it ended
 
+    @property
+    def start(self) -> str | None:
+        """The copy of the files from before the run changed any.  Empty if nobody knows, None if it changed none."""
+        return self._seen[0] if self._seen else "" if self._open else None
+
+    @property
+    def now(self) -> str | None:
+        """The same as the last change that the log tells of left them."""
+        return "" if self._open else self._seen[-1] if self._seen else None
+
     def see(self, event: Event) -> None:
         data = event.data
         if event.kind == actions.ACTION:
@@ -112,7 +122,8 @@ class ChangedTests(Part):
             self._seen += [data["before"], data["after"]]
             self._open = False
         elif event.kind == actions.UNDO:
-            self._seen.append(data["to"])
+            self._seen += [*([""] if self._open else []), data["to"]]
+            self._open = False
 
     def changed(self) -> tuple[str, ...] | None:
         """The names of those that were changed or removed.  None if nobody can tell."""

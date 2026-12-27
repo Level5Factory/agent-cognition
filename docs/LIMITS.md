@@ -22,7 +22,7 @@ repeats = 3
 | `tokens` | Tokens that all models read and write | 1,000,000 |
 | `cost` | Money, in the currency of your [prices](MODELS.md#name-your-models) | No limit |
 | `time` | Seconds in which a model or an action was at work. Waiting for a person doesn't count | 3600 |
-| `failures` | Actions, answers and calls in a row that came to nothing. Only an action that is done ends the row, or a usable answer if the run has no actions | 8 |
+| `failures` | Actions, answers and calls in a row that came to nothing. Only an action that is done ends the row, or a usable answer if the run has no actions. If the run may [begin anew](LOOP.md#let-it-begin-anew), this ends only the attempt, as long as another is left and no call without an answer is needed to make the row that long | 8 |
 | `repeats` | How often exactly the same action is tried while the files are the same, also if it failed | 3 |
 
 - **A limit is checked between two steps.** One long call can therefore go past it, so set `tokens` and `timeout` of a model too.

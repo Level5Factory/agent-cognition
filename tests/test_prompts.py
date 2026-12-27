@@ -15,7 +15,7 @@ from agent_cognition.contract import Message
 from agent_cognition.governor import Governor, Limits
 from agent_cognition.loop import Story
 from agent_cognition.models import Scripted
-from agent_cognition.points import Points
+from agent_cognition.points import AGAIN, Points
 from agent_cognition.workspace import Workspace
 
 LIMITS = tomllib.loads((Path(__file__).parent.parent / "bench" / "prompts.toml").read_text(encoding="utf-8"))
@@ -91,7 +91,16 @@ def back(folder: Path) -> dict[str, float]:
     return {"step_chars": len(hooks.BACK.format(""))}
 
 
-SCENARIOS = {one.__name__: one for one in (start, work, long, slip, tool, back)}
+def again(folder: Path) -> dict[str, float]:
+    """What a new attempt is told of the one before, without why it has failed and what the checks said."""
+    story = Story(begins=GOAL)
+    before = size(story.told())
+    data = {"v": 1, "attempt": 2, "most": 3, "why": "", "left": "", "report": "x"}
+    story.see(events.Event(1, "run", 1, "", AGAIN, data))
+    return {"fixed_chars": size(story.told()) - before - 1}
+
+
+SCENARIOS = {one.__name__: one for one in (start, work, long, slip, tool, back, again)}
 
 
 def test_each_limit_has_a_scenario_and_a_reason() -> None:
