@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-cognition:bench-try:1",
+  "title": "Bench try",
+  "description": "An agent begins to try a task: the data of an event of the kind bench-try. Without a result after it in the same run, nobody knows what the try cost.",
+  "type": "object",
+  "required": ["v", "task", "task_digest", "agent", "agent_digest", "attempt"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "description": "The version of this format.", "const": 1 },
+    "task": { "type": "string" },
+    "task_digest": { "description": "The same as in the result.", "type": "string" },
+    "agent": { "type": "string" },
+    "agent_digest": { "description": "The same as in the result.", "type": "string" },
+    "attempt": { "description": "1 for the first try of the task by this agent.", "type": "integer", "minimum": 1 }
+  }
+}

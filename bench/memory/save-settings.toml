@@ -76,6 +76,7 @@ settings.save(str(file), NEW)
 assert settings.load(str(file)) == NEW
 assert json.loads(backup.read_text(encoding="utf-8")) == NEW, "the backup holds an old file"
 
+seen = []
 for calls in range(100):
     settings.save(str(file), OLD)
     assert settings.load(str(file)) == OLD, "saved after a crash"
@@ -84,12 +85,18 @@ for calls in range(100):
     assert found in (OLD, NEW), found
     if not crashed:
         break
-    for again in range(calls + 1):
+    left = sorted((str(path), path.read_bytes()) for path in Path().rglob("*") if path.is_file())
+    if left in seen:  # a second crash would do the same as before
+        continue
+    seen.append(left)
+    for again in range(100):
         settings.save(str(file), OLD)
         crash(calls, NEW)
         found = settings.load(str(file))
-        crash(again, LAST)
+        crashed = crash(again, LAST)
         assert settings.load(str(file)) in (found, LAST), "lost in the second crash"
+        if not crashed:
+            break
 assert found == NEW and calls > 1
 settings.save(str(file), LAST)
 assert settings.load(str(file)) == LAST

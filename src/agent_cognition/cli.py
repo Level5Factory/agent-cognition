@@ -4,6 +4,7 @@ import argparse
 import contextlib
 import getpass
 import json
+import math
 import os
 import re
 import signal
@@ -47,8 +48,10 @@ MEASURE = "Count review rounds, repeated failures, people's comments, reverts an
 LEFT_OUT = "a check whose failures don't count, such as a review that is a check too; may be repeated"
 BENCH = f"""Let agents try tasks with a known answer, and count what each one solves, costs and takes.
 Every try is added to the log.  What the log knows already is not tried again.
-Exit code {PASS} means that every try got an answer, and {NOT_CHECKED} that some did not."""
+Exit code {PASS} means that every try got an answer, and {NOT_CHECKED} that some did not, or that the cost ended it."""
 AGENTS = "a file that names the agents to try, and the command that starts each"
+COST = "begin no other try once all in the log cost this much, or if nobody knows what one of them cost"
+EACH = "what one try can cost: with --cost, that much must be left, and a try that doesn't tell counts as this much"
 UNFIT = "try no agent; see that each check refuses the untouched project and takes the solution"
 ANSWER = f"""\
 Read a model's plain-text answer, repair its format, and see that it fits a JSON Schema.
@@ -102,6 +105,13 @@ def _above_zero(text: str) -> int:
     return number
 
 
+def _money(text: str) -> float:
+    number = float(text)
+    if not 0 < number < math.inf:
+        raise ValueError
+    return number
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-cognition", description="Helps an AI agent to do better work.")
     parser.add_argument("--version", action="version", version=__version__)
@@ -143,6 +153,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     trial.add_argument("--only", action="append", default=[], metavar="TASK", help="only this one; may be repeated")
     trial.add_argument("--times", type=_above_zero, default=1, metavar="N", help="tries of each task; 1")
     trial.add_argument("--log", type=Path, default=Path("bench.jsonl"), metavar="FILE", help="the log; bench.jsonl")
+    trial.add_argument("--cost", type=_money, metavar="MOST", help=COST)
+    trial.add_argument("--try-cost", type=_money, metavar="MOST", help=EACH)
     trial.add_argument("--json", action="store_true", help="print the counts as JSON")
     trial.set_defaults(command=_bench)
     prober = commands.add_parser("probe", help="measure a model's tier", description=PROBE, formatter_class=raw)
@@ -477,18 +489,24 @@ def _bench(arguments: argparse.Namespace) -> int:
         if arguments.prove:
             return _proven(tasks)
         agents = bench.agents(arguments.agents, arguments.agent)
-        known = read(arguments.log).events if arguments.log.exists() else []
-        log = Writer(arguments.log)
-        for one in bench.trials(tasks, agents, arguments.times, bench.recorded(known, tasks, agents, arguments.times)):
-            log.add(bench.KIND, one.record())
-            print(_tried(one), file=sys.stderr, flush=True)
-        results = bench.recorded(read(arguments.log).events, tasks, agents, arguments.times)
+        if arguments.try_cost and not arguments.cost:
+            raise bench.BenchError("--try-cost says nothing without --cost, the limit for all tries")
+        budget = bench.Budget(arguments.cost, arguments.try_cost) if arguments.cost else None
+        ended = ""
+        try:
+            for one in bench.trials(tasks, agents, arguments.times, Writer(arguments.log), budget):
+                print(_tried(one), file=sys.stderr, flush=True)
+        except bench.Spent as error:  # what was tried until then is told all the same
+            ended = str(error)
+            print(f"the bench stopped: {ended}", file=sys.stderr)
+        held = read(arguments.log).events if arguments.log.exists() else []
+        results = bench.recorded(held, tasks, agents, arguments.times)
     except (bench.BenchError, LogError, OSError) as error:
         print(f"the bench stopped: {error}", file=sys.stderr)
         return NOT_CHECKED
     found = bench.report(results)
     _print(json.dumps(found.record(), indent=2) if arguments.json else _scored(found))
-    return NOT_CHECKED if any(score.not_checked for score in found.scores) else PASS
+    return NOT_CHECKED if ended or any(score.not_checked for score in found.scores) else PASS
 
 
 def _proven(tasks: Sequence[bench.Task]) -> int:

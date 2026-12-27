@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from agent_cognition import bench, chance, cli, events, schema
+from agent_cognition import bench, chance, cli, events, process, schema
 
 BENCH = Path(__file__).parent.parent / "bench"
 TASKS = BENCH / "tasks"
@@ -259,10 +259,125 @@ def test_the_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsy
     assert "flaky  4 of 4        4 of 4            0  unknown" in shown.out
     assert "solved: good unknown, flaky unknown: too few tasks to tell: both have 2, and 10 are needed" in shown.out
     assert cli.main(command) == cli.PASS and not capsys.readouterr().err
-    assert len(events.read("bench.jsonl").events) == 12
+    kinds = [event.kind for event in events.read("bench.jsonl").events]
+    assert kinds == [bench.BEGIN, bench.KIND] * 12  # each try is in the log before it can cost something
     folder_of(tmp_path, "limit = 5", names=("one",))
     assert cli.main([*command, "--only", "one", "--agent", "idle"]) == cli.PASS
     assert capsys.readouterr().err.count("one") == 6, "a task that has changed is a new one"
+
+
+def costs(code: str) -> str:
+    """An agent that changes something, solves nothing and tells the cost that this code gives, if any."""
+    return f"import json; open('b', 'w'); told = {code}; told is None or print(json.dumps({{'cost': told}}))"
+
+
+@pytest.fixture
+def limited(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Any:
+    """Lets one agent, which tells this cost, try four tasks.  The answer is the exit code and what it printed."""
+    monkeypatch.chdir(tmp_path)
+    tasks = folder_of(tmp_path, names=("a", "b", "c", "d"))
+
+    def command(code: str, *line: str, more: str = 'cost = "cost"') -> tuple[int, str, list[str]]:
+        agents = agents_of(tmp_path, more, one=costs(code))
+        end = cli.main(["bench", str(tasks), "--agents", str(agents), *line])
+        shown = capsys.readouterr()
+        kinds = [event.kind for event in events.read("bench.jsonl").events] if Path("bench.jsonl").exists() else []
+        return end, shown.err + shown.out, kinds
+
+    return command
+
+
+@pytest.mark.parametrize(
+    ("code", "line", "tries", "says"),
+    [
+        ("1", ["--cost", "2.5"], 3, "the tries in the log cost 3 of 2.5\n"),
+        ("1", ["--cost", "2"], 2, "the tries in the log cost 2 of 2\n"),
+        ("1", ["--cost", "2.5", "--try-cost", "1"], 2, "cost 2 of 2.5, and one more can cost 1\n"),
+        ("0.1", ["--cost", "0.3", "--try-cost", "0.1"], 3, "cost 0.3 of 0.3, and one more can cost 0.1\n"),
+        ("None", ["--cost", "9"], 1, "nobody knows what 1 try in the log cost"),
+        ("-5", ["--cost", "9"], 1, "nobody knows what 1 try in the log cost"),
+        ("None", ["--cost", "3", "--try-cost", "1"], 3, "cost up to 3 of 3, and"),
+        ("1", ["--cost", "4"], 4, ""),
+        ("None", [], 4, ""),
+    ],
+)
+def test_all_tries_together_may_only_cost_so_much(
+    limited: Any, code: str, line: list[str], tries: int, says: str
+) -> None:
+    end, shown, kinds = limited(code, *line)
+    assert kinds == [bench.BEGIN, bench.KIND] * tries
+    assert says in shown and ("the bench stopped" in shown) == bool(says)
+    assert end == (cli.NOT_CHECKED if says else cli.PASS) and f"0 of {tries}" in shown  # what was tried is told
+    assert limited(code, *line)[2] == kinds, "it stays at the limit"
+
+
+def test_a_higher_limit_goes_on_where_it_stopped(limited: Any) -> None:
+    assert limited("1", "--cost", "2")[0] == cli.NOT_CHECKED
+    end, _, kinds = limited("1", "--cost", "4")
+    assert (end, len(kinds)) == (cli.PASS, 8)
+
+
+def test_a_try_that_was_cut_off_may_have_cost_something(limited: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def cut(*_: Any, **__: Any) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(process, "run", cut)
+        assert limited("1")[2] == [bench.BEGIN]
+    [begun] = events.read("bench.jsonl").events
+    assert schema.problems(begun.data, schema.published("bench-try")) == []
+    assert "nobody knows what 1 try in the log cost" in limited("1", "--cost", "9")[1]
+    assert "up to 4 of 4, and" in limited("1", "--cost", "4", "--try-cost", "1")[1]
+
+
+def test_a_try_that_was_made_again_was_paid_twice() -> None:
+    kinds: list[tuple[str, str, Any]] = [
+        ("one", bench.KIND, 1),  # from before there was an event at the beginning
+        ("two", bench.BEGIN, None),
+        ("two", bench.KIND, 2),
+        ("three", bench.BEGIN, None),  # by two at the same time
+        ("four", bench.BEGIN, None),
+        ("four", bench.KIND, None),
+        ("four", bench.BEGIN, None),
+    ]
+    log = [events.Event(1, run, 1, "", kind, {"cost": cost}) for run, kind, cost in kinds]
+    assert bench.spent(log) == (3, 3)
+
+
+def test_eight_dimes_are_eighty_cents() -> None:
+    dimes = [events.Event(1, "one", 1, "", bench.KIND, {"cost": 0.1})] * 8
+    with pytest.raises(bench.Spent):
+        bench.Budget(0.8).see(dimes)
+    bench.Budget(0.8).see(dimes[:7])
+    bench.Budget(0.8, 0.1).see(dimes[:7])
+
+
+def test_an_agent_that_never_started_cost_nothing(limited: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    missing = 'cost = "cost"\n[agents.none]\nrun = ["no-such-agent"]\ncost = "cost"'
+    end, shown, kinds = limited("1", "--cost", "9", "--agent", "none", more=missing)
+    assert end == cli.NOT_CHECKED and "stopped" not in shown and kinds == [bench.KIND] * 4
+
+    def closed(*_: Any, **__: Any) -> None:
+        raise PermissionError("it is no program")
+
+    monkeypatch.setattr(process, "run", closed)
+    _, shown, kinds = limited("1", "--cost", "9")
+    assert "stopped" not in shown and kinds[4:] == [bench.BEGIN, bench.KIND] * 4
+
+
+@pytest.mark.parametrize(
+    ("line", "says"),
+    [(["--cost", "9"], "needs --try-cost too, because 'one' doesn't tell"), (["--try-cost", "1"], "without --cost")],
+)
+def test_a_limit_that_could_not_be_kept(limited: Any, line: list[str], says: str) -> None:
+    end, shown, kinds = limited("1", *line, more="")
+    assert (end, kinds) == (cli.NOT_CHECKED, []) and says in shown
+
+
+@pytest.mark.parametrize("cost", ["0", "-1", "nan", "inf", "much"])
+def test_a_limit_that_is_none(cost: str) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["bench", "tasks", "--agents", "agents", "--cost", cost])
 
 
 def test_agents_are_reported_by_the_order_and_the_names_they_have_now(tmp_path: Path) -> None:

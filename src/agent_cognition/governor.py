@@ -37,7 +37,7 @@ class Limits:
     cost: float | None = None  # in the currency of the models' prices
     time: float = 3600.0  # seconds in which a model or an action was at work
     failures: int = 8  # answers and actions in a row that came to nothing
-    repeats: int = 3  # the same action while no file has changed
+    repeats: int = 3  # the same action while no file has changed; how often a line, or a state of the files, is new
 
 
 def load(path: Path) -> Limits:
@@ -60,6 +60,7 @@ class Governor(Part):
         self.limits = limits
         self.used: dict[str, float] = {"steps": 0, "tokens": 0, "cost": 0.0, "time": 0.0, "failures": 0}
         self.unanswered = 0  # calls among the failures in a row that brought no answer, for which no agent can do much
+        self.idle = 0  # actions among them that were done, and brought nothing new
         self.unpriced = ""  # a model whose calls cost something, but nobody knows how much
         self._files = ""  # what names the files as they are, once there is a copy
         self._tried: Counter[tuple[str, str]] = Counter()  # by the files that there were, and the action
@@ -88,7 +89,10 @@ class Governor(Part):
             self.used["time"] += data["seconds"]
             self._now(data.get("before"))
             tried = self._files, self._asked.pop(data.get("action", 0), "")
-            self._ended(well=data["answer"] == "done" and self._news(data, tried), action=True)
+            done = data["answer"] == "done"
+            news = done and self._news(data, tried)
+            self._ended(well=news, action=True)
+            self.idle += done and not news
             self._tried[tried] += 1
             self._now(data.get("after"))
             if data.get("before") and not data.get("after"):  # nobody knows what it changed
@@ -96,7 +100,7 @@ class Governor(Part):
         elif event.kind == actions.UNDO:
             self._now(data["to"])
         elif event.kind == AGAIN:  # what was used stays used, but the new attempt knows nothing of the one before
-            self.used["failures"] = self.unanswered = 0
+            self.used["failures"] = self.unanswered = self.idle = 0
             self._tried.clear()
             self._shown.clear()
             self._been.clear()
@@ -117,13 +121,20 @@ class Governor(Part):
         for name, most in self._limits().items():
             used = self.used[name] - (begun if name == "steps" else 0)
             if used >= most and name != besides:
-                return f"the limit is reached: {_said(name, used, most)}"
+                idle = (
+                    f"; {self.idle} of them showed and changed nothing new" if name == "failures" and self.idle else ""
+                )
+                return f"the limit is reached: {_said(name, used, most)}{idle}"
         return ""
 
     def near(self) -> str:
         """What an agent should know of its limits before it goes on, or nothing."""
-        used = {name: (self.used[name], most) for name, most in self._limits().items()}
-        told = {name: _said(name, *both) for name, both in used.items() if both[0] >= NEAR * both[1]}
+        told = {}
+        for name, most in self._limits().items():
+            used = self.used[name]
+            last = name == "failures" and 0 < used >= most - 1  # one is left, which can be more than NEAR says
+            if last or used >= NEAR * most:
+                told[name] = _said(name, used, most)
         why = " An action that shows and changes nothing new is a failure too." if "failures" in told else ""
         return f"Little is left: {', and '.join(told.values())}.{why}" if told else ""
 
@@ -140,9 +151,9 @@ class Governor(Part):
         An agent can see the same text again and again without ever doing exactly the same.
         """
         text, after = data["text"], data.get("after")
-        lines = {line.strip() for line in text.split("\n")}
-        fresh = sum(len(line) + 1 for line in lines if self._shown[line] < self.limits.repeats)
-        self._shown.update(lines)
+        lines = text.split("\n")
+        fresh = sum(len(line) + 1 for line in lines if self._shown[line.strip()] < self.limits.repeats)
+        self._shown.update({line.strip() for line in lines})
         if data.get("before") and not after:  # nobody knows what it changed
             return True
         if after:
@@ -156,7 +167,7 @@ class Governor(Part):
         if not well:
             self.used["failures"] += 1
         elif action:  # an answer that can be read is no progress yet, unless the run has no actions at all
-            self.used["failures"] = self.unanswered = 0
+            self.used["failures"] = self.unanswered = self.idle = 0
 
     def _now(self, copy: str | None) -> None:
         if copy is None:

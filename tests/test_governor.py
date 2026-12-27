@@ -100,6 +100,14 @@ def test_an_agent_is_told_when_little_is_left() -> None:
     )
 
 
+def test_an_agent_is_told_before_its_last_failure() -> None:
+    for most, first in {2: 1, 3: 2, 4: 3, 5: 4, 8: 7, 10: 8, 20: 16}.items():
+        told = [bool(seen(Limits(failures=most), *[outcome("failed")] * row).near()) for row in range(most)]
+        assert told == [row >= first for row in range(most)], most
+    assert seen(Limits(failures=1)).near() == ""
+    assert seen(Limits(steps=3), ACT, ACT).near() == ""  # the other limits are told of from 80% on
+
+
 def test_going_round_in_circles(tmp_path: Path) -> None:
     (tmp_path / "a.txt").write_text("1")
     guard = Governor(Limits(repeats=2, failures=3))
@@ -157,6 +165,37 @@ def test_to_see_the_same_again_is_no_progress() -> None:
     assert looked(*parts[:4], rows(41, 47), *parts[4:6]) == ""  # something new, although it is short
     assert looked(*parts[:4], f"{parts[4]}\n{rows(41, 47)}", *parts[5:7]) == ""  # or only a part of what is shown
     assert looked(*[rows(1, 41)] * 4, limits=Limits(failures=2)) == ""
+
+
+def test_how_much_of_a_long_text_has_to_be_new() -> None:
+    known = rows(100, 260)
+    assert len(known) > 5000
+    for new, stops in ((150, True), (250, False)):
+        texts = [f"{known}\n{chr(97 + number) * new}" for number in range(5)]
+        assert bool(looked(*texts)) == stops, new
+
+
+def test_a_text_that_was_never_shown_is_new() -> None:
+    for line, times in {"x": 1000, "ok": 100, " " * 100 + "x": 50, "": 1000}.items():
+        text = "\n".join([line] * times)
+        assert looked(*[text] * 2, limits=Limits(repeats=2, failures=1)) == ""
+        assert looked(*[text] * 3, limits=Limits(repeats=2, failures=1)) != ""
+
+
+def test_a_person_is_told_that_nothing_new_came() -> None:
+    text, limits = rows(1, 41), Limits(repeats=2, failures=3)
+    assert looked(*[text] * 5).endswith("3 of 3 failures in a row; 3 of them showed and changed nothing new")
+    looks = [ACT, outcome(text=text)] * 3
+    assert seen(Limits(steps=3, repeats=2), *looks).stop() == "the limit is reached: 3 of 3 steps"
+    assert (
+        seen(limits, *looks, outcome("failed"), outcome("refused"))
+        .stop()
+        .endswith("; 1 of them showed and changed nothing new")
+    )
+    assert (
+        seen(limits, *looks, ACT, outcome(text="new"), *[outcome("failed")] * 3).stop().endswith("3 failures in a row")
+    )
+    assert seen(limits, *looks, (points.AGAIN, {"attempt": 2}), *[outcome("failed")] * 3).stop().endswith("in a row")
 
 
 def test_the_same_short_answer_can_be_news() -> None:

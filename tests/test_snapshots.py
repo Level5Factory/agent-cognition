@@ -99,6 +99,19 @@ def test_a_file_that_stays_as_it_is(folder: Path, first: str | None, then: str |
     assert (folder / "a.txt").read_text() == "new" and kept.exists() == bool(then)
 
 
+@pytest.mark.parametrize("name", ["a.txt", "src"])
+def test_an_undo_stops_at_what_no_copy_can_hold(folder: Path, name: str) -> None:
+    if sys.platform == "win32":
+        pytest.skip("Windows has no pipes among the files")
+    copies = Snapshots(folder)
+    before = copies.take()
+    shutil.rmtree(folder / name) if (folder / name).is_dir() else (folder / name).unlink()
+    os.mkfifo(folder / name)
+    with pytest.raises(SnapshotError, match="Git could not keep"):
+        copies.restore(before)
+    assert (folder / name).is_fifo()
+
+
 def test_what_git_ignores_is_kept_only_if_it_is_named(folder: Path) -> None:
     copies = Snapshots(folder)
     before = copies.take()

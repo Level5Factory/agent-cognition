@@ -23,7 +23,7 @@ repeats = 3
 | `cost` | Money, in the currency of your [prices](MODELS.md#name-your-models) | No limit |
 | `time` | Seconds in which a model or an action was at work. Waiting for a person doesn't count | 3600 |
 | `failures` | Actions, answers and calls in a row that came to nothing. Only an action that is done and brings [something new](#when-an-action-brings-something-new) ends the row, or a usable answer if the run has no actions. If the run may [begin anew](LOOP.md#let-it-begin-anew), this ends only the attempt, as long as another is left and no call without an answer is needed to make the row that long | 8 |
-| `repeats` | How often exactly the same action is tried while the files are the same, also if it failed. How often the same line is something new | 3 |
+| `repeats` | How often exactly the same action is tried while the files are the same, also if it failed. How often the same line, and the same state of the files, is something new | 3 |
 
 - **A limit is checked between two steps.** One long call can therefore go past it, so set `tokens` and `timeout` of a model too.
 - **A cost needs a price.** If a model names a `vendor` but no `price`, a run with a limit on the cost stops after its first call. A model without a vendor runs on this machine, and costs nothing.
@@ -35,11 +35,17 @@ repeats = 3
 
 An agent can go round in circles without ever doing exactly the same, such as when it reads a file once from line 1, once from line 2 and so on. So an action that is done still counts as a failure if it brings nothing new. It brings something new if
 
-- it leaves the files in a state in which actions left them less than `repeats` times before in this run, or nobody can tell how it left them
-- or more than 200 characters of what it shows, or more than a tenth of it, was shown less than `repeats` times before
+- it is one that can change files, and leaves them in a state in which such actions left them less than `repeats` times before, or nobody can tell how it left them
+- or more than 200 characters of what it shows, or more than a tenth of it, are in lines that were shown less than `repeats` times before
 - or it shows no more than 200 characters, and is not exactly what was tried before while the files were the same. So "ok" is news for each file that is checked.
 
-An agent that writes something else each time still gets past this, because only the checks can tell whether that helps. The limit on the `steps` ends such a run.
+A new attempt has seen and done nothing yet. If a run stops because of this, the reason says how many of the failures were such actions.
+
+Some circles still get past this, and only the limit on the `steps` ends such a run:
+
+- An agent writes something else each time. Only the checks can tell whether that helps.
+- It asks one new question after the other and gets a short answer each time, such as a search for the same thing in ever new words that finds nothing.
+- It moves through a long file, and each part that it reads shows enough lines that are new.
 
 ## In Python
 
