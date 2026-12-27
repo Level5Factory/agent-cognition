@@ -434,12 +434,14 @@ def test_who_may_read_a_file_does_not_depend_on_who_undoes_it(folder: Path, mask
     assert rights == [0o777 & ~closed, 0o666 & ~closed, 0o666 & ~closed, 0o644]
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such groups")
 @pytest.mark.parametrize("there", [False, True])
 @pytest.mark.parametrize("allowed", [False, True])
 def test_a_file_for_one_group_is_not_given_to_another(
     folder: Path, monkeypatch: pytest.MonkeyPatch, there: bool, allowed: bool
 ) -> None:
+    if sys.platform == "win32":  # not as a mark, so that mypy knows it too
+        pytest.skip("Windows has no such groups")
+
     def rights() -> list[tuple[int, int]]:
         return [((folder / name).stat().st_gid, (folder / name).stat().st_mode & 0o777) for name in names]
 
@@ -526,9 +528,10 @@ def test_a_folder_that_had_two_owners(folder: Path, monkeypatch: pytest.MonkeyPa
     assert (folder / "src").stat().st_mode & 0o7777 == 0o700
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such rights")
 @pytest.mark.parametrize("name", ["link", "way/key"])
 def test_a_link_that_somebody_put_there_in_the_meantime(folder: Path, name: str) -> None:
+    if sys.platform == "win32":  # not as a mark, so that mypy knows it too
+        pytest.skip("Windows has no such rights")
     other = folder.with_name(f"{folder.name}-other")
     other.mkdir()
     (other / "key").write_bytes(b"1")
@@ -574,8 +577,10 @@ def test_rights_that_can_not_be_set(
     assert {(folder / name).read_bytes() for name in names} == {b"2"}
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="only Linux has these access lists")
 def test_a_file_with_an_access_list_is_not_given_to_its_group(folder: Path) -> None:
+    if sys.platform != "linux":  # not as a mark, so that mypy knows it too
+        pytest.skip("only Linux has these access lists")
+
     def allow(name: str) -> None:
         """Let one more person read it, but not the group."""
         parts = ((0x01, 6, -1), (0x02, 4, 12345), (0x04, 0, -1), (0x10, 4, -1), (0x20, 0, -1))

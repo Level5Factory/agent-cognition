@@ -327,15 +327,15 @@ class Snapshots:
         owner, group = known[0][1:3] if known else now[1:3]  # those in the copy, if it was closed
         sure = all(one[1:3] == [owner, group] for one in known) and not any(one[3] for one in (now, *known))
         if known and known[-1][1] != owner and not (changed and stat.S_ISREG(now[0])):
-            owner = os.geteuid() if changed else now[1]  # a folder can hold what one owner could see, and the other not
+            owner = _own() if changed else now[1]  # a folder can hold what one owner could see, and the other not
         if stat.S_ISREG(now[0]):  # never one that runs with the rights of its owner, who can be another by now
             rights &= 0o777
             if (rights ^ now[0]) & 0o100:  # Git knows whether it is a program
                 rights = rights & 0o666 | ((rights & 0o444) >> 2 if now[0] & 0o100 else 0)
         with self._opened(name) as place:
-            if [owner, group] != now[1:3]:
+            if sys.platform != "win32" and [owner, group] != now[1:3]:
                 try:
-                    os.chown(place, owner if os.geteuid() == 0 else -1, group)
+                    os.chown(place, owner if _own() == 0 else -1, group)
                 except OSError:
                     sure = False
             os.chmod(place, stat.S_IMODE(rights) if sure else _shut(rights))
@@ -400,6 +400,13 @@ class Snapshots:
                 said = said.replace(str(folder), ".")
             raise SnapshotError(f"Git could not keep or bring back the files: {said}")
         return os.fsdecode(done.stdout)
+
+
+def _own() -> int:
+    """The number of whoever runs this.  On Windows everybody has the same one."""
+    if sys.platform == "win32":
+        return 0
+    return os.geteuid()
 
 
 def content(copy: str) -> str:
